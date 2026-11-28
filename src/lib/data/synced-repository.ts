@@ -181,8 +181,10 @@ export function createSyncedRepository(
   const subscribe = () => {
     if (channel || disposed) return;
     const filter = `user_id=eq.${userId}`;
+    // unique topic per connection: supabase-js reuses channels by name, and a channel that's
+    // already subscribed (e.g. from a previous sign-in or a remount) can't take new listeners
     channel = sb
-      .channel(`sync:${userId}`)
+      .channel(`sync:${userId}:${crypto.randomUUID()}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "spaces", filter }, (p) =>
         void handle("spaces", p.eventType, p.new as Row, p.old as Row),
       )
@@ -300,7 +302,8 @@ export function createSyncedRepository(
       }
       const nodes = data.nodes.map((n) => normalizeNode(n as unknown as Record<string, unknown>));
       const spaceIds = new Set(data.universes.map((u) => u.id));
-      const nodeIds = new Set(nodes.filter((n) => spaceIds.has(n.universeId)).map((n) => n.id));
+      // tasks of the imported projects, plus Inbox tasks (no project)
+      const nodeIds = new Set(nodes.filter((n) => n.universeId === null || spaceIds.has(n.universeId)).map((n) => n.id));
       // parents before children so foreign keys are satisfied on the server
       for (const u of data.universes) await repo.putUniverse(u);
       await repo.putNodes(nodes.filter((n) => nodeIds.has(n.id)));

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { CalendarCheck2, FolderKanban, Plus, Settings2 } from "lucide-react";
+import { CalendarCheck2, FolderKanban, Inbox, Plus, Settings2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { UniverseDialog } from "@/components/gallery/UniverseDialog";
 import { useNow } from "@/lib/hooks";
@@ -38,13 +38,18 @@ export function Sidebar() {
 
   const projects = useMemo(() => Object.values(universes).sort((a, b) => a.name.localeCompare(b.name)), [universes]);
 
+  const inboxCount = useMemo(
+    () => Object.values(nodes).filter((n) => n.kind === "task" && n.universeId === null && n.status !== "done").length,
+    [nodes],
+  );
+
   // open tasks due today or earlier, per project
   const dueCount = useMemo(() => {
     const m = new Map<string, number>();
     if (!now) return m;
     const today = toDateStr(new Date(now));
     for (const n of Object.values(nodes)) {
-      if (n.kind !== "task" || n.status === "done" || !n.date) continue;
+      if (n.kind !== "task" || n.status === "done" || !n.date || !n.universeId) continue;
       if (n.date < today || n.date === today || isOverdue(n)) m.set(n.universeId, (m.get(n.universeId) ?? 0) + 1);
     }
     return m;
@@ -70,6 +75,11 @@ export function Sidebar() {
         <NavLink href="/" active={pathname === "/"}>
           <CalendarCheck2 size={16} strokeWidth={2} />
           Today
+        </NavLink>
+        <NavLink href="/inbox" active={pathname === "/inbox"}>
+          <Inbox size={16} strokeWidth={2} />
+          Inbox
+          {inboxCount > 0 && <span className="tabular ml-auto text-xs text-muted">{inboxCount}</span>}
         </NavLink>
         <NavLink href="/projects" active={pathname === "/projects"}>
           <FolderKanban size={16} strokeWidth={2} />

@@ -1,20 +1,22 @@
 "use client";
 
-import { CloudOff, CloudUpload, LogOut, Mail, RefreshCw, Upload } from "lucide-react";
+import { CloudOff, CloudUpload, LogOut, Mail, RefreshCw, Settings2, Upload } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { inputClass } from "@/components/ui/Pickers";
-import { copyIntoAccount, localOnlyData } from "@/lib/data/import-local";
+import { copyIntoAccount, countLocal, describeLocal, localOnlyData } from "@/lib/data/import-local";
 import { getSupabase } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/config";
 import type { BackupFile } from "@/lib/types";
 import { useAuth } from "@/store/useAuth";
 import { toast } from "@/store/useToast";
+import { useUI } from "@/store/useUI";
 import { useUniverseStore } from "@/store/useUniverseStore";
 
 export function AccountView() {
   const status = useAuth((s) => s.status);
+  const openSettings = useUI((s) => s.openSettings);
   return (
     <div className="mx-auto w-full max-w-[560px] px-5 pb-16 pt-10 sm:px-8 lg:pt-14">
       <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em]">Account</h1>
@@ -30,6 +32,9 @@ export function AccountView() {
       ) : (
         <SignIn />
       )}
+      <Button variant="ghost" className="mt-8 lg:hidden" onClick={() => openSettings()}>
+        <Settings2 size={16} strokeWidth={2} /> Settings
+      </Button>
     </div>
   );
 }
@@ -120,7 +125,11 @@ function SignedIn() {
   useEffect(() => {
     if (!ready) return;
     let cancelled = false;
-    void localOnlyData(new Set(Object.keys(universes))).then((d) => !cancelled && setLocal(d.universes.length ? d : null));
+    const { nodes } = useUniverseStore.getState();
+    void localOnlyData(new Set(Object.keys(universes)), new Set(Object.keys(nodes))).then((d) => {
+      const c = countLocal(d);
+      if (!cancelled) setLocal(c.projects || c.inbox ? d : null);
+    });
     return () => {
       cancelled = true;
     };
@@ -151,7 +160,7 @@ function SignedIn() {
         <section className="rounded-[10px] border border-line bg-paper p-5">
           <p className="text-[15px] font-medium">Tasks saved in this browser</p>
           <p className="mt-1 text-sm text-muted">
-            {local.universes.length} project{local.universes.length === 1 ? "" : "s"} from before you signed in aren’t in
+            {describeLocal(local)} from before you signed in {countLocal(local).projects + countLocal(local).inbox === 1 ? "isn’t" : "aren’t"} in
             your account yet.
           </p>
           <Button

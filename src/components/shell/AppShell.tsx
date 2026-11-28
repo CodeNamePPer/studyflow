@@ -30,7 +30,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Q opens Quick Add from anywhere (Todoist-style single key, ignored while typing)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== "q" || e.metaKey || e.ctrlKey || e.altKey) return;
+      // autofill and IME can fire keydown events without a key name
+      if (typeof e.key !== "string" || e.key.toLowerCase() !== "q" || e.metaKey || e.ctrlKey || e.altKey) return;
       if (isTyping(e.target) || document.querySelector("[role=dialog]")) return;
       e.preventDefault();
       setQuickAdd(true);

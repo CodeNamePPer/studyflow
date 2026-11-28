@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
-import { copyIntoAccount, localOnlyData } from "@/lib/data/import-local";
+import { copyIntoAccount, countLocal, describeLocal, localOnlyData } from "@/lib/data/import-local";
 import type { BackupFile } from "@/lib/types";
 import { useAuth } from "@/store/useAuth";
 import { toast } from "@/store/useToast";
@@ -23,8 +23,10 @@ export function ImportLocalPrompt() {
     if (status !== "signed-in" || !userId || !ready) return;
     if (sessionStorage.getItem(dismissKey(userId))) return;
     let cancelled = false;
-    void localOnlyData(new Set(Object.keys(universes))).then((data) => {
-      if (!cancelled && data.universes.length) setPending(data);
+    const { nodes } = useUniverseStore.getState();
+    void localOnlyData(new Set(Object.keys(universes)), new Set(Object.keys(nodes))).then((data) => {
+      const c = countLocal(data);
+      if (!cancelled && (c.projects || c.inbox)) setPending(data);
     });
     return () => {
       cancelled = true;
@@ -34,7 +36,6 @@ export function ImportLocalPrompt() {
   }, [status, userId, ready]);
 
   if (!pending || !userId) return null;
-  const tasks = pending.nodes.filter((n) => n.kind === "task").length;
   const close = () => {
     sessionStorage.setItem(dismissKey(userId), "1");
     setPending(null);
@@ -57,7 +58,7 @@ export function ImportLocalPrompt() {
               setBusy(true);
               try {
                 await copyIntoAccount(pending);
-                toast(`Copied ${pending.universes.length} project${pending.universes.length === 1 ? "" : "s"} to your account`, "success");
+                toast(`Copied ${describeLocal(pending)} to your account`, "success");
                 close();
               } catch (e) {
                 console.error(e);
@@ -73,9 +74,8 @@ export function ImportLocalPrompt() {
       }
     >
       <p className="text-[15px] leading-relaxed">
-        This browser has {pending.universes.length} project{pending.universes.length === 1 ? "" : "s"} and {tasks} task
-        {tasks === 1 ? "" : "s"} saved from before you signed in. Copy them into your account to see them on your other
-        devices.
+        This browser has {describeLocal(pending)} saved from before you signed in. Copy them into your account to see
+        them on your other devices.
       </p>
       <p className="mt-2 text-sm text-muted">The copy in this browser stays as a backup.</p>
     </Dialog>

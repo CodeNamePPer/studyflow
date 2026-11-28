@@ -24,7 +24,7 @@ export function ProjectsView() {
   const list = useMemo(() => Object.values(universes).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), [universes]);
   const byProject = useMemo(() => {
     const m = new Map<string, TaskNode[]>();
-    for (const n of Object.values(nodes)) m.set(n.universeId, [...(m.get(n.universeId) ?? []), n]);
+    for (const n of Object.values(nodes)) if (n.universeId) m.set(n.universeId, [...(m.get(n.universeId) ?? []), n]);
     return m;
   }, [nodes]);
 

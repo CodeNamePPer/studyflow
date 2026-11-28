@@ -9,7 +9,7 @@ import { addDays } from "@/lib/time";
 /** Node ids whose next change came from Google; auto-sync skips echoing them back once. */
 export const fromGoogle = new Set<string>();
 
-const universeName = (n: TaskNode) => useUniverseStore.getState().universes[n.universeId]?.name ?? "";
+const universeName = (n: TaskNode) => (n.universeId ? useUniverseStore.getState().universes[n.universeId]?.name : "Inbox") ?? "";
 
 export async function pushNodes(nodes: TaskNode[]) {
   const { google, defaultDuration } = getSettings();

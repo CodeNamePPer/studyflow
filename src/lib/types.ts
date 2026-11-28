@@ -27,7 +27,8 @@ export interface TaskSource {
 
 export interface TaskNode {
   id: string;
-  universeId: string;
+  /** project the task belongs to; null = Inbox (captured, not sorted yet) */
+  universeId: string | null;
   kind: NodeKind;
   title: string;
   icon: string;

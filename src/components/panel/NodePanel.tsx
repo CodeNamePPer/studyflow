@@ -23,6 +23,7 @@ import { TASK_COLORS } from "@/lib/seed";
 import { addDays, fromMinutes, toDateStr, toMinutes, todayStr } from "@/lib/time";
 import type { TaskNode, TaskStatus, Universe } from "@/lib/types";
 import { useSettings } from "@/store/useSettings";
+import { toast } from "@/store/useToast";
 import { useUniverseStore } from "@/store/useUniverseStore";
 import { Attachments } from "./Attachments";
 import { Icon } from "@/lib/icons";
@@ -51,13 +52,15 @@ export function NodePanel({
   onAddChild,
 }: {
   node: TaskNode;
-  universe: Universe;
+  /** missing for Inbox tasks */
+  universe?: Universe;
   blocked: boolean;
   autoFocusTitle: boolean;
   onClose: () => void;
   onOpen: (id: string) => void;
   onDelete: () => void;
-  onAddChild: () => void;
+  /** omitted for Inbox tasks (nothing to branch from yet) */
+  onAddChild?: () => void;
 }) {
   const isMobile = useIsMobile();
   const updateNode = useUniverseStore((s) => s.updateNode);
@@ -111,7 +114,7 @@ export function NodePanel({
     ? "fixed inset-x-0 bottom-0 z-30 h-[88dvh] rounded-t-2xl border-t shadow-[0_-6px_0_0_var(--ink)]"
     : "relative z-10 h-full w-[380px] shrink-0 border-l lg:w-[440px]";
 
-  const calUrl = !gConnected && node.date ? addToCalendarUrl(node, universe.name, defaultDuration) : null;
+  const calUrl = !gConnected && node.date ? addToCalendarUrl(node, universe?.name ?? "Inbox", defaultDuration) : null;
 
   return (
     <motion.aside
@@ -173,7 +176,7 @@ export function NodePanel({
 
         {isMain ? (
           <p className="mb-5 rounded-lg bg-sunken p-3 text-sm leading-relaxed">
-            This is the Main node of <b>{universe.name}</b>. Tasks that branch straight from it can start any time.
+            This is the Main node of <b>{universe?.name}</b>. Tasks that branch straight from it can start any time.
           </p>
         ) : (
           <section className="mb-5 space-y-4">
@@ -185,6 +188,7 @@ export function NodePanel({
                 </p>
               </div>
             )}
+            <ProjectPicker node={node} />
             <div role="radiogroup" aria-label="Status" className="grid grid-cols-3 gap-2">
               {CHOICES.map((c) => {
                 const active = node.status === c.status;
@@ -312,9 +316,11 @@ export function NodePanel({
         )}
 
         <div className="mb-5 flex flex-wrap gap-2">
-          <Button size="sm" onClick={onAddChild}>
-            <Plus size={16} strokeWidth={2} /> Add next task
-          </Button>
+          {onAddChild && (
+            <Button size="sm" onClick={onAddChild}>
+              <Plus size={16} strokeWidth={2} /> Add next task
+            </Button>
+          )}
           {children.length > 0 && (
             <Button size="sm" onClick={() => updateNode(node.id, { collapsed: !node.collapsed })}>
               {node.collapsed ? <ChevronsUpDown size={16} /> : <ChevronsDownUp size={16} />}
@@ -333,5 +339,35 @@ export function NodePanel({
         </div>
       </div>
     </motion.aside>
+  );
+}
+
+/** Where the task lives. Choosing a project is how an Inbox item gets sorted. */
+function ProjectPicker({ node }: { node: TaskNode }) {
+  const universes = useUniverseStore((s) => s.universes);
+  const moveToProject = useUniverseStore((s) => s.moveToProject);
+  const list = useMemo(() => Object.values(universes).sort((a, b) => a.name.localeCompare(b.name)), [universes]);
+  const current = node.universeId ? universes[node.universeId] : undefined;
+  return (
+    <label className="flex items-center gap-2 text-sm">
+      <span className="w-14 shrink-0 text-muted">Project</span>
+      <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: current?.color ?? "var(--line)" }} />
+      <select
+        value={node.universeId ?? ""}
+        onChange={(e) => {
+          const target = e.target.value || null;
+          void moveToProject([node.id], target);
+          toast(target ? `Moved to ${universes[target]?.name}` : "Moved to Inbox");
+        }}
+        className="h-8 min-w-0 flex-1 rounded-md border border-line bg-paper px-2 text-sm outline-none focus:border-ink"
+      >
+        <option value="">Inbox (no project)</option>
+        {list.map((u) => (
+          <option key={u.id} value={u.id}>
+            {u.name}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

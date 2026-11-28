@@ -19,7 +19,7 @@ export function normalizeNode(raw: Record<string, unknown>): TaskNode {
   const r = raw as Partial<TaskNode> & Record<string, unknown>;
   return {
     id: String(r.id),
-    universeId: String(r.universeId),
+    universeId: r.universeId == null || r.universeId === "" ? null : String(r.universeId),
     kind: r.kind === "main" ? "main" : "task",
     title: typeof r.title === "string" ? r.title : "Untitled",
     icon: toIconName(typeof r.icon === "string" ? r.icon : null),

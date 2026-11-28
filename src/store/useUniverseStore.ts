@@ -41,8 +41,9 @@ interface State {
   updateUniverse: (id: string, patch: Partial<Universe>) => Promise<void>;
   deleteUniverse: (id: string) => Promise<void>;
 
+  /** universeId null = Inbox */
   createNode: (
-    universeId: string,
+    universeId: string | null,
     opts: { position?: { x: number; y: number }; parentId?: string; patch?: Partial<TaskNode> },
   ) => Promise<string>;
   updateNode: (id: string, patch: Partial<TaskNode>) => Promise<void>;
@@ -50,6 +51,8 @@ interface State {
   patchNodes: (patches: { id: string; patch: Partial<TaskNode> }[], touch?: boolean) => Promise<void>;
   moveNodes: (moves: { id: string; position: { x: number; y: number } }[]) => Promise<void>;
   deleteNodes: (ids: string[]) => Promise<void>;
+  /** Triage: move tasks (usually from the Inbox) into a project, or back to the Inbox with null. */
+  moveToProject: (ids: string[], universeId: string | null) => Promise<void>;
 
   connect: (universeId: string, source: string, target: string) => Promise<boolean>;
   deleteEdges: (ids: string[]) => Promise<void>;
@@ -110,13 +113,14 @@ export const useUniverseStore = create<State>((set, get) => {
     };
   };
 
-  const blockedNow = (universeId: string) => {
-    if (!getSettings().lockFlow) return new Set<string>();
+  const blockedNow = (universeId: string | null) => {
+    if (!universeId || !getSettings().lockFlow) return new Set<string>();
     const { nodes, edges } = slice(universeId);
     return blockedSet(nodes, edges);
   };
 
-  const touchUniverse = (universeId: string) => {
+  const touchUniverse = (universeId: string | null) => {
+    if (!universeId) return;
     const u = get().universes[universeId];
     if (!u) return;
     const next = { ...u, updatedAt: now() };
@@ -233,7 +237,11 @@ export const useUniverseStore = create<State>((set, get) => {
     createNode: async (universeId, { position, parentId, patch }) => {
       const parent = parentId ? get().nodes[parentId] : undefined;
       let pos = position;
-      if (!pos) {
+      if (!universeId) {
+        // Inbox: no place on a Plan view and no links until it's moved into a project
+        pos = { x: 0, y: 0 };
+        parentId = undefined;
+      } else if (!pos) {
         const anchor = parent ?? mainOf(universeId);
         const k = anchor ? childIds(anchor.id, slice(universeId).edges).length : 0;
         pos = anchor
@@ -244,8 +252,8 @@ export const useUniverseStore = create<State>((set, get) => {
           : { x: 0, y: 0 };
         pos = freeSpot(pos, slice(universeId).nodes);
       }
-      const node = makeNode({ universeId, position: pos, shape: null, ...patch });
-      const edge = parentId ? makeEdge(universeId, parentId, node.id) : null;
+      const node = makeNode({ universeId, position: pos ?? { x: 0, y: 0 }, shape: null, ...patch });
+      const edge = parentId && universeId ? makeEdge(universeId, parentId, node.id) : null;
       set({
         nodes: { ...get().nodes, [node.id]: node },
         edges: edge ? { ...get().edges, [edge.id]: edge } : get().edges,
@@ -313,6 +321,38 @@ export const useUniverseStore = create<State>((set, get) => {
       );
       set({ nodes, edges });
       await repo().deleteNodes(targets).catch(fail);
+      touchUniverse(universeId);
+    },
+
+    moveToProject: async (ids, universeId) => {
+      const all = get().nodes;
+      const targets = ids.map((id) => all[id]).filter((n): n is TaskNode => !!n && n.kind === "task" && n.universeId !== universeId);
+      if (!targets.length) return;
+      // stack the arrivals neatly below the project's Main node, avoiding existing cards
+      const placed: TaskNode[] = universeId ? [...slice(universeId).nodes] : [];
+      const main = universeId ? mainOf(universeId) : undefined;
+      const moved = targets.map((n) => {
+        let position = { x: 0, y: 0 };
+        if (universeId) {
+          const start = main ? { x: main.position.x + 16, y: main.position.y + 220 } : { x: 0, y: 0 };
+          position = freeSpot(start, placed);
+        }
+        const next = { ...n, universeId, position, updatedAt: now() };
+        placed.push(next);
+        return next;
+      });
+      // links never cross projects
+      const ids_ = new Set(targets.map((n) => n.id));
+      const dropEdges = Object.values(get().edges).filter((e) => ids_.has(e.source) || ids_.has(e.target)).map((e) => e.id);
+      const edges = { ...get().edges };
+      dropEdges.forEach((id) => delete edges[id]);
+      set({ nodes: { ...get().nodes, ...toRecord(moved) }, edges });
+      try {
+        if (dropEdges.length) await repo().deleteEdges(dropEdges);
+        await repo().putNodes(moved);
+      } catch (e) {
+        fail(e);
+      }
       touchUniverse(universeId);
     },
 

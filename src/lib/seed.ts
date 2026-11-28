@@ -13,7 +13,7 @@ export function makeUniverse(input: Partial<Universe> & { name: string }): Unive
   return { id: nanoid(), description: "", icon: "sparkles", color: UNIVERSE_COLORS[0], createdAt: t, updatedAt: t, ...input };
 }
 
-export function makeNode(input: Partial<TaskNode> & { universeId: string }): TaskNode {
+export function makeNode(input: Partial<TaskNode> & { universeId: string | null }): TaskNode {
   const t = now();
   return {
     id: nanoid(),

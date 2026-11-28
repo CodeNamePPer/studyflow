@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { Lock, Plus } from "lucide-react";
+import { Inbox, Lock, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { NodePanel } from "@/components/panel/NodePanel";
 import { CheckButton } from "@/components/tree/nodes";
@@ -58,13 +58,20 @@ export function TodayView() {
   const doFirst = useMemo(() => {
     const pick = (list: TaskNode[]) => list.find((n) => !blocked.has(n.id));
     const o = pick(overdue);
-    if (o) return { node: o, reason: `Overdue since ${parseDate(o.date!).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}` };
+    if (o)
+      return {
+        node: o,
+        reason:
+          o.date === today
+            ? `Was due ${o.startTime ? `at ${formatTime(o.endTime ?? o.startTime, use24h)} ` : ""}today`
+            : `Overdue since ${parseDate(o.date!).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}`,
+      };
     const doing = pick([...todayList, ...upcoming].filter((n) => n.status === "doing"));
     if (doing) return { node: doing, reason: "You already started this one" };
     const t = pick(todayList);
     if (t) return { node: t, reason: t.startTime ? `Planned for ${formatTime(t.startTime, use24h)} today` : "Due today, nothing earlier is waiting" };
     return null;
-  }, [overdue, todayList, upcoming, blocked, use24h]);
+  }, [overdue, todayList, upcoming, blocked, use24h, today]);
 
   const upcomingByDay = useMemo(() => {
     const m = new Map<string, TaskNode[]>();
@@ -82,10 +89,11 @@ export function TodayView() {
         : "Nothing due today."
       : `${todayList.length} due today${overdue.length ? `, ${overdue.length} overdue` : ""}${doneToday ? `, ${doneToday} done` : ""}.`;
 
+  const projectOf = (n: TaskNode) => (n.universeId ? universes[n.universeId] : undefined);
   const selected = selectedId ? allNodes[selectedId] : undefined;
-  const selectedUniverse = selected ? universes[selected.universeId] : undefined;
+  const selectedUniverse = selected ? projectOf(selected) : undefined;
 
-  const row = (n: TaskNode) => <TaskRow key={n.id} n={n} universe={universes[n.universeId]} blocked={blocked.has(n.id)} use24h={use24h} active={n.id === selectedId} onOpen={() => setSelectedId(n.id)} onToggle={() => updateNode(n.id, { status: n.status === "done" ? "todo" : "done" })} />;
+  const row = (n: TaskNode) => <TaskRow key={n.id} n={n} universe={projectOf(n)} blocked={blocked.has(n.id)} use24h={use24h} active={n.id === selectedId} onOpen={() => setSelectedId(n.id)} onToggle={() => updateNode(n.id, { status: n.status === "done" ? "todo" : "done" })} />;
 
   return (
     <div className="flex min-h-dvh">
@@ -113,8 +121,7 @@ export function TodayView() {
                 <span className="block text-[17px] font-medium leading-snug">{doFirst.node.title}</span>
                 <span className="mt-1 block text-sm text-muted">{doFirst.reason}</span>
                 <span className="mt-2 flex items-center gap-1.5 text-xs text-muted">
-                  <span className="h-2 w-2 rounded-full" style={{ background: universes[doFirst.node.universeId]?.color }} />
-                  {universes[doFirst.node.universeId]?.name}
+                  <ProjectLabel universe={projectOf(doFirst.node)} />
                 </span>
               </span>
             </button>
@@ -149,7 +156,7 @@ export function TodayView() {
 
       <div className="sticky top-0 flex h-dvh shrink-0 empty:hidden">
       <AnimatePresence>
-        {selected && selectedUniverse && (
+        {selected && (
           <NodePanel
             key={selected.id}
             node={selected}
@@ -159,7 +166,11 @@ export function TodayView() {
             onClose={() => setSelectedId(null)}
             onOpen={setSelectedId}
             onDelete={() => setConfirmDelete(selected.id)}
-            onAddChild={async () => setSelectedId(await createNode(selected.universeId, { parentId: selected.id }))}
+            onAddChild={
+              selected.universeId
+                ? async () => setSelectedId(await createNode(selected.universeId, { parentId: selected.id }))
+                : undefined
+            }
           />
         )}
       </AnimatePresence>
@@ -227,8 +238,7 @@ function TaskRow({
             {n.title || "Untitled"}
           </p>
           <p className="flex items-center gap-1.5 truncate text-xs text-muted">
-            <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: universe?.color }} />
-            {universe?.name}
+            <ProjectLabel universe={universe} small />
             {blocked && (
               <>
                 <Lock size={11} strokeWidth={2} className="ml-1" /> waiting on an earlier task
@@ -240,5 +250,20 @@ function TaskRow({
         {!n.startTime && w?.overdue && <Icon name="flag" size={14} className="shrink-0 text-danger" />}
       </div>
     </motion.li>
+  );
+}
+
+/** Project dot + name, or "Inbox" for tasks that aren't sorted yet. */
+function ProjectLabel({ universe, small = false }: { universe?: Universe; small?: boolean }) {
+  return universe ? (
+    <>
+      <span aria-hidden className={`${small ? "h-1.5 w-1.5" : "h-2 w-2"} shrink-0 rounded-full`} style={{ background: universe.color }} />
+      {universe.name}
+    </>
+  ) : (
+    <>
+      <Inbox size={small ? 11 : 12} strokeWidth={2} className="shrink-0" />
+      Inbox
+    </>
   );
 }

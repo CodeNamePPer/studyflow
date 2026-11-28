@@ -53,7 +53,7 @@ export const toTaskRow = (n: TaskNode): Row => ({
 export const fromTaskRow = (r: Row): TaskNode =>
   normalizeNode({
     id: r.id,
-    universeId: r.space_id,
+    universeId: r.space_id ?? null,
     kind: r.kind,
     title: r.title,
     icon: r.icon,
