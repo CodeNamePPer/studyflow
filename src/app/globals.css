@@ -1,26 +1,292 @@
 @import "tailwindcss";
 
+/*
+  TODO UNIVERSE: theme tokens.
+  Every color comes from a CSS variable set on <html> by <ThemeApplier/> (see src/lib/themes.ts),
+  so a theme or accent change restyles the whole app with no reload.
+*/
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --ink: #000000;
+  --paper: #ffffff;
+  --tone: #c9cad3;
+  --tone-dark: #8b8d99;
+  --done: #ffd23f;
+  --canvas: #16173d;
+  --canvas-dot: rgb(255 255 255 / 0.55);
+  --accent: #ff2e4d;
+  --on-accent: #ffffff;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-ink: var(--ink);
+  --color-paper: var(--paper);
+  --color-tone: var(--tone);
+  --color-tone-dark: var(--tone-dark);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-done: var(--done);
+  --color-canvas: var(--canvas);
+
+  --font-sfx: var(--font-bangers), "Impact", sans-serif;
+  --font-sans: var(--font-rounded), system-ui, sans-serif;
+
+  --shadow-ink: 4px 4px 0 0 var(--ink);
+  --shadow-ink-sm: 2px 2px 0 0 var(--ink);
+  --shadow-ink-lg: 7px 7px 0 0 var(--ink);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  color-scheme: light;
+}
+html[data-theme="night"] {
+  color-scheme: dark;
+}
+
+html,
+body {
+  height: 100%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.3s, color 0.3s;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------- screentone & manga textures ---------- */
+
+.tone-dots {
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--ink) 18%, transparent) 1.1px, transparent 1.3px);
+  background-size: 7px 7px;
+}
+
+.tone-hatch {
+  background-image: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--ink) 16%, transparent) 0 2px, transparent 2px 7px);
+}
+
+.paper-page {
+  background-color: var(--paper);
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--ink) 9%, transparent) 1px, transparent 1.3px);
+  background-size: 8px 8px;
+}
+
+/* canvas backgrounds (Settings → Look → Canvas) */
+.canvas-bg {
+  background-color: var(--canvas);
+  transition: background-color 0.3s;
+}
+.canvas-bg[data-bg="stars"] {
+  background-image:
+    radial-gradient(circle at 20% 30%, var(--canvas-dot) 0.9px, transparent 1.5px),
+    radial-gradient(circle at 70% 80%, var(--canvas-dot) 0.6px, transparent 1.2px),
+    radial-gradient(circle, color-mix(in srgb, var(--canvas-dot) 18%, transparent) 1px, transparent 1.4px);
+  background-size: 173px 151px, 97px 113px, 9px 9px;
+}
+.canvas-bg[data-bg="dots"] {
+  background-image: radial-gradient(circle, var(--canvas-dot) 1.2px, transparent 1.6px);
+  background-size: 22px 22px;
+}
+.canvas-bg[data-bg="grid"] {
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--canvas-dot) 45%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--canvas-dot) 45%, transparent) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+.speed-lines {
+  background: repeating-conic-gradient(from 0deg at 50% 50%, var(--ink) 0deg 1.2deg, transparent 1.2deg 7deg);
+  mask-image: radial-gradient(closest-side, transparent 22%, #000 55%, #000 80%, transparent 100%);
+}
+
+.burst-shape {
+  clip-path: polygon(
+    50% 0%, 59% 14%, 75% 5%, 75% 22%, 93% 19%, 85% 35%, 100% 44%, 86% 54%, 97% 70%, 79% 71%, 80% 90%,
+    63% 82%, 52% 100%, 42% 84%, 25% 95%, 23% 77%, 4% 79%, 13% 62%, 0% 50%, 13% 39%, 3% 22%, 21% 22%,
+    22% 4%, 39% 14%
+  );
+}
+
+.sfx {
+  font-family: var(--font-sfx);
+  letter-spacing: 0.02em;
+  -webkit-text-stroke: 2px var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 3px 3px 0 var(--ink);
+}
+
+/* ---------- card shapes (Settings → Look → Card shape, or per task) ---------- */
+.shape-rounded {
+  border-radius: 12px;
+}
+.shape-sharp {
+  border-radius: 0;
+}
+.shape-pill {
+  border-radius: 30px;
+}
+.shape-bubble {
+  border-radius: 18px 18px 18px 4px;
+}
+
+/* ---------- motion ---------- */
+@keyframes march {
+  to {
+    background-position: 28px 0;
+  }
+}
+.marching {
+  background-image: repeating-linear-gradient(90deg, var(--accent) 0 14px, var(--ink) 14px 28px);
+  background-size: 28px 100%;
+  animation: march 0.9s linear infinite;
+}
+
+@keyframes pop-in {
+  0% {
+    transform: scale(0.6) rotate(-4deg);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.04) rotate(1deg);
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes stamp {
+  0% {
+    transform: scale(2.4) rotate(-30deg);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(0.92) rotate(-14deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(-12deg);
+    opacity: 1;
+  }
+}
+@keyframes flow {
+  to {
+    stroke-dashoffset: -30;
+  }
+}
+@keyframes check-draw {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes ready-pulse {
+  0% {
+    box-shadow: 4px 4px 0 0 var(--ink), 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent);
+  }
+  100% {
+    box-shadow: 4px 4px 0 0 var(--ink), 0 0 0 16px transparent;
+  }
+}
+
+html:not([data-motion="off"]) .anim-pop {
+  animation: pop-in 0.38s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+html:not([data-motion="off"]) .anim-stamp {
+  animation: stamp 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+html:not([data-motion="off"]) .anim-ready {
+  animation: ready-pulse 0.9s ease-out 2;
+}
+html:not([data-motion="off"]) .edge-flow {
+  stroke-dasharray: 10 20;
+  animation: flow 1.2s linear infinite;
+}
+html:not([data-motion="off"]) .check-draw {
+  stroke-dasharray: 24;
+  animation: check-draw 0.3s ease-out both;
+}
+html[data-motion="off"] .marching {
+  animation: none;
+}
+html[data-motion="off"] *,
+html[data-motion="off"] *::before {
+  transition-duration: 0s !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marching,
+  .anim-pop,
+  .anim-stamp,
+  .anim-ready,
+  .edge-flow,
+  .check-draw {
+    animation: none !important;
+  }
+}
+
+/* ---------- React Flow overrides ---------- */
+.react-flow {
+  --xy-background-color: transparent;
+}
+.react-flow__attribution {
+  display: none;
+}
+.react-flow__controls {
+  box-shadow: var(--shadow-ink) !important;
+  border: 2.5px solid var(--ink);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.react-flow__controls-button {
+  background: var(--paper) !important;
+  color: var(--ink) !important;
+  fill: var(--ink) !important;
+  border-bottom: 2px solid var(--ink) !important;
+  width: 34px !important;
+  height: 34px !important;
+}
+.react-flow__controls-button:last-child {
+  border-bottom: 0 !important;
+}
+.react-flow__minimap {
+  border: 2.5px solid var(--ink);
+  border-radius: 6px;
+  box-shadow: var(--shadow-ink);
+  overflow: hidden;
+}
+.react-flow__handle {
+  width: 14px;
+  height: 14px;
+  background: var(--paper);
+  border: 2.5px solid var(--ink);
+}
+.react-flow__handle:hover,
+.react-flow__handle.connectingfrom {
+  background: var(--accent);
+}
+.react-flow__edge.selected .ink-edge-path {
+  stroke: var(--accent) !important;
+}
+
+/* ---------- BlockNote inside a panel ---------- */
+.note-editor .bn-container,
+.note-editor .bn-editor {
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+.note-editor .bn-editor {
+  padding-inline: 0;
+}
+
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }

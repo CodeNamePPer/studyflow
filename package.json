@@ -9,9 +9,20 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@blocknote/core": "^0.57.0",
+    "@blocknote/mantine": "^0.57.0",
+    "@blocknote/react": "^0.57.0",
+    "@mantine/core": "^9.8.2",
+    "@mantine/hooks": "^9.8.2",
+    "@xyflow/react": "^13.0.3",
+    "dexie": "^4.4.7",
+    "lucide-react": "^1.83.0",
+    "motion": "^14.14.0",
+    "nanoid": "^6.0.2",
     "next": "16.4.6",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
