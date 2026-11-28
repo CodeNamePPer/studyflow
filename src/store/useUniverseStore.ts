@@ -1,7 +1,8 @@
 "use client";
 
 import { create } from "zustand";
-import { getRepository } from "@/lib/data";
+import { getRepository, repositoryReady } from "@/lib/data";
+import type { RemoteChange } from "@/lib/data/synced-repository";
 import { toIconName } from "@/lib/icons";
 import { makeEdge, makeNode, makeSeed, makeUniverse, now } from "@/lib/seed";
 import { blockedSet, childIds, wouldCreateCycle } from "@/lib/task-logic";
@@ -31,6 +32,10 @@ interface State {
   burst: BurstEvent | null;
 
   init: () => Promise<void>;
+  /** Drop everything in memory and load again from the active repository (after sign-in/out). */
+  reload: () => Promise<void>;
+  /** Merge changes that arrived from another device. */
+  applyRemote: (change: RemoteChange) => void;
 
   createUniverse: (input: Pick<Universe, "name" | "description" | "icon" | "color">) => Promise<string>;
   updateUniverse: (id: string, patch: Partial<Universe>) => Promise<void>;
@@ -60,6 +65,8 @@ interface State {
 }
 
 let burstSeq = 0;
+let loadGen = 0;
+let loading: Promise<void> | null = null;
 
 const fail = (err: unknown) => {
   console.error(err);
@@ -127,28 +134,62 @@ export const useUniverseStore = create<State>((set, get) => {
     edges: {},
     burst: null,
 
-    init: async () => {
-      if (get().ready) return;
-      try {
-        const r = repo();
-        let [universes, nodes, edges] = await Promise.all([r.listUniverses(), r.listNodes(), r.listEdges()]);
-        if (!universes.length && !localStorage.getItem(SEEDED_KEY)) {
-          const seed = makeSeed();
-          await r.putUniverse(seed.universe);
-          await r.putNodes(seed.nodes);
-          await r.putEdges(seed.edges);
-          universes = [seed.universe];
-          nodes = seed.nodes;
-          edges = seed.edges;
+    init: () => {
+      if (get().ready) return Promise.resolve();
+      if (loading) return loading;
+      const gen = loadGen;
+      loading = (async () => {
+        try {
+          await repositoryReady;
+          const r = repo();
+          let [universes, nodes, edges] = await Promise.all([r.listUniverses(), r.listNodes(), r.listEdges()]);
+          if (gen !== loadGen) return; // a newer load (sign-in/out) took over
+          if (!universes.length && !localStorage.getItem(SEEDED_KEY)) {
+            const seed = makeSeed();
+            await r.putUniverse(seed.universe);
+            await r.putNodes(seed.nodes);
+            await r.putEdges(seed.edges);
+            universes = [seed.universe];
+            nodes = seed.nodes;
+            edges = seed.edges;
+          }
+          localStorage.setItem(SEEDED_KEY, "1");
+          universes = universes.map((u) => ({ ...u, icon: toIconName(u.icon) }));
+          set({ ready: true, universes: toRecord(universes), nodes: toRecord(nodes), edges: toRecord(edges) });
+        } catch (err) {
+          console.error(err);
+          if (gen === loadGen) set({ ready: true });
+          toast("Couldn’t open your saved data.", "error");
+        } finally {
+          if (gen === loadGen) loading = null;
         }
-        localStorage.setItem(SEEDED_KEY, "1");
-        universes = universes.map((u) => ({ ...u, icon: toIconName(u.icon) }));
-        set({ ready: true, universes: toRecord(universes), nodes: toRecord(nodes), edges: toRecord(edges) });
-      } catch (err) {
-        console.error(err);
-        set({ ready: true });
-        toast("Couldn’t open the saved data in this browser.", "error");
+      })();
+      return loading;
+    },
+
+    reload: () => {
+      loadGen++;
+      loading = null;
+      set({ ready: false, universes: {}, nodes: {}, edges: {} });
+      return get().init();
+    },
+
+    applyRemote: ({ universes = [], nodes = [], edges = [], deleted = {} }) => {
+      if (!get().ready) return;
+      const u = { ...get().universes, ...toRecord(universes) };
+      const n = { ...get().nodes, ...toRecord(nodes) };
+      const e = { ...get().edges, ...toRecord(edges) };
+      for (const id of deleted.universes ?? []) {
+        delete u[id];
+        for (const [k, v] of Object.entries(n)) if (v.universeId === id) delete n[k];
+        for (const [k, v] of Object.entries(e)) if (v.universeId === id) delete e[k];
       }
+      for (const id of deleted.nodes ?? []) {
+        delete n[id];
+        for (const [k, v] of Object.entries(e)) if (v.source === id || v.target === id) delete e[k];
+      }
+      for (const id of deleted.edges ?? []) delete e[id];
+      set({ universes: u, nodes: n, edges: e });
     },
 
     createUniverse: async (input) => {
@@ -252,7 +293,7 @@ export const useUniverseStore = create<State>((set, get) => {
       const changed = moves
         .map(({ id, position }) => {
           const n = get().nodes[id];
-          return n ? { ...n, position } : null;
+          return n ? { ...n, position, updatedAt: now() } : null;
         })
         .filter((n): n is TaskNode => !!n);
       set({ nodes: { ...get().nodes, ...toRecord(changed) } });

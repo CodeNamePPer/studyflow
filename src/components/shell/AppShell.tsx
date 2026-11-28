@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { useUI } from "@/store/useUI";
 import { useUniverseStore } from "@/store/useUniverseStore";
+import { ImportLocalPrompt } from "@/components/auth/ImportLocalPrompt";
 import { BottomNav } from "./BottomNav";
 import { QuickAdd } from "./QuickAdd";
 import { Sidebar } from "./Sidebar";
@@ -44,6 +45,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <main className={`min-w-0 flex-1 ${inProject ? "" : "pb-24 lg:pb-0"}`}>{children}</main>
       {!inProject && <BottomNav />}
       <QuickAdd />
+      <ImportLocalPrompt />
     </div>
   );
 }

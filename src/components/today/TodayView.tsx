@@ -136,7 +136,7 @@ export function TodayView() {
           </Section>
         )}
 
-        {ready && openCount === 0 && upcoming.length === 0 && (
+        {ready && openCount === 0 && upcoming.length === 0 && doneToday === 0 && (
           <div className="mt-4 rounded-[10px] border border-dashed border-line px-5 py-8 text-center">
             <p className="text-[15px]">Nothing planned yet.</p>
             <p className="mt-1 text-sm text-muted">Write down the first thing on your mind. You can sort it later.</p>
@@ -147,6 +147,7 @@ export function TodayView() {
         )}
       </div>
 
+      <div className="sticky top-0 flex h-dvh shrink-0 empty:hidden">
       <AnimatePresence>
         {selected && selectedUniverse && (
           <NodePanel
@@ -162,6 +163,7 @@ export function TodayView() {
           />
         )}
       </AnimatePresence>
+      </div>
 
       <ConfirmDialog
         open={!!confirmDelete}

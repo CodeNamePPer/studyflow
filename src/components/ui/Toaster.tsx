@@ -9,14 +9,14 @@ const tone = {
   error: "bg-danger text-white",
 };
 
-/** Toasts look like manga speech bubbles. */
+/** Short confirmations, above the bottom nav on phones. */
 export function Toaster() {
   const toasts = useToast((s) => s.toasts);
   const dismiss = useToast((s) => s.dismiss);
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 bottom-20 z-[60] flex flex-col items-center gap-2 px-4 sm:bottom-6"
+      className="pointer-events-none fixed inset-x-0 bottom-24 z-[60] flex flex-col items-center gap-2 px-4 sm:bottom-6"
     >
       <AnimatePresence>
         {toasts.map((t) => (
@@ -30,10 +30,6 @@ export function Toaster() {
             className={`pointer-events-auto relative max-w-sm rounded-lg px-4 py-2.5 text-left text-sm font-medium shadow-ink ${tone[t.tone]}`}
           >
             {t.message}
-            <span
-              aria-hidden
-              className={`absolute -bottom-[9px] left-8 h-4 w-4 rotate-45 border-b border-r border-line ${tone[t.tone]}`}
-            />
           </motion.button>
         ))}
       </AnimatePresence>

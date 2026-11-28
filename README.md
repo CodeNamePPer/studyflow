@@ -68,16 +68,29 @@ The secret is only sent to this app's own server route (`/api/notion/*`), which 
 
 Paste a Canva design link into a task's **Attachments** to get a live preview. If the preview is blank, open the design in Canva and set Share → Access to "Anyone with the link".
 
-## Data
+## Data, accounts and sync
 
-Data is saved in your browser (IndexedDB). Older data from the first version, with skill statuses and emoji icons, is migrated automatically.
+- **Signed out:** everything is saved in this browser (IndexedDB). Data from the first version (skill statuses, emoji icons) is migrated automatically.
+- **Signed in** (Account page, email link, no password):
+  - Data lives in Supabase and syncs between devices in real time.
+  - A per-user browser cache keeps the app fast and lets you keep working offline.
+  - Changes made offline wait in a queue and are sent when you're back online.
+  - If the same task is edited on two devices, the newer edit wins.
+- **First sign-in on a device** that already has tasks: StudyFlow offers to copy them into your account. The browser copy stays as a backup.
 
-The app only talks to the `Repository` interface in `src/lib/data/repository.ts`. To move to Supabase:
+Setup: copy `.env.example` to `.env.local` and fill in `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Without them the app runs local-only.
 
-1. Apply `supabase/schema.sql` to your project.
-2. Add `src/lib/data/supabase-repository.ts` that implements `Repository` with `@supabase/supabase-js`.
-3. Return it from `getRepository()` in `src/lib/data/index.ts` when `NEXT_PUBLIC_DATA_BACKEND=supabase`.
-4. Back up from the local app, then restore into the Supabase version.
+Database:
+- `supabase/migrations/` holds the schema.
+- Every table has Row Level Security, so each user can only read and change their own rows.
+- A task can only belong to one of your own projects.
+- `supabase/schema.sql` is the longer-term draft for the MVP (subjects, notes, events).
+
+Code map:
+- `src/lib/data/repository.ts`: the storage interface.
+- `dexie-repository.ts`: local-only storage.
+- `synced-repository.ts`: cache, outbox and realtime.
+- `src/components/auth/AuthProvider.tsx`: picks local or synced storage based on sign-in.
 
 ## Stack
 

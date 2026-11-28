@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Sans_Thai } from "next/font/google";
+import { AuthProvider } from "@/components/auth/AuthProvider";
 import { GoogleAutoSync } from "@/components/integrations/GoogleAutoSync";
 import { SettingsHost } from "@/components/settings/SettingsDialog";
 import { ThemeApplier, themeBootScript } from "@/components/ThemeApplier";
@@ -34,6 +35,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="min-h-dvh">
         {children}
+        <AuthProvider />
         <ThemeApplier />
         <GoogleAutoSync />
         <SettingsHost />
