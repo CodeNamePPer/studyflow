@@ -43,7 +43,7 @@ export function ContextMenu({
       ref={ref}
       role="menu"
       style={{ left, top }}
-      className="fixed z-50 w-48 overflow-hidden rounded-md border-[2.5px] border-ink bg-paper shadow-ink"
+      className="fixed z-50 w-48 overflow-hidden rounded-md border border-line bg-paper shadow-ink"
     >
       {items.map((item, i) => (
         <button
@@ -54,9 +54,9 @@ export function ContextMenu({
             item.onSelect();
             onClose();
           }}
-          className={`flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm font-bold outline-none ${
-            i ? "border-t-2 border-ink/15" : ""
-          } ${item.danger ? "text-accent hover:bg-accent hover:text-on-accent focus:bg-accent focus:text-on-accent" : "hover:bg-done focus:bg-done"}`}
+          className={`flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm font-medium outline-none ${
+            i ? "border-t border-line" : ""
+          } ${item.danger ? "text-danger hover:bg-danger/10 focus:bg-danger/10" : "hover:bg-sunken focus:bg-sunken"}`}
         >
           {item.icon}
           {item.label}

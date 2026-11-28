@@ -16,3 +16,25 @@ export function useMediaQuery(query: string, serverValue = false) {
 
 export const useIsDesktop = () => useMediaQuery("(min-width: 1024px)", true);
 export const useIsMobile = () => useMediaQuery("(max-width: 639px)", false);
+
+let nowCache = 0;
+const readNow = () => {
+  const minute = Math.floor(Date.now() / 60_000) * 60_000;
+  if (minute !== nowCache) nowCache = minute;
+  return nowCache;
+};
+
+/**
+ * Current time (minute resolution) that only exists in the browser.
+ * Returns null while prerendering, so the server never bakes in a stale date.
+ */
+export function useNow(): number | null {
+  return useSyncExternalStore(
+    (cb) => {
+      const t = setInterval(cb, 30_000);
+      return () => clearInterval(t);
+    },
+    readNow,
+    () => null,
+  );
+}

@@ -7,9 +7,9 @@ import { GoogleCalendarSection } from "@/components/integrations/GoogleCalendarS
 import { NotionSection } from "@/components/integrations/NotionSection";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Dialog } from "@/components/ui/Dialog";
-import { MangaButton } from "@/components/ui/MangaButton";
-import { ColorPicker, inputClass, Segmented, ShapePicker, Toggle } from "@/components/ui/Pickers";
-import { ACCENTS, THEMES } from "@/lib/themes";
+import { Button } from "@/components/ui/Button";
+import { inputClass, Segmented, ShapePicker, Toggle } from "@/components/ui/Pickers";
+import { HIGHLIGHTERS, THEMES, type ThemeId } from "@/lib/themes";
 import type { BackupFile } from "@/lib/types";
 import { useSettings, type CanvasBg, type MotionLevel } from "@/store/useSettings";
 import { toast } from "@/store/useToast";
@@ -17,7 +17,7 @@ import { useUI, type SettingsTab } from "@/store/useUI";
 import { useUniverseStore } from "@/store/useUniverseStore";
 
 const TABS: { id: SettingsTab; label: string }[] = [
-  { id: "look", label: "Look" },
+  { id: "look", label: "Appearance" },
   { id: "tasks", label: "Tasks" },
   { id: "connections", label: "Connections" },
   { id: "data", label: "Data" },
@@ -25,9 +25,9 @@ const TABS: { id: SettingsTab; label: string }[] = [
 
 function Row({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (
-    <div className="space-y-2 border-b-2 border-ink/10 py-4 first:pt-1 last:border-0">
+    <div className="space-y-2 border-b border-line py-4 first:pt-1 last:border-0">
       <div>
-        <h3 className="text-sm font-extrabold">{title}</h3>
+        <h3 className="text-sm font-semibold">{title}</h3>
         {hint && <p className="text-xs leading-snug text-ink/60">{hint}</p>}
       </div>
       {children}
@@ -40,7 +40,7 @@ export function SettingsHost() {
   const { settingsOpen, settingsTab, closeSettings, openSettings } = useUI();
   return (
     <Dialog open={settingsOpen} onClose={closeSettings} title="Settings" size="lg">
-      <div role="tablist" aria-label="Settings sections" className="mb-2 flex gap-1 overflow-x-auto border-b-[2.5px] border-ink pb-2">
+      <div role="tablist" aria-label="Settings sections" className="mb-2 flex gap-1 overflow-x-auto border-b border-line pb-2">
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -48,7 +48,7 @@ export function SettingsHost() {
             role="tab"
             aria-selected={settingsTab === t.id}
             onClick={() => openSettings(t.id)}
-            className="relative shrink-0 rounded-md px-3 py-1.5 text-sm font-bold"
+            className="relative shrink-0 rounded-md px-3 py-1.5 text-sm font-medium"
           >
             {settingsTab === t.id && (
               <motion.span layoutId="settings-tab" className="absolute inset-0 rounded-md bg-ink" transition={{ type: "spring", stiffness: 500, damping: 35 }} />
@@ -74,69 +74,65 @@ function LookTab() {
   const s = useSettings();
   return (
     <div>
-      <Row title="Theme">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {THEMES.map((t) => (
+      <Row title="Mode">
+        <Segmented<ThemeId>
+          label="Mode"
+          value={s.theme}
+          onChange={(theme) => s.set({ theme })}
+          options={THEMES.map((t) => ({ id: t.id, label: t.name }))}
+        />
+      </Row>
+      <Row title="Highlighter" hint="Marks what needs you now: today, the current time and the task to do first.">
+        <div role="radiogroup" aria-label="Highlighter color" className="flex flex-wrap gap-2">
+          {HIGHLIGHTERS.map((h) => (
             <button
-              key={t.id}
+              key={h.id}
               type="button"
-              aria-pressed={s.theme === t.id}
-              onClick={() => s.set({ theme: t.id, accent: "" })}
-              className={`overflow-hidden rounded-lg border-[2.5px] text-left transition ${
-                s.theme === t.id ? "border-ink shadow-ink -translate-y-0.5" : "border-ink/30 hover:border-ink"
+              role="radio"
+              aria-checked={s.accent === h.id}
+              onClick={() => s.set({ accent: h.id })}
+              className={`rounded-md border px-3 py-1.5 text-sm transition ${
+                s.accent === h.id ? "border-ink bg-sunken" : "border-line hover:bg-sunken"
               }`}
             >
-              <div className="relative h-14" style={{ background: t.vars.canvas }}>
-                <span
-                  className="absolute left-2 top-2 h-7 w-12 rounded-md border-2"
-                  style={{ background: t.vars.paper, borderColor: t.vars.ink, boxShadow: `2px 2px 0 ${t.vars.ink}` }}
-                />
-                <span className="absolute right-2 top-3 h-5 w-5 rounded-full border-2" style={{ background: t.accent, borderColor: t.vars.ink }} />
-                <span className="absolute bottom-2 right-2 h-3 w-8 rounded-full" style={{ background: t.vars.done }} />
-              </div>
-              <div className="px-2 py-1.5" style={{ background: t.vars.paper, color: t.vars.ink }}>
-                <p className="text-sm font-extrabold">{t.name}</p>
-                <p className="line-clamp-1 text-[10px] opacity-70">{t.hint}</p>
-              </div>
+              <span className="relative z-0 px-0.5">
+                <span aria-hidden className="absolute inset-x-0 bottom-0.5 -z-10 h-2 rounded-sm" style={{ background: h.light }} />
+                {h.name}
+              </span>
             </button>
           ))}
         </div>
       </Row>
-      <Row title="Accent color" hint="Buttons, the Main node and tasks in progress.">
-        <ColorPicker label="Accent color" value={s.accent} colors={["", ...ACCENTS]} custom onChange={(accent) => s.set({ accent })} />
-      </Row>
-      <Row title="Card shape" hint="Default for every task. You can still change single tasks.">
+      <Row title="Card shape" hint="How tasks look on the Plan view. You can still change a single task.">
         <ShapePicker value={s.defaultShape} onChange={(v) => v && s.set({ defaultShape: v })} />
       </Row>
-      <Row title="Canvas background">
+      <Row title="Plan background">
         <Segmented<CanvasBg>
-          label="Canvas background"
+          label="Plan background"
           value={s.canvasBg}
           onChange={(canvasBg) => s.set({ canvasBg })}
           options={[
-            { id: "stars", label: "Stars" },
             { id: "dots", label: "Dots" },
             { id: "grid", label: "Grid" },
             { id: "plain", label: "Plain" },
           ]}
         />
       </Row>
-      <Row title="Animations" hint="Lively adds a full-screen “Done!” when you finish a task.">
+      <Row title="Motion" hint="Off removes all animation. Your device’s reduce-motion setting is always respected.">
         <Segmented<MotionLevel>
-          label="Animations"
-          value={s.motion}
+          label="Motion"
+          value={s.motion === "off" ? "off" : "subtle"}
           onChange={(motion) => s.set({ motion })}
           options={[
-            { id: "full", label: "Lively" },
-            { id: "subtle", label: "Subtle" },
+            { id: "subtle", label: "On" },
             { id: "off", label: "Off" },
           ]}
         />
       </Row>
       <div className="pt-2">
-        <MangaButton size="sm" variant="ghost" onClick={() => s.reset()}>
-          <RotateCcw size={15} /> Reset look and task settings
-        </MangaButton>
+        <Button size="sm" variant="ghost" onClick={() => s.reset()}>
+          <RotateCcw size={15} /> Reset appearance and task settings
+        </Button>
       </div>
     </div>
   );
@@ -157,7 +153,7 @@ function TasksTab() {
       <Row title="Working hours" hint="Shown as the open area in the Calendar view. Times outside are shaded.">
         <div className="flex items-center gap-2">
           <input type="time" value={s.dayStart} onChange={(e) => e.target.value && s.set({ dayStart: e.target.value })} className={`${inputClass} w-32`} aria-label="Work starts" />
-          <span className="text-sm font-bold">to</span>
+          <span className="text-sm font-medium">to</span>
           <input type="time" value={s.dayEnd} onChange={(e) => e.target.value && s.set({ dayEnd: e.target.value })} className={`${inputClass} w-32`} aria-label="Work ends" />
         </div>
       </Row>
@@ -231,12 +227,12 @@ function DataTab() {
     <div>
       <Row title="Back up" hint="Everything is saved in this browser. Download a copy to keep it safe or move it to another device.">
         <div className="flex flex-wrap gap-2">
-          <MangaButton size="sm" onClick={doExport}>
+          <Button size="sm" onClick={doExport}>
             <Download size={16} /> Download backup
-          </MangaButton>
-          <MangaButton size="sm" onClick={() => fileRef.current?.click()}>
+          </Button>
+          <Button size="sm" onClick={() => fileRef.current?.click()}>
             <Upload size={16} /> Restore from file
-          </MangaButton>
+          </Button>
           <input
             ref={fileRef}
             type="file"

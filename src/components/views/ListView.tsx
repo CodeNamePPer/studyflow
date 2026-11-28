@@ -71,16 +71,16 @@ export function ListView({ api }: { api: WorkspaceApi }) {
             e.preventDefault();
             submit();
           }}
-          className="mb-8 flex flex-col gap-2 rounded-xl border-[3px] border-ink bg-paper p-2 shadow-ink sm:flex-row sm:items-center"
+          className="mb-8 flex flex-col gap-2 rounded-[10px] border border-line bg-paper p-2 sm:flex-row sm:items-center"
         >
           <div className="flex flex-1 items-center gap-2 px-2">
-            <Plus size={20} strokeWidth={3} className="shrink-0 text-accent" />
+            <Plus size={20} strokeWidth={2} className="shrink-0 text-muted" />
             <input
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               placeholder="Add a task and press Enter"
               aria-label="New task title"
-              className="h-10 w-full bg-transparent text-[15px] font-bold outline-none placeholder:font-medium placeholder:text-ink/45"
+              className="h-10 w-full bg-transparent text-[15px] font-medium outline-none placeholder:font-medium placeholder:text-ink/45"
             />
           </div>
           <div className="flex items-center gap-1.5 px-1 sm:px-0" role="radiogroup" aria-label="When">
@@ -91,7 +91,7 @@ export function ListView({ api }: { api: WorkspaceApi }) {
                 role="radio"
                 aria-checked={when === w}
                 onClick={() => setWhen(w)}
-                className={`rounded-full border-2 border-ink px-3 py-1 text-xs font-bold transition ${
+                className={`rounded-full border border-line px-3 py-1 text-xs font-medium transition ${
                   when === w ? "bg-ink text-paper" : "bg-paper hover:bg-ink/5"
                 }`}
               >
@@ -114,15 +114,15 @@ export function ListView({ api }: { api: WorkspaceApi }) {
                     type="button"
                     onClick={() => setShowDone((v) => !v)}
                     aria-expanded={!collapsed}
-                    className="flex items-center gap-1.5 font-sfx text-2xl tracking-wide"
+                    className="flex items-center gap-1.5 font-sfx text-base"
                   >
                     {title}
-                    <ChevronDown size={20} strokeWidth={3} className={`transition-transform ${collapsed ? "-rotate-90" : ""}`} />
+                    <ChevronDown size={20} strokeWidth={2} className={`transition-transform ${collapsed ? "-rotate-90" : ""}`} />
                   </button>
                 ) : (
-                  <span className={`font-sfx text-2xl tracking-wide ${id === "overdue" ? "text-accent" : ""}`}>{title}</span>
+                  <span className={`font-sfx text-base ${id === "overdue" ? "text-danger" : ""}`}>{title}</span>
                 )}
-                <span className="text-sm font-bold text-ink/50">{items.length}</span>
+                <span className="text-sm font-medium text-ink/50">{items.length}</span>
               </h2>
               {!items.length && empty && <p className="text-sm text-ink/55">{empty}</p>}
               {!collapsed && (
@@ -146,8 +146,8 @@ export function ListView({ api }: { api: WorkspaceApi }) {
                             tabIndex={0}
                             onClick={() => open(n.id)}
                             onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && e.target === e.currentTarget && open(n.id)}
-                            className={`group flex cursor-pointer items-center gap-3 rounded-lg border-[2.5px] border-ink px-3 py-2.5 transition hover:-translate-y-px hover:shadow-ink-sm ${
-                              selectedId === n.id ? "bg-done/40 shadow-ink-sm" : isBlocked ? "tone-hatch bg-tone/60" : "bg-paper"
+                            className={`group flex cursor-pointer items-center gap-3 rounded-lg border border-line px-3 py-2.5 transition hover:bg-sunken/60 ${
+                              selectedId === n.id ? "bg-sunken" : isBlocked ? "tone-hatch bg-tone/60" : "bg-paper"
                             }`}
                           >
                             <CheckButton
@@ -155,36 +155,36 @@ export function ListView({ api }: { api: WorkspaceApi }) {
                               disabled={isBlocked}
                               onToggle={() => updateNode(n.id, { status: n.status === "done" ? "todo" : "done" })}
                             />
-                            {n.color && <span className="h-6 w-1.5 shrink-0 rounded-full border border-ink" style={{ background: n.color }} />}
+                            {n.color && <span className="h-6 w-1.5 shrink-0 rounded-full border border-line" style={{ background: n.color }} />}
                             <div className="min-w-0 flex-1">
-                              <p className={`truncate text-[15px] font-extrabold ${n.status === "done" ? "text-ink/55 line-through" : ""}`}>
+                              <p className={`truncate text-[15px] font-semibold ${n.status === "done" ? "text-ink/55 line-through" : ""}`}>
                                 <Icon name={n.icon} size={15} className="mr-1.5 inline -translate-y-px" />
                                 {n.title || "Untitled"}
                               </p>
                               {isBlocked && waits.length > 0 && (
-                                <p className="flex items-center gap-1 truncate text-xs font-bold text-ink/60">
-                                  <Lock size={11} strokeWidth={3} /> Waiting on {waits.join(", ")}
+                                <p className="flex items-center gap-1 truncate text-xs font-medium text-ink/60">
+                                  <Lock size={11} strokeWidth={2} /> Waiting on {waits.join(", ")}
                                 </p>
                               )}
                             </div>
                             {n.status === "doing" && (
-                              <span className="hidden shrink-0 rounded-full border-2 border-ink bg-accent px-2 py-0.5 text-[11px] font-extrabold text-on-accent sm:inline">
+                              <span className="hidden shrink-0 rounded-full border border-line bg-accent px-2 py-0.5 text-[11px] font-semibold text-on-accent sm:inline">
                                 Doing
                               </span>
                             )}
                             {n.links.length > 0 && (
-                              <span className="flex shrink-0 items-center gap-0.5 text-xs font-bold text-ink/60">
-                                <Paperclip size={12} strokeWidth={2.5} />
+                              <span className="flex shrink-0 items-center gap-0.5 text-xs font-medium text-ink/60">
+                                <Paperclip size={12} strokeWidth={2} />
                                 {n.links.length}
                               </span>
                             )}
                             {w && (
                               <span
-                                className={`flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-bold ${
-                                  w.overdue ? "bg-accent text-on-accent" : "text-ink/70"
+                                className={`flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium ${
+                                  w.overdue ? "bg-danger text-white" : "text-ink/70"
                                 }`}
                               >
-                                <CalendarClock size={12} strokeWidth={2.5} />
+                                <CalendarClock size={12} strokeWidth={2} />
                                 <span className="max-w-32 truncate">{w.label}</span>
                               </span>
                             )}
@@ -200,7 +200,7 @@ export function ListView({ api }: { api: WorkspaceApi }) {
         })}
 
         {nodes.filter((n) => n.kind === "task").length === 0 && (
-          <p className="mt-10 text-center text-sm font-bold text-ink/55">No tasks yet. Type one above to get started.</p>
+          <p className="mt-10 text-center text-sm font-medium text-ink/55">No tasks yet. Type one above to get started.</p>
         )}
       </div>
     </div>

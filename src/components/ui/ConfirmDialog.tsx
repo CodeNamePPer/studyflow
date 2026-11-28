@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog } from "./Dialog";
-import { MangaButton } from "./MangaButton";
+import { Button } from "./Button";
 
 export function ConfirmDialog({
   open,
@@ -25,10 +25,10 @@ export function ConfirmDialog({
       title={title}
       footer={
         <>
-          <MangaButton variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose}>
             Cancel
-          </MangaButton>
-          <MangaButton
+          </Button>
+          <Button
             variant="primary"
             autoFocus
             onClick={() => {
@@ -37,7 +37,7 @@ export function ConfirmDialog({
             }}
           >
             {confirmLabel}
-          </MangaButton>
+          </Button>
         </>
       }
     >

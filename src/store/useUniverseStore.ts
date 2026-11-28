@@ -198,7 +198,7 @@ export const useUniverseStore = create<State>((set, get) => {
         pos = anchor
           ? {
               x: anchor.position.x + (anchor.kind === "main" ? 16 : 0) + fanOffset(k),
-              y: anchor.position.y + (anchor.kind === "main" ? 330 : 230),
+              y: anchor.position.y + (anchor.kind === "main" ? 220 : 200),
             }
           : { x: 0, y: 0 };
         pos = freeSpot(pos, slice(universeId).nodes);
@@ -318,7 +318,7 @@ export const useUniverseStore = create<State>((set, get) => {
           title: group.title,
           icon: group.icon,
           source: { type: group.type, id: group.key },
-          position: { x: main.position.x + 16 + fanOffset(k), y: main.position.y + 330 },
+          position: { x: main.position.x + 16 + fanOffset(k), y: main.position.y + 220 },
           collapsed: tasks.length > 8,
         });
         newNodes.push(groupNode);

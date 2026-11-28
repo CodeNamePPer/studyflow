@@ -1,7 +1,6 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
@@ -11,6 +10,10 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
+  },
+  // old TODO UNIVERSE links keep working
+  async redirects() {
+    return [{ source: "/u/:id", destination: "/projects/:id", permanent: true }];
   },
 };
 

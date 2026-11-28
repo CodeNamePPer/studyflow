@@ -4,7 +4,7 @@ import Link from "next/link";
 import { motion } from "motion/react";
 import { ArrowLeft, CalendarDays, Filter, ListChecks, Maximize, Network, Plus, Search, Settings2, X } from "lucide-react";
 import { useState } from "react";
-import { MangaButton } from "@/components/ui/MangaButton";
+import { Button } from "@/components/ui/Button";
 import type { TaskStatus, Universe } from "@/lib/types";
 import { STATUS_LABEL } from "@/lib/types";
 import type { ViewId } from "@/store/useSettings";
@@ -16,7 +16,7 @@ const FILTERS: StatusFilter[] = ["all", "todo", "doing", "done"];
 const filterLabel = (f: StatusFilter) => (f === "all" ? "All tasks" : STATUS_LABEL[f]);
 
 const VIEWS: { id: ViewId; label: string; Icon: typeof Network }[] = [
-  { id: "tree", label: "Tree", Icon: Network },
+  { id: "tree", label: "Plan", Icon: Network },
   { id: "list", label: "List", Icon: ListChecks },
   { id: "calendar", label: "Calendar", Icon: CalendarDays },
 ];
@@ -39,7 +39,7 @@ export interface ToolbarProps {
 
 function ViewTabs({ view, onView }: Pick<ToolbarProps, "view" | "onView">) {
   return (
-    <div role="tablist" aria-label="View" className="flex rounded-lg border-[2.5px] border-ink bg-paper p-0.5">
+    <div role="tablist" aria-label="View" className="flex rounded-lg border border-line bg-paper p-0.5">
       {VIEWS.map(({ id, label, Icon }) => (
         <button
           key={id}
@@ -48,17 +48,17 @@ function ViewTabs({ view, onView }: Pick<ToolbarProps, "view" | "onView">) {
           aria-selected={view === id}
           title={label}
           onClick={() => onView(id)}
-          className="relative flex h-8 items-center gap-1.5 rounded-md px-2 text-sm font-bold sm:px-2.5"
+          className="relative flex h-8 items-center gap-1.5 rounded-md px-2 text-sm font-medium sm:px-2.5"
         >
           {view === id && (
             <motion.span
               layoutId="view-pill"
-              className="absolute inset-0 rounded-md bg-ink"
-              transition={{ type: "spring", stiffness: 500, damping: 35 }}
+              className="absolute inset-0 rounded-md bg-sunken"
+              transition={{ duration: 0.2, ease: [0.2, 0, 0, 1] }}
             />
           )}
-          <Icon size={16} strokeWidth={2.5} className={`relative ${view === id ? "text-paper" : ""}`} />
-          <span className={`relative hidden md:inline ${view === id ? "text-paper" : ""}`}>{label}</span>
+          <Icon size={16} strokeWidth={2} className={`relative ${view === id ? "" : "text-muted"}`} />
+          <span className={`relative hidden md:inline ${view === id ? "" : "text-muted"}`}>{label}</span>
         </button>
       ))}
     </div>
@@ -70,10 +70,10 @@ function ProgressChip({ progress }: Pick<ToolbarProps, "progress">) {
   const pct = Math.round((progress.done / progress.total) * 100);
   return (
     <div className="hidden items-center gap-2 xl:flex" title={`${progress.done} of ${progress.total} tasks done`}>
-      <div className="h-3 w-24 overflow-hidden rounded-full border-2 border-ink bg-paper">
+      <div className="h-1.5 w-24 overflow-hidden rounded-full bg-sunken">
         <div className="h-full bg-accent transition-[width] duration-500" style={{ width: `${pct}%` }} />
       </div>
-      <span className="text-xs font-extrabold tabular-nums">
+      <span className="text-xs font-semibold tabular-nums">
         {progress.done}/{progress.total}
       </span>
     </div>
@@ -93,9 +93,9 @@ function SearchBox({
         e.preventDefault();
         onSearchSubmit();
       }}
-      className="flex h-10 items-center gap-2 rounded-md border-[2.5px] border-ink bg-paper px-2.5"
+      className="flex h-10 items-center gap-2 rounded-md border border-line bg-paper px-2.5"
     >
-      <Search size={16} strokeWidth={2.5} />
+      <Search size={16} strokeWidth={2} />
       <input
         autoFocus={autoFocus}
         aria-label="Search tasks"
@@ -106,7 +106,7 @@ function SearchBox({
       />
       {search && (
         <button type="button" aria-label="Clear search" onClick={() => onSearch("")}>
-          <X size={16} strokeWidth={2.5} />
+          <X size={16} strokeWidth={2} />
         </button>
       )}
     </form>
@@ -115,13 +115,13 @@ function SearchBox({
 
 function FilterSelect({ filter, onFilter }: Pick<ToolbarProps, "filter" | "onFilter">) {
   return (
-    <label className="flex h-10 items-center gap-1.5 rounded-md border-[2.5px] border-ink bg-paper pl-2.5 pr-1">
-      <Filter size={16} strokeWidth={2.5} />
+    <label className="flex h-10 items-center gap-1.5 rounded-md border border-line bg-paper pl-2.5 pr-1">
+      <Filter size={16} strokeWidth={2} />
       <span className="sr-only">Show</span>
       <select
         value={filter}
         onChange={(e) => onFilter(e.target.value as StatusFilter)}
-        className="h-full bg-transparent pr-1 text-sm font-bold outline-none"
+        className="h-full bg-transparent pr-1 text-sm font-medium outline-none"
       >
         {FILTERS.map((f) => (
           <option key={f} value={f}>
@@ -136,23 +136,19 @@ function FilterSelect({ filter, onFilter }: Pick<ToolbarProps, "filter" | "onFil
 export function TopBar(props: ToolbarProps) {
   const { universe, view, onAdd, onFit, onEditUniverse, onSettings, progress } = props;
   return (
-    <header className="relative z-20 flex h-16 shrink-0 items-center gap-2 border-b-[3px] border-ink bg-paper px-2 text-ink sm:gap-3 sm:px-4">
-      <Link href="/" aria-label="Back to all universes" className="grid h-10 w-10 shrink-0 place-items-center rounded-md hover:bg-ink/5">
-        <ArrowLeft size={22} strokeWidth={3} />
+    <header className="relative z-20 flex h-14 shrink-0 items-center gap-2 border-b border-line bg-paper px-2 text-ink sm:gap-3 sm:px-4">
+      <Link href="/projects" aria-label="Back to projects" className="grid h-9 w-9 shrink-0 place-items-center rounded-md hover:bg-ink/5 lg:hidden">
+        <ArrowLeft size={20} strokeWidth={2} />
       </Link>
       <button
         type="button"
         onClick={onEditUniverse}
-        title="Edit universe"
+        title="Edit project"
         className="flex min-w-0 items-center gap-2 rounded-md px-1 py-1 text-left hover:bg-ink/5"
       >
-        <span
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-md border-[2.5px] border-ink text-lg"
-          style={{ background: universe.color }}
-        >
-          <Icon name={universe.icon} size={18} className="text-ink" />
-        </span>
-        <h1 className="hidden truncate font-sfx text-2xl leading-none tracking-wide sm:block sm:text-[28px]">{universe.name}</h1>
+        <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: universe.color }} />
+        <Icon name={universe.icon} size={18} className="shrink-0 text-muted" />
+        <h1 className="truncate text-base font-semibold sm:text-lg">{universe.name}</h1>
       </button>
 
       <div className="ml-auto flex items-center gap-2">
@@ -161,19 +157,19 @@ export function TopBar(props: ToolbarProps) {
           {view !== "calendar" && <SearchBox {...props} />}
           {view !== "calendar" && <FilterSelect {...props} />}
           {view === "tree" && (
-            <MangaButton size="icon" onClick={onFit} aria-label="Fit whole tree on screen" title="Fit to screen">
-              <Maximize size={18} strokeWidth={2.5} />
-            </MangaButton>
+            <Button size="icon" onClick={onFit} aria-label="Fit whole tree on screen" title="Fit to screen">
+              <Maximize size={18} strokeWidth={2} />
+            </Button>
           )}
-          <MangaButton variant="primary" onClick={onAdd}>
-            <Plus size={18} strokeWidth={3} />
+          <Button variant="primary" onClick={onAdd}>
+            <Plus size={18} strokeWidth={2} />
             Add task
-          </MangaButton>
+          </Button>
         </div>
         <ProgressChip progress={progress} />
-        <MangaButton size="icon" variant="ghost" onClick={onSettings} aria-label="Settings" title="Settings">
-          <Settings2 size={20} strokeWidth={2.5} />
-        </MangaButton>
+        <Button size="icon" variant="ghost" onClick={onSettings} aria-label="Settings" title="Settings" className="lg:hidden">
+          <Settings2 size={20} strokeWidth={2} />
+        </Button>
       </div>
     </header>
   );
@@ -184,7 +180,7 @@ export function BottomBar(props: ToolbarProps) {
   const [tool, setTool] = useState<"none" | "search" | "filter">("none");
   const showFinders = props.view !== "calendar";
   return (
-    <div className="pb-safe absolute inset-x-0 bottom-0 z-20 border-t-[3px] border-ink bg-paper px-3 pt-2 text-ink lg:hidden">
+    <div className="pb-safe absolute inset-x-0 bottom-0 z-20 border-t border-line bg-paper px-3 pt-2 text-ink lg:hidden">
       {showFinders && tool === "search" && (
         <div className="mb-2">
           <SearchBox {...props} autoFocus />
@@ -197,7 +193,7 @@ export function BottomBar(props: ToolbarProps) {
               key={f}
               type="button"
               onClick={() => props.onFilter(f)}
-              className={`rounded-full border-2 border-ink px-3 py-1 text-xs font-bold ${
+              className={`rounded-full border border-line px-3 py-1 text-xs font-medium ${
                 props.filter === f ? "bg-ink text-paper" : "bg-paper"
               }`}
             >
@@ -209,32 +205,32 @@ export function BottomBar(props: ToolbarProps) {
       <div className="mx-auto flex max-w-xl items-center justify-between gap-2">
         {showFinders && (
           <>
-            <MangaButton
+            <Button
               size="icon"
               aria-label="Search tasks"
               variant={tool === "search" ? "done" : "paper"}
               onClick={() => setTool(tool === "search" ? "none" : "search")}
             >
-              <Search size={18} strokeWidth={2.5} />
-            </MangaButton>
-            <MangaButton
+              <Search size={18} strokeWidth={2} />
+            </Button>
+            <Button
               size="icon"
               aria-label="Filter by status"
               variant={tool === "filter" || props.filter !== "all" ? "done" : "paper"}
               onClick={() => setTool(tool === "filter" ? "none" : "filter")}
             >
-              <Filter size={18} strokeWidth={2.5} />
-            </MangaButton>
+              <Filter size={18} strokeWidth={2} />
+            </Button>
           </>
         )}
         {props.view === "tree" && (
-          <MangaButton size="icon" aria-label="Fit whole tree on screen" onClick={props.onFit}>
-            <Maximize size={18} strokeWidth={2.5} />
-          </MangaButton>
+          <Button size="icon" aria-label="Fit whole tree on screen" onClick={props.onFit}>
+            <Maximize size={18} strokeWidth={2} />
+          </Button>
         )}
-        <MangaButton variant="primary" className="flex-1 justify-center" onClick={props.onAdd}>
-          <Plus size={18} strokeWidth={3} /> Add task
-        </MangaButton>
+        <Button variant="primary" className="flex-1 justify-center" onClick={props.onAdd}>
+          <Plus size={18} strokeWidth={2} /> Add task
+        </Button>
       </div>
     </div>
   );

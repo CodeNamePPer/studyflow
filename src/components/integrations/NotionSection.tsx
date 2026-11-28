@@ -2,7 +2,7 @@
 
 import { ArrowLeft, ChevronDown, Loader2, NotebookText, Search } from "lucide-react";
 import { useMemo, useState } from "react";
-import { MangaButton } from "@/components/ui/MangaButton";
+import { Button } from "@/components/ui/Button";
 import { inputClass, Segmented, Toggle } from "@/components/ui/Pickers";
 import { fetchRows, fetchSources, guessStatus, rowToTask, type NotionSource } from "@/lib/integrations/notion-client";
 import type { TaskStatus } from "@/lib/types";
@@ -16,8 +16,8 @@ const NONE = "";
 
 function NotionMark() {
   return (
-    <span className="grid h-10 w-10 place-items-center rounded-lg border-[2.5px] border-ink bg-white text-black">
-      <NotebookText size={20} strokeWidth={2.5} />
+    <span className="grid h-10 w-10 place-items-center rounded-lg border border-line bg-white text-black">
+      <NotebookText size={20} strokeWidth={2} />
     </span>
   );
 }
@@ -50,21 +50,21 @@ export function NotionSection() {
   };
 
   return (
-    <section className="rounded-xl border-[2.5px] border-ink p-4">
+    <section className="rounded-xl border border-line p-4">
       <header className="mb-3 flex items-center gap-3">
         <NotionMark />
         <div className="min-w-0 flex-1">
-          <h3 className="text-base font-extrabold">Notion</h3>
+          <h3 className="text-base font-semibold">Notion</h3>
           <p className="text-xs text-ink/60">Import a Notion database as tasks. Importing again updates them instead of duplicating.</p>
         </div>
-        <span className={`h-3 w-3 rounded-full border-2 border-ink ${token ? "bg-[#22b573]" : "bg-tone"}`} aria-hidden />
+        <span className={`h-3 w-3 rounded-full border border-line ${token ? "bg-[#22b573]" : "bg-tone"}`} aria-hidden />
       </header>
 
       {/* step 1: secret */}
       {!sources && !source && (
         <div className="space-y-3">
           <label className="block space-y-1">
-            <span className="text-xs font-extrabold">Integration secret</span>
+            <span className="text-xs font-semibold">Integration secret</span>
             <input
               type="password"
               autoComplete="off"
@@ -75,14 +75,14 @@ export function NotionSection() {
             />
             <span className="block text-[11px] text-ink/55">Saved only in this browser and sent only to this app’s own server.</span>
           </label>
-          <button type="button" onClick={() => setShowHelp((v) => !v)} className="flex items-center gap-1 text-xs font-bold underline underline-offset-2">
+          <button type="button" onClick={() => setShowHelp((v) => !v)} className="flex items-center gap-1 text-xs font-medium underline underline-offset-2">
             Where do I find it? <ChevronDown size={14} className={showHelp ? "rotate-180" : ""} />
           </button>
           {showHelp && (
             <ol className="list-decimal space-y-1 rounded-lg bg-ink/5 py-3 pl-8 pr-3 text-xs leading-relaxed">
               <li>
                 Go to{" "}
-                <a className="font-bold underline" href="https://www.notion.so/profile/integrations" target="_blank" rel="noreferrer">
+                <a className="font-medium underline" href="https://www.notion.so/profile/integrations" target="_blank" rel="noreferrer">
                   notion.so/profile/integrations
                 </a>{" "}
                 and create a new <b>internal</b> integration with “Read content”.
@@ -93,9 +93,9 @@ export function NotionSection() {
               </li>
             </ol>
           )}
-          <MangaButton variant="primary" size="sm" disabled={!draftToken.trim() || loading} onClick={saveToken}>
+          <Button variant="primary" size="sm" disabled={!draftToken.trim() || loading} onClick={saveToken}>
             {loading && <Loader2 size={16} className="animate-spin" />} {token ? "Show my databases" : "Save and connect"}
-          </MangaButton>
+          </Button>
         </div>
       )}
 
@@ -109,13 +109,13 @@ export function NotionSection() {
               load();
             }}
           >
-            <div className="flex flex-1 items-center gap-2 rounded-md border-[2.5px] border-ink px-2.5">
+            <div className="flex flex-1 items-center gap-2 rounded-md border border-line px-2.5">
               <Search size={15} />
               <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search databases" className="h-9 w-full bg-transparent text-sm outline-none" />
             </div>
-            <MangaButton size="sm" type="submit" disabled={loading}>
+            <Button size="sm" type="submit" disabled={loading}>
               {loading ? <Loader2 size={16} className="animate-spin" /> : "Search"}
-            </MangaButton>
+            </Button>
           </form>
           {sources.length === 0 ? (
             <p className="rounded-lg bg-ink/5 p-3 text-xs leading-relaxed">
@@ -128,7 +128,7 @@ export function NotionSection() {
                   <button
                     type="button"
                     onClick={() => setSource(s)}
-                    className="flex w-full items-center gap-2 rounded-md border-2 border-ink px-3 py-2 text-left text-sm font-bold transition hover:-translate-y-px hover:shadow-ink-sm"
+                    className="flex w-full items-center gap-2 rounded-md border border-line px-3 py-2 text-left text-sm font-medium transition hover:bg-sunken/60"
                   >
                     <Icon name="database" size={16} />
                     <span className="truncate">{s.title}</span>
@@ -140,7 +140,7 @@ export function NotionSection() {
           )}
           <button
             type="button"
-            className="text-xs font-bold underline"
+            className="text-xs font-medium underline"
             onClick={() => {
               setSources(null);
               setDraftToken(token);
@@ -199,7 +199,7 @@ function NotionMapping({ source, token, onBack }: { source: NotionSource; token:
       );
       toast(
         `Imported ${r.added} new task${r.added === 1 ? "" : "s"}${r.updated ? `, updated ${r.updated}` : ""}${truncated ? " (first 500 rows)" : ""}`,
-        "success",
+"success",
       );
     } catch (e) {
       toast((e as Error).message, "error");
@@ -210,7 +210,7 @@ function NotionMapping({ source, token, onBack }: { source: NotionSource; token:
 
   const select = (value: string, onChange: (v: string) => void, cols: typeof source.properties, allowNone: boolean, label: string) => (
     <label className="block space-y-1">
-      <span className="text-xs font-extrabold">{label}</span>
+      <span className="text-xs font-semibold">{label}</span>
       <select value={value} onChange={(e) => onChange(e.target.value)} className={`${inputClass} text-sm`}>
         {allowNone && <option value={NONE}>Don’t import</option>}
         {cols.map((c) => (
@@ -224,10 +224,10 @@ function NotionMapping({ source, token, onBack }: { source: NotionSource; token:
 
   return (
     <div className="space-y-4">
-      <button type="button" onClick={onBack} className="flex items-center gap-1 text-xs font-bold underline">
+      <button type="button" onClick={onBack} className="flex items-center gap-1 text-xs font-medium underline">
         <ArrowLeft size={14} /> Other databases
       </button>
-      <p className="text-sm font-extrabold">
+      <p className="text-sm font-semibold">
         <Icon name="database" size={16} className="mr-1 inline -translate-y-px" />{source.title}
       </p>
 
@@ -239,10 +239,10 @@ function NotionMapping({ source, token, onBack }: { source: NotionSource; token:
 
       {values.length > 0 && (
         <div className="space-y-1.5">
-          <p className="text-xs font-extrabold">Status mapping</p>
+          <p className="text-xs font-semibold">Status mapping</p>
           {values.map((v) => (
             <div key={v} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-              <span className="font-bold">{v === "__checked" ? "Checked" : v === "__unchecked" ? "Unchecked" : v}</span>
+              <span className="font-medium">{v === "__checked" ? "Checked" : v === "__unchecked" ? "Unchecked" : v}</span>
               <Segmented<TaskStatus>
                 label={`Map ${v}`}
                 value={statusMap[v]}
@@ -265,9 +265,9 @@ function NotionMapping({ source, token, onBack }: { source: NotionSource; token:
         hint="Text, headings, lists and to-dos. Slower for big databases (first 60 pages)."
       />
       <UniversePicker value={target} onChange={setTarget} newName={source.title} />
-      <MangaButton variant="primary" disabled={!titleProp || busy} onClick={run}>
+      <Button variant="primary" disabled={!titleProp || busy} onClick={run}>
         {busy && <Loader2 size={16} className="animate-spin" />} {busy ? "Importing…" : "Import tasks"}
-      </MangaButton>
+      </Button>
     </div>
   );
 }

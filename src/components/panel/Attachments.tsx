@@ -24,7 +24,7 @@ export function Attachments({ node }: { node: TaskNode }) {
 
   return (
     <section className="mb-5">
-      <p className="mb-1.5 flex items-center gap-1.5 text-xs font-extrabold">
+      <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold">
         <Paperclip size={14} /> Attachments
       </p>
 
@@ -32,7 +32,7 @@ export function Attachments({ node }: { node: TaskNode }) {
         {node.links.map((l) => {
           const embed = l.kind === "canva" ? canvaEmbedUrl(l.url) : null;
           return embed ? (
-            <figure key={l.id} className="overflow-hidden rounded-lg border-[2.5px] border-ink shadow-ink-sm">
+            <figure key={l.id} className="overflow-hidden rounded-lg border border-line shadow-ink-sm">
               <div className="relative aspect-video bg-tone">
                 <iframe
                   src={embed}
@@ -42,27 +42,27 @@ export function Attachments({ node }: { node: TaskNode }) {
                   className="absolute inset-0 h-full w-full"
                 />
               </div>
-              <figcaption className="flex items-center gap-2 border-t-2 border-ink bg-paper px-2.5 py-1.5 text-xs font-bold">
+              <figcaption className="flex items-center gap-2 border-t border-line bg-paper px-2.5 py-1.5 text-xs font-medium">
                 <span className="grid h-5 w-5 place-items-center rounded-full bg-[#7d2ae8] text-white">
-                  <Palette size={11} strokeWidth={2.5} />
+                  <Palette size={11} strokeWidth={2} />
                 </span>
                 <span className="truncate">{l.title}</span>
                 <a href={l.url} target="_blank" rel="noreferrer" className="ml-auto flex items-center gap-1 underline underline-offset-2">
                   Open <ExternalLink size={12} />
                 </a>
                 <button type="button" aria-label="Remove attachment" onClick={() => remove(l.id)} className="grid h-6 w-6 place-items-center rounded hover:bg-ink/10">
-                  <X size={14} strokeWidth={3} />
+                  <X size={14} strokeWidth={2} />
                 </button>
               </figcaption>
             </figure>
           ) : (
-            <div key={l.id} className="flex items-center gap-2 rounded-md border-2 border-ink px-2.5 py-1.5 text-xs font-bold">
+            <div key={l.id} className="flex items-center gap-2 rounded-md border border-line px-2.5 py-1.5 text-xs font-medium">
               <Link2 size={14} className="shrink-0" />
               <a href={l.url} target="_blank" rel="noreferrer" className="truncate underline underline-offset-2">
                 {l.title}
               </a>
               <button type="button" aria-label="Remove attachment" onClick={() => remove(l.id)} className="ml-auto grid h-6 w-6 shrink-0 place-items-center rounded hover:bg-ink/10">
-                <X size={14} strokeWidth={3} />
+                <X size={14} strokeWidth={2} />
               </button>
             </div>
           );
@@ -83,7 +83,7 @@ export function Attachments({ node }: { node: TaskNode }) {
           aria-label="Link to attach"
           className={`${inputClass} py-1.5 text-sm`}
         />
-        <button type="submit" disabled={!draft.trim()} className="shrink-0 rounded-md border-[2.5px] border-ink px-3 text-sm font-bold disabled:opacity-40 hover:bg-ink/5">
+        <button type="submit" disabled={!draft.trim()} className="shrink-0 rounded-md border border-line px-3 text-sm font-medium disabled:opacity-40 hover:bg-ink/5">
           Attach
         </button>
       </form>

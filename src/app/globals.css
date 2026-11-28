@@ -1,44 +1,78 @@
 @import "tailwindcss";
 
 /*
-  TODO UNIVERSE: theme tokens.
-  Every color comes from a CSS variable set on <html> by <ThemeApplier/> (see src/lib/themes.ts),
-  so a theme or accent change restyles the whole app with no reload.
+  StudyFlow design tokens — "Highlighter on Paper" (docs/product/06-design-system.md)
+  Neutral paper + ink. The only accent is a highlighter, reserved for "now / today / do first".
+  Values live in CSS variables set on <html> (light/dark) by <ThemeApplier/>.
 */
 :root {
-  --ink: #000000;
-  --paper: #ffffff;
-  --tone: #c9cad3;
-  --tone-dark: #8b8d99;
-  --done: #ffd23f;
-  --canvas: #16173d;
-  --canvas-dot: rgb(255 255 255 / 0.55);
-  --accent: #ff2e4d;
-  --on-accent: #ffffff;
+  --desk: #f6f6f4; /* app background */
+  --paper: #ffffff; /* surfaces: panels, editor, sheets */
+  --sunken: #eeeeeb; /* sidebar, inputs, blocked */
+  --ink: #1d1e22; /* text, primary buttons */
+  --muted: #6a6d75; /* meta text */
+  --line: #e2e2de; /* hairlines */
+  --accent: #f5cc2e; /* highlighter */
+  --on-accent: #1d1e22;
+  --success: #2e9e6b;
+  --warning: #c97a14;
+  --danger: #d43f3f;
+  --focus: #3d5afe;
+  --canvas: #f1f1ee; /* plan (tree) view background */
+  --canvas-dot: rgb(29 30 34 / 0.12);
+}
+
+html[data-theme="dark"] {
+  --desk: #121316;
+  --paper: #1a1b1f;
+  --sunken: #0e0f11;
+  --ink: #ececee;
+  --muted: #9b9ea6;
+  --line: #2a2c32;
+  --accent: #e2bc2a;
+  --on-accent: #17181b;
+  --success: #43b884;
+  --warning: #e0973a;
+  --danger: #ef6363;
+  --focus: #8c9dff;
+  --canvas: #141518;
+  --canvas-dot: rgb(236 236 238 / 0.1);
 }
 
 @theme inline {
-  --color-ink: var(--ink);
+  --color-desk: var(--desk);
   --color-paper: var(--paper);
-  --color-tone: var(--tone);
-  --color-tone-dark: var(--tone-dark);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
   --color-accent: var(--accent);
   --color-on-accent: var(--on-accent);
-  --color-done: var(--done);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-focus: var(--focus);
   --color-canvas: var(--canvas);
+  /* legacy names used by the tree/list/calendar views */
+  --color-tone: var(--sunken);
+  --color-tone-dark: var(--muted);
+  --color-done: var(--success);
 
-  --font-sfx: var(--font-bangers), "Impact", sans-serif;
-  --font-sans: var(--font-rounded), system-ui, sans-serif;
+  --font-sans: var(--font-plex), system-ui, sans-serif;
+  --font-sfx: var(--font-plex), system-ui, sans-serif;
 
-  --shadow-ink: 4px 4px 0 0 var(--ink);
-  --shadow-ink-sm: 2px 2px 0 0 var(--ink);
-  --shadow-ink-lg: 7px 7px 0 0 var(--ink);
+  --shadow-ink-sm: 0 1px 2px rgb(0 0 0 / 0.05);
+  --shadow-ink: 0 1px 2px rgb(0 0 0 / 0.06), 0 2px 8px rgb(0 0 0 / 0.06);
+  --shadow-ink-lg: 0 8px 32px rgb(0 0 0 / 0.14), 0 2px 6px rgb(0 0 0 / 0.06);
+
+  --radius-control: 6px;
+  --radius-panel: 10px;
 }
 
 html {
   color-scheme: light;
 }
-html[data-theme="night"] {
+html[data-theme="dark"] {
   color-scheme: dark;
 }
 
@@ -48,135 +82,122 @@ body {
 }
 
 body {
-  background: var(--paper);
+  background: var(--desk);
   color: var(--ink);
   font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.6;
   -webkit-tap-highlight-color: transparent;
-  transition: background-color 0.3s, color 0.3s;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* unlayered, so it wins over legacy utility classes from the manga era */
+.font-sfx {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
 }
 
 :focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
-/* ---------- screentone & manga textures ---------- */
-
-.tone-dots {
-  background-image: radial-gradient(circle, color-mix(in srgb, var(--ink) 18%, transparent) 1.1px, transparent 1.3px);
-  background-size: 7px 7px;
+::selection {
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
+  color: var(--ink);
 }
 
+/*
+  The one bold element: a hand-drawn highlighter stroke behind "now".
+  Slightly skewed, uneven ends, sits under the text like a marker on paper.
+*/
+.highlight {
+  position: relative;
+  isolation: isolate;
+}
+.highlight::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: -0.18em;
+  right: -0.22em;
+  top: 0.38em;
+  bottom: 0.02em;
+  background: var(--accent);
+  opacity: 0.85;
+  border-radius: 0.6em 0.25em 0.5em 0.2em / 0.4em 0.6em 0.3em 0.5em;
+  transform: skewX(-8deg) rotate(-0.6deg);
+}
+html:not([data-motion="off"]) .highlight-draw::before {
+  transform-origin: left center;
+  animation: highlight-draw 0.55s cubic-bezier(0.2, 0, 0, 1) 0.15s both;
+}
+@keyframes highlight-draw {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+/* subtle hatch for blocked / waiting things */
 .tone-hatch {
-  background-image: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--ink) 16%, transparent) 0 2px, transparent 2px 7px);
+  background-image: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--ink) 6%, transparent) 0 1.5px, transparent 1.5px 7px);
 }
-
-.paper-page {
-  background-color: var(--paper);
-  background-image: radial-gradient(circle, color-mix(in srgb, var(--ink) 9%, transparent) 1px, transparent 1.3px);
+.tone-dots {
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--ink) 10%, transparent) 1px, transparent 1.3px);
   background-size: 8px 8px;
 }
 
-/* canvas backgrounds (Settings → Look → Canvas) */
+/* plan (tree) canvas */
 .canvas-bg {
   background-color: var(--canvas);
-  transition: background-color 0.3s;
 }
-.canvas-bg[data-bg="stars"] {
-  background-image:
-    radial-gradient(circle at 20% 30%, var(--canvas-dot) 0.9px, transparent 1.5px),
-    radial-gradient(circle at 70% 80%, var(--canvas-dot) 0.6px, transparent 1.2px),
-    radial-gradient(circle, color-mix(in srgb, var(--canvas-dot) 18%, transparent) 1px, transparent 1.4px);
-  background-size: 173px 151px, 97px 113px, 9px 9px;
-}
+.canvas-bg[data-bg="stars"],
 .canvas-bg[data-bg="dots"] {
-  background-image: radial-gradient(circle, var(--canvas-dot) 1.2px, transparent 1.6px);
+  background-image: radial-gradient(circle, var(--canvas-dot) 1.1px, transparent 1.5px);
   background-size: 22px 22px;
 }
 .canvas-bg[data-bg="grid"] {
   background-image:
-    linear-gradient(color-mix(in srgb, var(--canvas-dot) 45%, transparent) 1px, transparent 1px),
-    linear-gradient(90deg, color-mix(in srgb, var(--canvas-dot) 45%, transparent) 1px, transparent 1px);
+    linear-gradient(var(--canvas-dot) 1px, transparent 1px),
+    linear-gradient(90deg, var(--canvas-dot) 1px, transparent 1px);
   background-size: 32px 32px;
 }
 
-.speed-lines {
-  background: repeating-conic-gradient(from 0deg at 50% 50%, var(--ink) 0deg 1.2deg, transparent 1.2deg 7deg);
-  mask-image: radial-gradient(closest-side, transparent 22%, #000 55%, #000 80%, transparent 100%);
-}
-
-.burst-shape {
-  clip-path: polygon(
-    50% 0%, 59% 14%, 75% 5%, 75% 22%, 93% 19%, 85% 35%, 100% 44%, 86% 54%, 97% 70%, 79% 71%, 80% 90%,
-    63% 82%, 52% 100%, 42% 84%, 25% 95%, 23% 77%, 4% 79%, 13% 62%, 0% 50%, 13% 39%, 3% 22%, 21% 22%,
-    22% 4%, 39% 14%
-  );
-}
-
-.sfx {
-  font-family: var(--font-sfx);
-  letter-spacing: 0.02em;
-  -webkit-text-stroke: 2px var(--ink);
-  paint-order: stroke fill;
-  text-shadow: 3px 3px 0 var(--ink);
-}
-
-/* ---------- card shapes (Settings → Look → Card shape, or per task) ---------- */
+/* card shapes (Settings → Appearance, or per task) */
 .shape-rounded {
-  border-radius: 12px;
+  border-radius: 10px;
 }
 .shape-sharp {
-  border-radius: 0;
+  border-radius: 2px;
 }
 .shape-pill {
-  border-radius: 30px;
+  border-radius: 26px;
 }
 .shape-bubble {
-  border-radius: 18px 18px 18px 4px;
+  border-radius: 14px 14px 14px 3px;
+}
+
+/* "doing" marker: a static highlighter strip (no marching animation) */
+.marching {
+  background: var(--accent);
 }
 
 /* ---------- motion ---------- */
-@keyframes march {
-  to {
-    background-position: 28px 0;
-  }
-}
-.marching {
-  background-image: repeating-linear-gradient(90deg, var(--accent) 0 14px, var(--ink) 14px 28px);
-  background-size: 28px 100%;
-  animation: march 0.9s linear infinite;
-}
-
 @keyframes pop-in {
-  0% {
-    transform: scale(0.6) rotate(-4deg);
+  from {
+    transform: scale(0.96);
     opacity: 0;
   }
-  70% {
-    transform: scale(1.04) rotate(1deg);
-    opacity: 1;
-  }
-  100% {
-    transform: none;
-  }
-}
-@keyframes stamp {
-  0% {
-    transform: scale(2.4) rotate(-30deg);
-    opacity: 0;
-  }
-  60% {
-    transform: scale(0.92) rotate(-14deg);
-    opacity: 1;
-  }
-  100% {
-    transform: scale(1) rotate(-12deg);
-    opacity: 1;
-  }
-}
-@keyframes flow {
   to {
-    stroke-dashoffset: -30;
+    transform: none;
+    opacity: 1;
   }
 }
 @keyframes check-draw {
@@ -189,50 +210,38 @@ body {
 }
 @keyframes ready-pulse {
   0% {
-    box-shadow: 4px 4px 0 0 var(--ink), 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 70%, transparent);
   }
   100% {
-    box-shadow: 4px 4px 0 0 var(--ink), 0 0 0 16px transparent;
+    box-shadow: 0 0 0 10px transparent;
   }
 }
-
 html:not([data-motion="off"]) .anim-pop {
-  animation: pop-in 0.38s cubic-bezier(0.2, 0.9, 0.3, 1.3);
-}
-html:not([data-motion="off"]) .anim-stamp {
-  animation: stamp 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  animation: pop-in 0.2s cubic-bezier(0.2, 0, 0, 1);
 }
 html:not([data-motion="off"]) .anim-ready {
-  animation: ready-pulse 0.9s ease-out 2;
-}
-html:not([data-motion="off"]) .edge-flow {
-  stroke-dasharray: 10 20;
-  animation: flow 1.2s linear infinite;
+  animation: ready-pulse 0.8s ease-out 2;
 }
 html:not([data-motion="off"]) .check-draw {
   stroke-dasharray: 24;
-  animation: check-draw 0.3s ease-out both;
-}
-html[data-motion="off"] .marching {
-  animation: none;
+  animation: check-draw 0.25s ease-out both;
 }
 html[data-motion="off"] *,
-html[data-motion="off"] *::before {
+html[data-motion="off"] *::before,
+html[data-motion="off"] *::after {
   transition-duration: 0s !important;
+  animation: none !important;
 }
-
 @media (prefers-reduced-motion: reduce) {
-  .marching,
-  .anim-pop,
-  .anim-stamp,
-  .anim-ready,
-  .edge-flow,
-  .check-draw {
-    animation: none !important;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }
 
-/* ---------- React Flow overrides ---------- */
+/* ---------- React Flow ---------- */
 .react-flow {
   --xy-background-color: transparent;
 }
@@ -241,42 +250,43 @@ html[data-motion="off"] *::before {
 }
 .react-flow__controls {
   box-shadow: var(--shadow-ink) !important;
-  border: 2.5px solid var(--ink);
-  border-radius: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
   overflow: hidden;
 }
 .react-flow__controls-button {
   background: var(--paper) !important;
   color: var(--ink) !important;
   fill: var(--ink) !important;
-  border-bottom: 2px solid var(--ink) !important;
-  width: 34px !important;
-  height: 34px !important;
+  border-bottom: 1px solid var(--line) !important;
+  width: 32px !important;
+  height: 32px !important;
 }
 .react-flow__controls-button:last-child {
   border-bottom: 0 !important;
 }
 .react-flow__minimap {
-  border: 2.5px solid var(--ink);
-  border-radius: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
   box-shadow: var(--shadow-ink);
   overflow: hidden;
 }
 .react-flow__handle {
-  width: 14px;
-  height: 14px;
+  width: 10px;
+  height: 10px;
   background: var(--paper);
-  border: 2.5px solid var(--ink);
+  border: 1.5px solid var(--muted);
 }
 .react-flow__handle:hover,
 .react-flow__handle.connectingfrom {
-  background: var(--accent);
+  background: var(--ink);
+  border-color: var(--ink);
 }
 .react-flow__edge.selected .ink-edge-path {
-  stroke: var(--accent) !important;
+  stroke: var(--focus) !important;
 }
 
-/* ---------- BlockNote inside a panel ---------- */
+/* ---------- BlockNote ---------- */
 .note-editor .bn-container,
 .note-editor .bn-editor {
   background: transparent;

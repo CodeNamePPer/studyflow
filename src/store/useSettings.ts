@@ -3,7 +3,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { CardShape } from "@/lib/types";
-import type { ThemeId } from "@/lib/themes";
+import { normalizeHighlighter, normalizeTheme, type ThemeId } from "@/lib/themes";
 
 export type CanvasBg = "stars" | "dots" | "grid" | "plain";
 export type MotionLevel = "full" | "subtle" | "off";
@@ -11,7 +11,7 @@ export type ViewId = "tree" | "list" | "calendar";
 
 export interface Settings {
   theme: ThemeId;
-  /** "" = theme default */
+  /** highlighter color id (see HIGHLIGHTERS) */
   accent: string;
   canvasBg: CanvasBg;
   defaultShape: CardShape;
@@ -30,9 +30,9 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  theme: "manga",
-  accent: "",
-  canvasBg: "stars",
+  theme: "light",
+  accent: "yellow",
+  canvasBg: "dots",
   defaultShape: "rounded",
   motion: "subtle",
   lockFlow: true,
@@ -41,7 +41,7 @@ export const DEFAULT_SETTINGS: Settings = {
   dayStart: "08:00",
   dayEnd: "18:00",
   defaultDuration: 60,
-  view: "tree",
+  view: "list",
   google: { clientId: "", calendarId: "primary", autoSync: true },
   notionToken: "",
 };
@@ -74,7 +74,18 @@ export const useSettings = create<SettingsState>()(
         delete out.reset;
         return out as Settings;
       },
-      merge: (persisted, current) => ({ ...current, ...(persisted as Partial<Settings>) }),
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<Settings>;
+        return {
+          ...current,
+          ...p,
+          // settings saved by the manga-era app use other theme/accent values
+          theme: normalizeTheme(p.theme),
+          accent: normalizeHighlighter(p.accent),
+          motion: p.motion === "off" ? "off" : "subtle",
+          canvasBg: p.canvasBg === "grid" || p.canvasBg === "plain" ? p.canvasBg : "dots",
+        };
+      },
     },
   ),
 );

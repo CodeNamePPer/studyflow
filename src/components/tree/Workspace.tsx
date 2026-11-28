@@ -76,7 +76,7 @@ export function Workspace({ universe }: { universe: Universe }) {
   const requestDelete = useCallback(
     (ids: string[]) => {
       const deletable = ids.filter((id) => byId.get(id)?.kind !== "main");
-      if (!deletable.length) return toast("The Main node can’t be deleted. Delete the universe from the home page instead.");
+      if (!deletable.length) return toast("The Main node can’t be deleted. Delete the project from the Projects page instead.");
       setConfirmDelete(deletable);
     },
     [byId],

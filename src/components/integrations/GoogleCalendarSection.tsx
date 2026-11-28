@@ -2,7 +2,7 @@
 
 import { CalendarDays, ChevronDown, Loader2, RefreshCw } from "lucide-react";
 import { useState } from "react";
-import { MangaButton } from "@/components/ui/MangaButton";
+import { Button } from "@/components/ui/Button";
 import { inputClass, Toggle } from "@/components/ui/Pickers";
 import { importEvents, syncNow } from "@/lib/integrations/gcal-sync";
 import { connectGoogle, disconnectGoogle, useGoogle, type GEvent } from "@/lib/integrations/google";
@@ -59,26 +59,26 @@ export function GoogleCalendarSection() {
   };
 
   return (
-    <section className="rounded-xl border-[2.5px] border-ink p-4">
+    <section className="rounded-xl border border-line p-4">
       <header className="mb-3 flex items-center gap-3">
-        <span className="grid h-10 w-10 place-items-center rounded-lg border-[2.5px] border-ink bg-[#e8f0fe] text-[#1a73e8]">
-          <CalendarDays size={20} strokeWidth={2.5} />
+        <span className="grid h-10 w-10 place-items-center rounded-lg border border-line bg-[#e8f0fe] text-[#1a73e8]">
+          <CalendarDays size={20} strokeWidth={2} />
         </span>
         <div className="min-w-0 flex-1">
-          <h3 className="text-base font-extrabold">Google Calendar</h3>
+          <h3 className="text-base font-semibold">Google Calendar</h3>
           <p className="text-xs text-ink/60">
             {connected
               ? `Connected${lastSync ? `, last synced ${new Date(lastSync).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}`
               : "Tasks with a date become calendar events, and calendar changes come back."}
           </p>
         </div>
-        <span className={`h-3 w-3 rounded-full border-2 border-ink ${connected ? "bg-[#22b573]" : "bg-tone"}`} aria-hidden />
+        <span className={`h-3 w-3 rounded-full border border-line ${connected ? "bg-[#22b573]" : "bg-tone"}`} aria-hidden />
       </header>
 
       {!connected && (
         <div className="space-y-3">
           <label className="block space-y-1">
-            <span className="text-xs font-extrabold">OAuth Client ID</span>
+            <span className="text-xs font-semibold">OAuth Client ID</span>
             <input
               value={google.clientId}
               placeholder={ENV_CLIENT_ID || "1234…apps.googleusercontent.com"}
@@ -86,14 +86,14 @@ export function GoogleCalendarSection() {
               className={`${inputClass} font-mono text-xs`}
             />
           </label>
-          <button type="button" onClick={() => setShowHelp((v) => !v)} className="flex items-center gap-1 text-xs font-bold underline underline-offset-2">
+          <button type="button" onClick={() => setShowHelp((v) => !v)} className="flex items-center gap-1 text-xs font-medium underline underline-offset-2">
             How do I get a Client ID? <ChevronDown size={14} className={showHelp ? "rotate-180" : ""} />
           </button>
           {showHelp && (
             <ol className="list-decimal space-y-1 rounded-lg bg-ink/5 py-3 pl-8 pr-3 text-xs leading-relaxed">
               <li>
                 Open{" "}
-                <a className="font-bold underline" href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noreferrer">
+                <a className="font-medium underline" href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noreferrer">
                   Google Cloud Console
                 </a>
                 , create a project and enable the <b>Google Calendar API</b>.
@@ -110,9 +110,9 @@ export function GoogleCalendarSection() {
               <li>Copy the Client ID, paste it above, then press Connect.</li>
             </ol>
           )}
-          <MangaButton variant="primary" size="sm" disabled={!clientId || connecting} onClick={connect}>
+          <Button variant="primary" size="sm" disabled={!clientId || connecting} onClick={connect}>
             {connecting && <Loader2 size={16} className="animate-spin" />} Connect Google Calendar
-          </MangaButton>
+          </Button>
         </div>
       )}
 
@@ -125,7 +125,7 @@ export function GoogleCalendarSection() {
             hint="Adding, rescheduling, finishing or deleting a dated task updates its event."
           />
           <label className="block space-y-1">
-            <span className="text-xs font-extrabold">Calendar</span>
+            <span className="text-xs font-semibold">Calendar</span>
             <input
               value={google.calendarId}
               onChange={(e) => setGoogle({ calendarId: e.target.value.trim() || "primary" })}
@@ -137,18 +137,18 @@ export function GoogleCalendarSection() {
             </span>
           </label>
           <div className="flex flex-wrap gap-2">
-            <MangaButton size="sm" variant="primary" disabled={busy} onClick={sync}>
+            <Button size="sm" variant="primary" disabled={busy} onClick={sync}>
               {busy ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />} Sync now
-            </MangaButton>
-            <MangaButton size="sm" variant="ghost" onClick={() => disconnectGoogle()}>
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => disconnectGoogle()}>
               Disconnect
-            </MangaButton>
+            </Button>
           </div>
-          {error && <p className="text-xs font-bold text-accent">{error}</p>}
+          {error && <p className="text-xs font-medium text-danger">{error}</p>}
 
           {external && external.length > 0 && (
-            <div className="rounded-lg border-2 border-ink/30 p-3">
-              <p className="mb-2 text-sm font-extrabold">
+            <div className="rounded-lg border border-line p-3">
+              <p className="mb-2 text-sm font-semibold">
                 {external.length} calendar event{external.length > 1 ? "s" : ""} aren’t tasks yet
               </p>
               <ul className="max-h-48 space-y-1 overflow-y-auto">
@@ -170,7 +170,7 @@ export function GoogleCalendarSection() {
                           }}
                           className="h-4 w-4 accent-[var(--accent)]"
                         />
-                        <span className="truncate font-bold">{ev.summary || "(No title)"}</span>
+                        <span className="truncate font-medium">{ev.summary || "(No title)"}</span>
                         <span className="ml-auto shrink-0 text-xs text-ink/55">{when}</span>
                       </label>
                     </li>
@@ -180,7 +180,7 @@ export function GoogleCalendarSection() {
               <div className="mt-3 flex flex-wrap items-end gap-2">
                 <button
                   type="button"
-                  className="text-xs font-bold underline"
+                  className="text-xs font-medium underline"
                   onClick={() => setPicked(picked.size === external.length ? new Set() : new Set(external.map((e) => e.id)))}
                 >
                   {picked.size === external.length ? "Select none" : "Select all"}
@@ -188,9 +188,9 @@ export function GoogleCalendarSection() {
                 <div className="min-w-48 flex-1">
                   <UniversePicker value={target} onChange={setTarget} newName="Calendar" />
                 </div>
-                <MangaButton size="sm" variant="primary" disabled={!picked.size} onClick={doImport}>
+                <Button size="sm" variant="primary" disabled={!picked.size} onClick={doImport}>
                   Import {picked.size || ""} as tasks
-                </MangaButton>
+                </Button>
               </div>
             </div>
           )}

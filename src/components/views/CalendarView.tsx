@@ -147,7 +147,7 @@ export function CalendarView({ api }: { api: WorkspaceApi }) {
   const workE = toMinutes(dayEnd);
   const blockStyle = (n: TaskNode) =>
     n.status === "done"
-      ? "bg-done text-ink/70 line-through"
+      ? "bg-sunken text-muted line-through"
       : n.status === "doing"
         ? "bg-accent text-on-accent"
         : blocked.has(n.id)
@@ -157,44 +157,44 @@ export function CalendarView({ api }: { api: WorkspaceApi }) {
   return (
     <div className="absolute inset-0 flex flex-col bg-paper pb-[72px] text-ink lg:pb-0" ref={gridRef}>
       {/* header */}
-      <div className="flex flex-wrap items-center gap-2 border-b-2 border-ink/20 px-3 py-2 sm:px-4">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 sm:px-4">
         <button
           type="button"
           onClick={() => setAnchor(new Date())}
-          className="rounded-md border-[2.5px] border-ink px-3 py-1 text-sm font-bold shadow-ink-sm hover:bg-ink/5"
+          className="rounded-md border border-line px-3 py-1 text-sm font-medium shadow-ink-sm hover:bg-ink/5"
         >
           Today
         </button>
         <button type="button" aria-label="Previous" onClick={() => shift(-1)} className="grid h-8 w-8 place-items-center rounded-md hover:bg-ink/5">
-          <ChevronLeft size={20} strokeWidth={3} />
+          <ChevronLeft size={20} strokeWidth={2} />
         </button>
         <button type="button" aria-label="Next" onClick={() => shift(1)} className="grid h-8 w-8 place-items-center rounded-md hover:bg-ink/5">
-          <ChevronRight size={20} strokeWidth={3} />
+          <ChevronRight size={20} strokeWidth={2} />
         </button>
-        <h2 className="font-sfx text-xl tracking-wide sm:text-2xl">{rangeLabel}</h2>
+        <h2 className="font-sfx text-xl  sm:text-2xl">{rangeLabel}</h2>
         {undated > 0 && (
-          <button type="button" onClick={() => setSettings({ view: "list" })} className="ml-auto text-xs font-bold text-ink/60 underline underline-offset-2 hover:text-ink">
+          <button type="button" onClick={() => setSettings({ view: "list" })} className="ml-auto text-xs font-medium text-ink/60 underline underline-offset-2 hover:text-ink">
             {undated} task{undated > 1 ? "s" : ""} without a date
           </button>
         )}
       </div>
 
       {/* day headings + all-day row */}
-      <div className="grid border-b-[2.5px] border-ink" style={{ gridTemplateColumns: `${GUTTER}px repeat(${days}, minmax(0, 1fr))` }}>
-        <div className="flex items-end justify-end pb-1 pr-1.5 text-[10px] font-bold text-ink/50">all day</div>
+      <div className="grid border-b border-line" style={{ gridTemplateColumns: `${GUTTER}px repeat(${days}, minmax(0, 1fr))` }}>
+        <div className="flex items-end justify-end pb-1 pr-1.5 text-[10px] font-medium text-ink/50">all day</div>
         {dates.map((d) => {
           const dt = parseDate(d);
           const allDay = tasks.filter((n) => n.date === d && !n.startTime);
           return (
             <div
               key={d}
-              className="min-w-0 cursor-cell border-l-2 border-ink/15 px-1 pb-1.5 pt-1"
+              className="min-w-0 cursor-cell border-l border-line px-1 pb-1.5 pt-1"
               onClick={(e) => e.target === e.currentTarget && addTask({ patch: { date: d } })}
             >
               <div className="pointer-events-none mb-1 flex items-baseline gap-1.5 px-0.5">
-                <span className="text-xs font-bold uppercase text-ink/55">{dt.toLocaleDateString(undefined, { weekday: "short" })}</span>
+                <span className="text-xs font-medium uppercase text-ink/55">{dt.toLocaleDateString(undefined, { weekday: "short" })}</span>
                 <span
-                  className={`grid h-7 min-w-7 place-items-center rounded-full px-1 text-sm font-extrabold ${
+                  className={`grid h-7 min-w-7 place-items-center rounded-full px-1 text-sm font-semibold ${
                     d === today ? "bg-accent text-on-accent" : ""
                   }`}
                 >
@@ -207,7 +207,7 @@ export function CalendarView({ api }: { api: WorkspaceApi }) {
                     key={n.id}
                     type="button"
                     onClick={() => open(n.id)}
-                    className={`block w-full truncate rounded-md border-2 border-ink px-1.5 py-0.5 text-left text-xs font-bold ${blockStyle(n)}`}
+                    className={`block w-full truncate rounded-md border border-line px-1.5 py-0.5 text-left text-xs font-medium ${blockStyle(n)}`}
                     style={n.color && n.status === "todo" ? { boxShadow: `inset 4px 0 0 ${n.color}` } : undefined}
                   >
                     <Icon name={n.icon} size={12} className="mr-0.5 inline -translate-y-px" />{n.title}
@@ -225,7 +225,7 @@ export function CalendarView({ api }: { api: WorkspaceApi }) {
           {/* hour labels */}
           <div className="relative">
             {Array.from({ length: 24 }, (_, h) => (
-              <span key={h} className="absolute right-1.5 -translate-y-1/2 text-[10px] font-bold text-ink/50" style={{ top: h * HOUR_H }}>
+              <span key={h} className="absolute right-1.5 -translate-y-1/2 text-[10px] font-medium text-ink/50" style={{ top: h * HOUR_H }}>
                 {h ? formatTime(fromMinutes(h * 60), use24h) : ""}
               </span>
             ))}
@@ -234,7 +234,7 @@ export function CalendarView({ api }: { api: WorkspaceApi }) {
           {dates.map((d, dayIdx) => (
             <div
               key={d}
-              className="relative cursor-cell border-l-2 border-ink/15"
+              className="relative cursor-cell border-l border-line"
               onClick={(e) => {
                 if (e.target === e.currentTarget) createAt(d, e.clientY, e.currentTarget);
               }}
@@ -243,7 +243,7 @@ export function CalendarView({ api }: { api: WorkspaceApi }) {
               <div className="tone-hatch pointer-events-none absolute inset-x-0 top-0 opacity-50" style={{ height: (workS / 60) * HOUR_H }} />
               <div className="tone-hatch pointer-events-none absolute inset-x-0 bottom-0 opacity-50" style={{ top: (workE / 60) * HOUR_H }} />
               {Array.from({ length: 24 }, (_, h) => (
-                <div key={h} className="pointer-events-none absolute inset-x-0 border-t border-ink/10" style={{ top: h * HOUR_H }} />
+                <div key={h} className="pointer-events-none absolute inset-x-0 border-t border-line" style={{ top: h * HOUR_H }} />
               ))}
 
               {d === today && (
@@ -328,7 +328,7 @@ function TimedBlock({
       tabIndex={0}
       aria-label={`${n.title}, ${formatTime(fromMinutes(s), use24h)} to ${formatTime(fromMinutes(e), use24h)}`}
       onPointerDown={(ev) => onDown?.(ev, "move")}
-      className={`group absolute touch-none select-none overflow-hidden rounded-md border-[2.5px] border-ink px-1.5 py-0.5 text-xs leading-tight shadow-ink-sm ${
+      className={`group absolute touch-none select-none overflow-hidden rounded-md border border-line px-1.5 py-0.5 text-xs leading-tight shadow-ink-sm ${
         lifted ? "" : "cursor-grab transition-shadow hover:shadow-ink active:cursor-grabbing"
       } ${className}`}
       style={{
@@ -339,11 +339,11 @@ function TimedBlock({
         ...(n.color && n.status === "todo" ? { boxShadow: `inset 4px 0 0 ${n.color}, 2px 2px 0 0 var(--ink)` } : {}),
       }}
     >
-      <p className="truncate font-extrabold">
+      <p className="truncate font-semibold">
         <Icon name={n.icon} size={12} className="mr-0.5 inline -translate-y-px" />{n.title}
       </p>
       {h > 34 && (
-        <p className="truncate font-bold opacity-75">
+        <p className="truncate font-medium opacity-75">
           {formatTime(fromMinutes(s), use24h)}–{formatTime(fromMinutes(e), use24h)}
         </p>
       )}

@@ -21,18 +21,18 @@ export function UniverseScreen() {
 
   if (!universe)
     return (
-      <main className="canvas-bg grid min-h-dvh place-items-center p-6">
-        <div className="max-w-sm rounded-xl border-[3px] border-ink bg-paper p-6 text-center shadow-ink-lg">
-          <p className="font-sfx text-4xl tracking-wide">Universe not found</p>
+      <div className="grid min-h-dvh place-items-center bg-desk p-6">
+        <div className="max-w-sm rounded-xl border border-line bg-paper p-6 text-center shadow-ink-lg">
+          <p className="text-lg font-semibold">Project not found</p>
           <p className="mt-2 text-sm leading-relaxed">It may have been deleted, or the link is wrong.</p>
           <Link
-            href="/"
-            className="mt-5 inline-flex h-11 items-center rounded-md border-[2.5px] border-ink bg-accent px-4 font-bold text-on-accent shadow-ink-sm"
+            href="/projects"
+            className="mt-5 inline-flex h-11 items-center rounded-md bg-ink px-4 font-medium text-paper"
           >
-            Back to all universes
+            Back to projects
           </Link>
         </div>
-      </main>
+      </div>
     );
 
   return (
@@ -44,8 +44,8 @@ export function UniverseScreen() {
 
 export function CanvasFallback() {
   return (
-    <main className="canvas-bg grid min-h-dvh place-items-center">
-      <p className="sfx text-5xl text-paper">Loading…</p>
-    </main>
+    <div className="grid min-h-dvh place-items-center bg-desk">
+      <p className="text-sm text-muted">Loading…</p>
+    </div>
   );
 }

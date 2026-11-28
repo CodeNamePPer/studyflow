@@ -5,6 +5,7 @@ import type { PartialBlock } from "@blocknote/core";
 import { BlockNoteView } from "@blocknote/mantine";
 import { useCreateBlockNote } from "@blocknote/react";
 import { useEffect, useRef } from "react";
+import { normalizeTheme, resolveMode } from "@/lib/themes";
 import { useSettings } from "@/store/useSettings";
 
 /** Notion-style block page for one node. Autosaves 500 ms after typing stops, and on close. */
@@ -19,7 +20,7 @@ export default function NoteEditor({
     initialContent: initial?.length ? (initial as PartialBlock[]) : undefined,
     placeholders: { emptyDocument: "Write notes, steps, links… type / for blocks", default: "Type / for blocks" },
   });
-  const dark = useSettings((s) => s.theme === "night");
+  const dark = useSettings((s) => resolveMode(normalizeTheme(s.theme)) === "dark");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveRef = useRef(onSave);
   useEffect(() => {

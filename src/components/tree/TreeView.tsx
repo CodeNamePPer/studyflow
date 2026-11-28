@@ -261,7 +261,7 @@ export function TreeView({ api }: { api: WorkspaceApi }) {
         </ReactFlow>
 
         {uNodes.length <= 1 && (
-          <p className="pointer-events-none absolute inset-x-0 top-6 mx-auto w-fit max-w-[90%] rounded-2xl border-[2.5px] border-ink bg-paper px-4 py-2 text-center text-sm font-bold text-ink shadow-ink">
+          <p className="pointer-events-none absolute inset-x-0 top-6 mx-auto w-fit max-w-[90%] rounded-2xl border border-line bg-paper px-4 py-2 text-center text-sm font-medium text-ink shadow-ink">
             Press + on the Main node to add your first task
             <span className="hidden lg:inline">, or double-click anywhere to start a new branch</span>.
           </p>

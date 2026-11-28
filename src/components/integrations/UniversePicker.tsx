@@ -20,7 +20,7 @@ export function UniversePicker({
   const list = useMemo(() => Object.values(universes).sort((a, b) => a.name.localeCompare(b.name)), [universes]);
   return (
     <label className="block space-y-1">
-      <span className="text-xs font-extrabold">Put tasks in</span>
+      <span className="text-xs font-semibold">Put tasks in</span>
       <select value={value} onChange={(e) => onChange(e.target.value)} className={inputClass}>
         <option value={NEW_UNIVERSE}>New universe: “{newName}”</option>
         {list.map((u) => (
