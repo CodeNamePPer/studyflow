@@ -147,6 +147,14 @@ function TasksTab() {
   const s = useSettings();
   return (
     <div>
+      <Row title="Student mode">
+        <Toggle
+          checked={s.studentMode}
+          onChange={(studentMode) => s.set({ studentMode })}
+          label="Show subjects, classes and exams"
+          hint="Turn off if you only use projects. Your subjects stay saved and show up as projects."
+        />
+      </Row>
       <Row title="Task order">
         <Toggle
           checked={s.lockFlow}

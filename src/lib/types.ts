@@ -1,13 +1,57 @@
 export type TaskStatus = "todo" | "doing" | "done";
 export type NodeKind = "main" | "task";
+export type TaskType = "task" | "assignment";
 export type CardShape = "rounded" | "sharp" | "pill" | "bubble";
 
+export type SpaceType = "project" | "subject";
+
+/** A project or a subject (one table, so both get the same Plan / List / Calendar views). */
 export interface Universe {
   id: string;
+  type: SpaceType;
   name: string;
   description: string;
   icon: string;
   color: string;
+  /** subject only: course code ("SE101"), teacher, usual room, and the semester it belongs to */
+  code: string;
+  teacher: string;
+  room: string;
+  semesterId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Semester {
+  id: string;
+  /** e.g. "1/2569" or "Fall 2026" */
+  name: string;
+  /** YYYY-MM-DD, inclusive */
+  startsOn: string;
+  endsOn: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type StudyEventKind = "class" | "exam";
+
+/** A weekly class (repeats on `weekday` through the semester) or a one-off exam (on `date`). */
+export interface StudyEvent {
+  id: string;
+  spaceId: string;
+  kind: StudyEventKind;
+  /** "" = no label of its own */
+  title: string;
+  /** class: 0 = Sunday ... 6 = Saturday */
+  weekday: number | null;
+  /** exam: YYYY-MM-DD */
+  date: string | null;
+  /** HH:mm; an exam may not have a time yet */
+  startTime: string | null;
+  endTime: string | null;
+  location: string;
+  /** exam: what it covers */
+  notes: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -46,6 +90,8 @@ export interface TaskNode {
   /** project the task belongs to; null = Inbox (captured, not sorted yet) */
   universeId: string | null;
   kind: NodeKind;
+  /** an assignment is a task with something to hand in */
+  taskType: TaskType;
   title: string;
   icon: string;
   /** "" = theme default */
@@ -92,6 +138,9 @@ export interface BackupFile {
   universes: Universe[];
   nodes: TaskNode[];
   edges: TaskEdge[];
+  /** added in week 5; older backups don't have them */
+  semesters?: Semester[];
+  events?: StudyEvent[];
 }
 
 export const STATUS_LABEL: Record<TaskStatus, string> = {

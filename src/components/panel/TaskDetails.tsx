@@ -1,10 +1,11 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { Flag, GripVertical, Plus, Timer, X } from "lucide-react";
+import { Flag, GraduationCap, GripVertical, ListPlus, Plus, Timer, X } from "lucide-react";
 import { nanoid } from "nanoid";
 import { useState } from "react";
 import { PRIORITIES, type ChecklistItem, type Priority, type TaskNode } from "@/lib/types";
+import { SUBMISSION_STEPS } from "@/lib/study";
 import { useUniverseStore } from "@/store/useUniverseStore";
 
 /** Priority color: only the top two get a color, the rest stay quiet. */
@@ -55,6 +56,38 @@ export function PriorityEstimate({ node }: { node: TaskNode }) {
             ))}
         </select>
       </label>
+    </div>
+  );
+}
+
+/** Marks a task as something to hand in, and offers ready-made hand-in steps. */
+export function AssignmentToggle({ node }: { node: TaskNode }) {
+  const updateNode = useUniverseStore((s) => s.updateNode);
+  const on = node.taskType === "assignment";
+  const missing = SUBMISSION_STEPS.filter((t) => !node.checklist.some((c) => c.text === t));
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <label className="flex cursor-pointer items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={on}
+          onChange={() => updateNode(node.id, { taskType: on ? "task" : "assignment" })}
+          className="h-4 w-4 cursor-pointer accent-[var(--ink)]"
+        />
+        <GraduationCap size={15} strokeWidth={2} className="text-muted" aria-hidden />
+        Assignment (something to hand in)
+      </label>
+      {on && missing.length > 0 && (
+        <button
+          type="button"
+          onClick={() =>
+            updateNode(node.id, { checklist: [...node.checklist, ...missing.map((text) => ({ id: nanoid(10), text, done: false }))] })
+          }
+          className="ml-auto flex items-center gap-1 rounded-full border border-line px-2.5 py-0.5 text-xs font-medium hover:bg-ink/5"
+        >
+          <ListPlus size={13} strokeWidth={2} /> Add hand-in steps
+        </button>
+      )}
     </div>
   );
 }

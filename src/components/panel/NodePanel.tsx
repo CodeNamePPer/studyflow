@@ -26,7 +26,8 @@ import { useSettings } from "@/store/useSettings";
 import { toast } from "@/store/useToast";
 import { useUniverseStore } from "@/store/useUniverseStore";
 import { Attachments } from "./Attachments";
-import { Checklist, PriorityEstimate } from "./TaskDetails";
+import { AssignmentToggle, Checklist, PriorityEstimate } from "./TaskDetails";
+import { subjectLabel } from "@/lib/study";
 import { Icon } from "@/lib/icons";
 
 const NoteEditor = dynamic(() => import("./NoteEditor"), {
@@ -64,6 +65,7 @@ export function NodePanel({
   onAddChild?: () => void;
 }) {
   const isMobile = !useIsDesktop();
+  const studentMode = useSettings((s) => s.studentMode);
   const updateNode = useUniverseStore((s) => s.updateNode);
   const deleteEdges = useUniverseStore((s) => s.deleteEdges);
   const allEdges = useUniverseStore((s) => s.edges);
@@ -221,6 +223,7 @@ export function NodePanel({
               })}
             </div>
 
+            {studentMode && <AssignmentToggle node={node} />}
             <PriorityEstimate node={node} />
 
             {/* schedule */}
@@ -374,11 +377,14 @@ export function NodePanel({
 function ProjectPicker({ node }: { node: TaskNode }) {
   const universes = useUniverseStore((s) => s.universes);
   const moveToProject = useUniverseStore((s) => s.moveToProject);
-  const list = useMemo(() => Object.values(universes).sort((a, b) => a.name.localeCompare(b.name)), [universes]);
+  const studentMode = useSettings((s) => s.studentMode);
+  const sorted = useMemo(() => Object.values(universes).sort((a, b) => a.name.localeCompare(b.name)), [universes]);
+  const subjects = studentMode ? sorted.filter((u) => u.type === "subject") : [];
+  const projects = studentMode ? sorted.filter((u) => u.type !== "subject") : sorted;
   const current = node.universeId ? universes[node.universeId] : undefined;
   return (
     <label className="flex items-center gap-2 text-sm">
-      <span className="w-14 shrink-0 text-muted">Project</span>
+      <span className="w-14 shrink-0 text-muted">{studentMode && current?.type === "subject" ? "Subject" : "Project"}</span>
       <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: current?.color ?? "var(--line)" }} />
       <select
         value={node.universeId ?? ""}
@@ -389,12 +395,33 @@ function ProjectPicker({ node }: { node: TaskNode }) {
         }}
         className="h-8 min-w-0 flex-1 rounded-md border border-line bg-paper px-2 text-sm outline-none focus:border-ink"
       >
-        <option value="">Inbox (no project)</option>
-        {list.map((u) => (
-          <option key={u.id} value={u.id}>
-            {u.name}
-          </option>
-        ))}
+        <option value="">Inbox (not sorted yet)</option>
+        {subjects.length > 0 && (
+          <optgroup label="Subjects">
+            {subjects.map((u) => (
+              <option key={u.id} value={u.id}>
+                {subjectLabel(u)}
+              </option>
+            ))}
+          </optgroup>
+        )}
+        {subjects.length > 0 ? (
+          projects.length > 0 && (
+            <optgroup label="Projects">
+              {projects.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
+            </optgroup>
+          )
+        ) : (
+          projects.map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.name}
+            </option>
+          ))
+        )}
       </select>
     </label>
   );

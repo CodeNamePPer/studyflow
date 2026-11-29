@@ -1,6 +1,5 @@
-import { toIconName } from "@/lib/icons";
-import type { TaskEdge, TaskNode, Universe } from "@/lib/types";
-import { normalizeNode } from "./normalize";
+import type { Semester, StudyEvent, TaskEdge, TaskNode, Universe } from "@/lib/types";
+import { normalizeEvent, normalizeNode, normalizeSemester, normalizeUniverse } from "./normalize";
 
 /** App objects <-> Supabase rows (supabase/migrations/*_phase0_core.sql). user_id is filled by the DB default. */
 
@@ -8,29 +7,90 @@ export type Row = Record<string, unknown>;
 
 export const toSpaceRow = (u: Universe): Row => ({
   id: u.id,
-  type: "project",
+  type: u.type ?? "project",
   name: u.name.trim() || "Untitled",
   description: u.description ?? "",
   icon: u.icon,
   color: u.color,
+  code: (u.code ?? "").slice(0, 20),
+  teacher: (u.teacher ?? "").slice(0, 120),
+  room: (u.room ?? "").slice(0, 120),
+  semester_id: u.semesterId ?? null,
   created_at: u.createdAt,
   updated_at: u.updatedAt,
 });
 
-export const fromSpaceRow = (r: Row): Universe => ({
-  id: String(r.id),
-  name: String(r.name ?? ""),
-  description: String(r.description ?? ""),
-  icon: toIconName(r.icon as string),
-  color: String(r.color ?? "#3e63dd"),
-  createdAt: iso(r.created_at),
-  updatedAt: iso(r.updated_at),
+export const fromSpaceRow = (r: Row): Universe =>
+  normalizeUniverse({
+    id: r.id,
+    type: r.type,
+    name: r.name,
+    description: r.description,
+    icon: r.icon,
+    color: r.color,
+    code: r.code,
+    teacher: r.teacher,
+    room: r.room,
+    semesterId: r.semester_id,
+    createdAt: iso(r.created_at),
+    updatedAt: iso(r.updated_at),
+  });
+
+export const toSemesterRow = (m: Semester): Row => ({
+  id: m.id,
+  name: m.name.trim().slice(0, 60) || "Semester",
+  starts_on: m.startsOn,
+  ends_on: m.endsOn,
+  created_at: m.createdAt,
+  updated_at: m.updatedAt,
 });
+
+export const fromSemesterRow = (r: Row): Semester =>
+  normalizeSemester({
+    id: r.id,
+    name: r.name,
+    startsOn: r.starts_on,
+    endsOn: r.ends_on,
+    createdAt: iso(r.created_at),
+    updatedAt: iso(r.updated_at),
+  });
+
+export const toEventRow = (e: StudyEvent): Row => ({
+  id: e.id,
+  space_id: e.spaceId,
+  kind: e.kind,
+  title: e.title.slice(0, 200),
+  weekday: e.kind === "class" ? e.weekday : null,
+  date: e.kind === "exam" ? e.date : null,
+  start_time: e.startTime,
+  end_time: e.endTime,
+  location: e.location.slice(0, 120),
+  notes: e.notes.slice(0, 2000),
+  created_at: e.createdAt,
+  updated_at: e.updatedAt,
+});
+
+export const fromEventRow = (r: Row): StudyEvent =>
+  normalizeEvent({
+    id: r.id,
+    spaceId: r.space_id,
+    kind: r.kind,
+    title: r.title,
+    weekday: r.weekday,
+    date: r.date,
+    startTime: r.start_time,
+    endTime: r.end_time,
+    location: r.location,
+    notes: r.notes,
+    createdAt: iso(r.created_at),
+    updatedAt: iso(r.updated_at),
+  });
 
 export const toTaskRow = (n: TaskNode): Row => ({
   id: n.id,
   space_id: n.universeId,
   kind: n.kind,
+  task_type: n.taskType ?? "task",
   title: n.title,
   icon: n.icon,
   color: n.color,
@@ -58,6 +118,7 @@ export const fromTaskRow = (r: Row): TaskNode =>
     id: r.id,
     universeId: r.space_id ?? null,
     kind: r.kind,
+    taskType: r.task_type,
     title: r.title,
     icon: r.icon,
     color: r.color,

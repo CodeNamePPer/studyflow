@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarCheck2, FolderKanban, Inbox, Plus, UserRound } from "lucide-react";
+import { CalendarCheck2, FolderKanban, GraduationCap, Inbox, Plus, UserRound } from "lucide-react";
 import { useAuth } from "@/store/useAuth";
+import { useSettings } from "@/store/useSettings";
 import { useUI } from "@/store/useUI";
 import { useUniverseStore } from "@/store/useUniverseStore";
 
@@ -14,6 +15,11 @@ export function BottomNav() {
   const pathname = usePathname();
   const setQuickAdd = useUI((s) => s.setQuickAdd);
   const authStatus = useAuth((s) => s.status);
+  const studentMode = useSettings((s) => s.studentMode);
+  // phones have room for one: Subjects in student mode (its page links to Projects), otherwise Projects
+  const spaces = studentMode
+    ? { href: "/subjects", label: "Subjects", Icon: GraduationCap, active: pathname.startsWith("/subjects") }
+    : { href: "/projects", label: "Projects", Icon: FolderKanban, active: pathname.startsWith("/projects") };
   const inboxCount = useUniverseStore(
     (s) => Object.values(s.nodes).filter((n) => n.kind === "task" && n.universeId === null && n.status !== "done").length,
   );
@@ -49,13 +55,9 @@ export function BottomNav() {
           <Plus size={24} strokeWidth={2} />
         </button>
       </div>
-      <Link
-        href="/projects"
-        className={`${item} ${tone(pathname.startsWith("/projects"))}`}
-        aria-current={pathname === "/projects" ? "page" : undefined}
-      >
-        <FolderKanban size={22} strokeWidth={2} />
-        Projects
+      <Link href={spaces.href} className={`${item} ${tone(spaces.active)}`} aria-current={pathname === spaces.href ? "page" : undefined}>
+        <spaces.Icon size={22} strokeWidth={2} />
+        {spaces.label}
       </Link>
       <Link href="/login" className={`${item} ${tone(pathname === "/login")}`}>
         <UserRound size={22} strokeWidth={2} />

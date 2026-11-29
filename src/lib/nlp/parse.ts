@@ -37,9 +37,16 @@ export interface ParsedCapture {
   chips: Chip[];
 }
 
+export interface ProjectRef {
+  id: string;
+  name: string;
+  code?: string;
+}
+
 export interface ParseOptions {
   now?: Date;
-  projects?: { id: string; name: string }[];
+  /** `code` is a subject's course code ("SE101"); it matches #se101 exactly, or "SE101" written as a word */
+  projects?: ProjectRef[];
   /** kinds the user switched off: their words stay in the title */
   skip?: Iterable<ChipKind>;
 }
@@ -257,7 +264,7 @@ const TIME_RULES: TimeRule[] = [
 ];
 
 /** "#se" -> Software Engineering (acronym), "#soft" (prefix), "#engineering" (word). Unknown tags are left alone. */
-function matchProject(s: string, projects: { id: string; name: string }[], taken: Hit[]) {
+function matchProject(s: string, projects: ProjectRef[], taken: Hit[]) {
   const m = firstMatch(/#([^\s#]+)/, s, taken);
   if (m) {
     const tag = m[1];
@@ -267,13 +274,23 @@ function matchProject(s: string, projects: { id: string; name: string }[], taken
         const words = name.split(/\s+/).filter(Boolean);
         const acronym = words.map((w) => w[0]).join("");
         const compact = name.replace(/\s+/g, "");
+        const code = normalize(p.code ?? "");
         const score =
-          compact === tag ? 4 : acronym === tag ? 3 : compact.startsWith(tag) ? 2 : words.some((w) => w.startsWith(tag)) ? 1 : 0;
+          code && code === tag ? 5 : compact === tag ? 4 : acronym === tag ? 3 : compact.startsWith(tag) ? 2 : words.some((w) => w.startsWith(tag)) ? 1 : 0;
         return { p, score };
       })
       .filter((x) => x.score > 0)
       .sort((a, b) => b.score - a.score);
     if (scored.length) return { start: m.index, end: m.index + m[0].length, id: scored[0].p.id, strip: true };
+  }
+  // a subject code written as a word ("ส่งงาน SE101"): suggest it, keep the words in the title
+  for (const p of projects) {
+    const code = normalize(p.code ?? "");
+    if (code.length < 2) continue;
+    const re = new RegExp(`(?<![\\p{L}\\p{N}])${code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u");
+    const hit = re.exec(s);
+    if (hit && !taken.some((t) => hit.index < t.end && hit.index + code.length > t.start))
+      return { start: hit.index, end: hit.index + code.length, id: p.id, strip: false };
   }
   // a project's full name written in the text: suggest it, but keep the words in the title
   for (const p of [...projects].sort((a, b) => b.name.length - a.name.length)) {
