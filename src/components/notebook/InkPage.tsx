@@ -1,0 +1,91 @@
+"use client";
+
+import { memo, useEffect, useRef, useState } from "react";
+import { useT } from "@/lib/i18n/useT";
+import type { NotebookPage } from "@/lib/types";
+import { pagePixelScale, type InkEngine, type PageRect } from "./engine/InkEngine";
+import { paperStyle } from "./paper";
+import type { PdfStatus, PdfStore } from "./pdf/pdfStore";
+
+interface Props {
+  page: NotebookPage;
+  rect: PageRect;
+  /** on or near the screen: only then the page has canvases (memory) */
+  mounted: boolean;
+  renderScale: number;
+  engine: InkEngine | null;
+  pdfStore: PdfStore;
+}
+
+/** One page in the stack: paper (CSS), the PDF page under it, and its ink canvas. */
+export const InkPage = memo(function InkPage({ page, rect, mounted, renderScale, engine, pdfStore }: Props) {
+  const k = pagePixelScale(renderScale, rect.w, rect.h);
+  return (
+    <div
+      className="absolute overflow-hidden shadow-[0_1px_3px_rgba(15,23,42,0.18)]"
+      style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h, ...(page.pdfId ? { backgroundColor: "#fff" } : paperStyle(page.template)) }}
+    >
+      {mounted && page.pdfId && page.pdfPage && <PdfLayer pdfId={page.pdfId} pdfPage={page.pdfPage} k={k} store={pdfStore} />}
+      {mounted && engine && <InkLayer pageId={page.id} w={rect.w} h={rect.h} k={k} engine={engine} />}
+    </div>
+  );
+});
+
+function InkLayer({ pageId, w, h, k, engine }: { pageId: string; w: number; h: number; k: number; engine: InkEngine }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    canvas.width = Math.max(1, Math.round(w * k));
+    canvas.height = Math.max(1, Math.round(h * k));
+    engine.attachPage(pageId, canvas, k);
+    return () => {
+      engine.detachPage(pageId);
+      // give the pixels back right away (Safari counts canvas memory until then)
+      canvas.width = 0;
+      canvas.height = 0;
+    };
+  }, [pageId, w, h, k, engine]);
+  return <canvas ref={ref} className="absolute inset-0 h-full w-full" />;
+}
+
+/**
+ * The PDF page. Each render goes into a fresh canvas laid over the old one, which is removed
+ * once the new one is drawn: zooming never flashes an empty page.
+ */
+function PdfLayer({ pdfId, pdfPage, k, store }: { pdfId: string; pdfPage: number; k: number; store: PdfStore }) {
+  const t = useT();
+  const box = useRef<HTMLDivElement>(null);
+  const [status, setStatus] = useState<PdfStatus | "loading">("loading");
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const canvas = document.createElement("canvas");
+    canvas.className = "absolute inset-0 h-full w-full";
+    el.appendChild(canvas);
+    let drawn = false;
+    const cancel = store.render(pdfId, pdfPage, canvas, k, (s) => {
+      setStatus(s);
+      if (s !== "ok") return canvas.remove();
+      drawn = true;
+      for (const old of [...el.children]) if (old !== canvas) old.remove();
+    });
+    return () => {
+      cancel();
+      // a finished render stays up until the next one replaces it
+      if (!drawn) canvas.remove();
+    };
+  }, [pdfId, pdfPage, k, store]);
+  return (
+    <>
+      {/* canvases go in here by hand, so React never touches them */}
+      <div ref={box} className="absolute inset-0" />
+      {status === "missing" && (
+        <p className="absolute inset-x-6 top-6 rounded-md bg-sunken px-3 py-2 text-[11px] text-muted">
+          {t("This PDF file isn’t on this device yet. It downloads when you’re online and it has finished uploading.")}
+        </p>
+      )}
+      {status === "error" && <p className="absolute inset-x-6 top-6 rounded-md bg-sunken px-3 py-2 text-[11px] text-danger">{t("Couldn’t open this PDF page.")}</p>}
+    </>
+  );
+}

@@ -1,0 +1,366 @@
+"use client";
+
+import { getRepository } from "@/lib/data";
+import { onNotebookRemote, type NotebookRemoteChange } from "@/lib/data/notebook-events";
+import { decodeStrokes, encodeStrokes } from "@/lib/ink/encode";
+import { applyStrokeChange, History, pageChangeOps, type InkChange, type PageChange, type StrokeChange } from "@/lib/ink/history";
+import { inkId, type InkStroke } from "@/lib/ink/model";
+import { byOrder, needsRebalance, orderBetween, orderForMove, rebalance } from "@/lib/ink/order";
+import { A4, type NotebookPage, type PaperTemplate, type PdfAsset } from "@/lib/types";
+import { useUniverseStore } from "@/store/useUniverseStore";
+
+/*
+  One open notebook: its pages, their strokes (decoded on first use), undo/redo and saving.
+  Not React state: the ink engine reads and changes it many times a second. React listens
+  through subscribe() (page list, undo/redo availability) and pages through onPage().
+*/
+
+const SAVE_DELAY = 800;
+const TOUCH_EVERY = 15_000;
+
+export type SaveState = "saved" | "saving" | null;
+
+export class NotebookDoc {
+  readonly noteId: string;
+  pages: NotebookPage[] = [];
+  pdfs = new Map<string, PdfAsset>();
+  saveState: SaveState = null;
+
+  private strokes = new Map<string, InkStroke[]>();
+  private history = new History<InkChange<NotebookPage>>(100);
+  private dirty = new Set<string>();
+  private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private saving: Promise<void> = Promise.resolve();
+  private lastTouch = 0;
+  private listeners = new Set<() => void>();
+  private pageListeners = new Map<string, Set<() => void>>();
+  private version = 0;
+  private offRemote: () => void;
+  private disposed = false;
+
+  private constructor(noteId: string) {
+    this.noteId = noteId;
+    this.offRemote = onNotebookRemote((c) => this.applyRemote(c));
+  }
+
+  static async load(noteId: string): Promise<NotebookDoc> {
+    const doc = new NotebookDoc(noteId);
+    const repo = getRepository();
+    const [pages, pdfs] = await Promise.all([repo.listPages(noteId), repo.listPdfAssets(noteId)]);
+    doc.pages = pages.sort(byOrder);
+    for (const a of pdfs) doc.pdfs.set(a.id, a);
+    if (!doc.pages.length) {
+      // a notebook always has a page to write on
+      const first = newPage(noteId, orderBetween(undefined, undefined), "lined");
+      doc.pages = [first];
+      await repo.putPages([first]);
+    }
+    return doc;
+  }
+
+  /* ---------- React side ---------- */
+
+  subscribe = (fn: () => void) => {
+    this.listeners.add(fn);
+    return () => void this.listeners.delete(fn);
+  };
+  getVersion = () => this.version;
+  private changed() {
+    this.version++;
+    for (const l of this.listeners) l();
+  }
+
+  /** Called when this page's strokes change (redraw). */
+  onPage(pageId: string, fn: () => void) {
+    let set = this.pageListeners.get(pageId);
+    if (!set) this.pageListeners.set(pageId, (set = new Set()));
+    set.add(fn);
+    return () => void set.delete(fn);
+  }
+  private pageChanged(pageId: string) {
+    for (const l of this.pageListeners.get(pageId) ?? []) l();
+  }
+
+  get canUndo() {
+    return this.history.canUndo;
+  }
+  get canRedo() {
+    return this.history.canRedo;
+  }
+
+  page(id: string) {
+    return this.pages.find((p) => p.id === id);
+  }
+
+  /* ---------- strokes ---------- */
+
+  getStrokes(pageId: string): InkStroke[] {
+    let s = this.strokes.get(pageId);
+    if (!s) {
+      s = decodeStrokes(this.page(pageId)?.strokes);
+      this.strokes.set(pageId, s);
+    }
+    return s;
+  }
+
+  /** Replace a page's strokes without recording (live erasing); call record() when the gesture ends. */
+  setStrokesLive(pageId: string, strokes: InkStroke[]) {
+    this.strokes.set(pageId, strokes);
+    this.markDirty(pageId);
+    this.pageChanged(pageId);
+  }
+
+  /** Apply and record a stroke edit. */
+  applyStrokes(change: StrokeChange) {
+    if (!change.removed.length && !change.added.length) return;
+    this.strokes.set(change.pageId, applyStrokeChange(this.getStrokes(change.pageId), change, "forward"));
+    this.markDirty(change.pageId);
+    this.pageChanged(change.pageId);
+    this.record(change);
+  }
+
+  /** Record an edit that's already applied (after setStrokesLive). */
+  record(change: InkChange<NotebookPage>) {
+    if (change.kind === "strokes" && !change.removed.length && !change.added.length) return;
+    this.history.push(change);
+    this.changed();
+  }
+
+  undo() {
+    const c = this.history.undo();
+    if (c) this.applyChange(c, "back");
+  }
+  redo() {
+    const c = this.history.redo();
+    if (c) this.applyChange(c, "forward");
+  }
+
+  private applyChange(c: InkChange<NotebookPage>, dir: "forward" | "back") {
+    if (c.kind === "strokes") {
+      if (!this.page(c.pageId)) return; // page deleted since
+      this.strokes.set(c.pageId, applyStrokeChange(this.getStrokes(c.pageId), c, dir));
+      this.markDirty(c.pageId);
+      this.pageChanged(c.pageId);
+    } else {
+      const { put, del } = pageChangeOps(c, dir);
+      this.writePages(put, del);
+    }
+    this.changed();
+  }
+
+  /* ---------- pages ---------- */
+
+  /** Current version of a page, with its strokes encoded (for history and saving). */
+  private snapshot(p: NotebookPage): NotebookPage {
+    const s = this.strokes.get(p.id);
+    return s ? { ...p, strokes: encodeStrokes(s) } : p;
+  }
+
+  private writePages(put: NotebookPage[], del: string[]) {
+    const t = new Date().toISOString();
+    const stamped = put.map((p) => ({ ...p, updatedAt: t }));
+    const delSet = new Set(del);
+    const byId = new Map(this.pages.filter((p) => !delSet.has(p.id)).map((p) => [p.id, p]));
+    for (const p of stamped) {
+      byId.set(p.id, p);
+      this.strokes.delete(p.id); // decode the stored version next time
+      this.dirty.delete(p.id);
+    }
+    for (const id of del) {
+      this.strokes.delete(id);
+      this.dirty.delete(id);
+    }
+    this.pages = [...byId.values()].sort(byOrder);
+    for (const p of stamped) this.pageChanged(p.id);
+    const repo = getRepository();
+    this.saving = this.saving
+      .then(async () => {
+        if (del.length) await repo.deletePages(del);
+        if (stamped.length) await repo.putPages(stamped);
+      })
+      .catch((e) => console.error("Saving pages failed", e));
+    this.touch(true);
+  }
+
+  private pageChange(removed: NotebookPage[], added: NotebookPage[]) {
+    const change: PageChange<NotebookPage> = { kind: "pages", removed: removed.map((p) => this.snapshot(p)), added };
+    const { put, del } = pageChangeOps(change, "forward");
+    this.writePages(put, del);
+    this.record(change);
+    this.changed();
+  }
+
+  /** New blank page after `afterId` (or at the end). Returns its id. */
+  addPage(afterId: string | null, template: PaperTemplate, size?: { width: number; height: number }) {
+    this.maybeRebalance();
+    const i = afterId ? this.pages.findIndex((p) => p.id === afterId) : this.pages.length - 1;
+    const like = this.pages[i];
+    const order = orderBetween(this.pages[i]?.order, this.pages[i + 1]?.order);
+    // a blank page next to a PDF page takes its size, so it lines up
+    const page = newPage(this.noteId, order, template, size ?? (like ? { width: like.width, height: like.height } : A4));
+    this.pageChange([], [page]);
+    return page.id;
+  }
+
+  deletePage(id: string) {
+    const p = this.page(id);
+    if (!p) return;
+    this.pageChange([p], []);
+    if (!this.pages.length) {
+      // never leave a notebook without a page (not undoable on its own: undo of the delete brings the old one back)
+      this.writePages([newPage(this.noteId, orderBetween(undefined, undefined), "lined")], []);
+      this.changed();
+    }
+  }
+
+  movePage(id: string, toIndex: number) {
+    const p = this.page(id);
+    if (!p) return;
+    const from = this.pages.indexOf(p);
+    if (from === toIndex) return;
+    this.maybeRebalance();
+    const fresh = this.page(id) as NotebookPage;
+    this.pageChange([fresh], [{ ...this.snapshot(fresh), order: orderForMove(this.pages, id, toIndex) }]);
+  }
+
+  setTemplate(id: string, template: PaperTemplate) {
+    const p = this.page(id);
+    if (!p || p.template === template) return;
+    this.pageChange([p], [{ ...this.snapshot(p), template }]);
+  }
+
+  /** Pages for a freshly imported PDF, after `afterId` (or at the end). */
+  addPdfPages(asset: PdfAsset, sizes: { width: number; height: number }[], afterId: string | null) {
+    this.pdfs.set(asset.id, asset);
+    this.maybeRebalance();
+    const i = afterId ? this.pages.findIndex((p) => p.id === afterId) : this.pages.length - 1;
+    const lo = this.pages[i]?.order;
+    const hi = this.pages[i + 1]?.order;
+    // spread the new keys evenly in the gap (or every 1024 after the last page)
+    const base = lo ?? (hi !== undefined ? hi - 1024 * (sizes.length + 1) : 0);
+    const step = hi === undefined ? 1024 : (hi - base) / (sizes.length + 1);
+    const pages = sizes.map((s, k) => ({ ...newPage(this.noteId, base + step * (k + 1), "blank", s), pdfId: asset.id, pdfPage: k + 1 }));
+    this.pageChange([], pages);
+    return pages[0]?.id ?? null;
+  }
+
+  private maybeRebalance() {
+    if (!needsRebalance(this.pages)) return;
+    this.writePages(rebalance(this.pages).map((p) => this.snapshot(p)), []);
+  }
+
+  /* ---------- saving ---------- */
+
+  private markDirty(pageId: string) {
+    this.dirty.add(pageId);
+    this.setSaveState("saving");
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = null;
+      // encode when the browser is idle, never in the middle of a stroke
+      const ric = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+      if (ric) ric(() => void this.save(), { timeout: 1500 });
+      else void this.save();
+    }, SAVE_DELAY);
+  }
+
+  private setSaveState(s: SaveState) {
+    if (this.saveState === s) return;
+    this.saveState = s;
+    this.changed();
+  }
+
+  /** Writes changed pages now. */
+  save(): Promise<void> {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+    const ids = [...this.dirty];
+    this.dirty.clear();
+    if (!ids.length) return this.saving;
+    const t = new Date().toISOString();
+    const pages: NotebookPage[] = [];
+    for (const id of ids) {
+      const p = this.page(id);
+      if (!p) continue;
+      const next = { ...p, strokes: encodeStrokes(this.getStrokes(id)), updatedAt: t };
+      pages.push(next);
+    }
+    // keep the encoded copy on the page so a reload / remote check sees the latest
+    const byId = new Map(pages.map((p) => [p.id, p]));
+    this.pages = this.pages.map((p) => byId.get(p.id) ?? p);
+    this.saving = this.saving
+      .then(() => getRepository().putPages(pages))
+      .then(() => {
+        if (!this.dirty.size) this.setSaveState("saved");
+      })
+      .catch((e) => console.error("Saving ink failed", e));
+    this.touch(false);
+    return this.saving;
+  }
+
+  /** Keep the note's "edited" time current (throttled: it rewrites the note row). */
+  private touch(force: boolean) {
+    const now = Date.now();
+    if (!force && now - this.lastTouch < TOUCH_EVERY) return;
+    this.lastTouch = now;
+    void useUniverseStore.getState().touchNote(this.noteId);
+  }
+
+  /* ---------- other devices ---------- */
+
+  private applyRemote(c: NotebookRemoteChange) {
+    if (this.disposed) return;
+    let any = false;
+    for (const p of c.pages ?? []) {
+      if (p.noteId !== this.noteId || this.dirty.has(p.id)) continue; // never drop ink not saved yet
+      const cur = this.page(p.id);
+      if (cur && cur.updatedAt >= p.updatedAt) continue;
+      this.pages = [...this.pages.filter((x) => x.id !== p.id), p].sort(byOrder);
+      this.strokes.delete(p.id);
+      this.pageChanged(p.id);
+      any = true;
+      if (p.pdfId && !this.pdfs.has(p.pdfId)) void this.refreshPdfs();
+    }
+    for (const id of c.deletedPages ?? []) {
+      if (!this.page(id)) continue;
+      this.pages = this.pages.filter((p) => p.id !== id);
+      this.strokes.delete(id);
+      any = true;
+    }
+    if (any) {
+      // edits recorded against pages that changed elsewhere can't be undone safely
+      this.history.clear();
+      this.changed();
+    }
+  }
+
+  private async refreshPdfs() {
+    for (const a of await getRepository().listPdfAssets(this.noteId)) this.pdfs.set(a.id, a);
+    this.changed();
+  }
+
+  async dispose() {
+    this.disposed = true;
+    this.offRemote();
+    await this.save();
+  }
+}
+
+export function newPage(noteId: string, order: number, template: PaperTemplate, size = A4): NotebookPage {
+  const t = new Date().toISOString();
+  return {
+    id: inkId(),
+    noteId,
+    order,
+    template,
+    width: size.width,
+    height: size.height,
+    pdfId: null,
+    pdfPage: null,
+    strokes: "",
+    createdAt: t,
+    updatedAt: t,
+  };
+}
