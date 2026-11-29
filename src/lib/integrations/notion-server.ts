@@ -1,5 +1,8 @@
 /** Only imported by route handlers in src/app/api/notion. Thin server-side Notion client. The token never reaches Notion from the browser (Notion blocks CORS anyway). */
 
+import { auth } from "@clerk/nextjs/server";
+import { clerkConfigured } from "@/lib/supabase/config";
+
 const NOTION = "https://api.notion.com/v1";
 export const NOTION_VERSION = "2025-09-03";
 
@@ -10,6 +13,16 @@ export class NotionError extends Error {
   ) {
     super(message);
   }
+}
+
+/**
+ * Only signed-in users may use these routes, so the deployed site can't be used as an open relay to Notion
+ * (or to spend a server-side NOTION_TOKEN). Without Clerk configured (local-only dev) there is no one to check.
+ */
+export async function requireUser() {
+  if (!clerkConfigured) return;
+  const { userId } = await auth();
+  if (!userId) throw new NotionError("Sign in to import from Notion.", 401);
 }
 
 export function tokenFrom(req: Request) {

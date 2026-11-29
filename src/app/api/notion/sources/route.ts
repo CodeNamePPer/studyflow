@@ -1,4 +1,4 @@
-import { errorResponse, notion, plain, tokenFrom } from "@/lib/integrations/notion-server";
+import { errorResponse, notion, requireUser, plain, tokenFrom } from "@/lib/integrations/notion-server";
 
 interface DataSource {
   id: string;
@@ -14,6 +14,7 @@ interface DataSource {
 /** Lists the Notion databases (data sources) the integration can see, with their columns. */
 export async function POST(req: Request) {
   try {
+    await requireUser();
     const token = tokenFrom(req);
     const { query = "" } = (await req.json().catch(() => ({}))) as { query?: string };
     const res = await notion<{ results: DataSource[] }>(token, "/search", {
