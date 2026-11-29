@@ -84,8 +84,10 @@ interface State {
   saveEvent: (event: Omit<StudyEvent, "id" | "createdAt" | "updatedAt"> & { id?: string }) => Promise<string>;
   deleteEvent: (id: string) => Promise<void>;
 
-  /** New note; `taskId` also links it to that task. */
-  createNote: (input: Partial<Pick<Note, "spaceId" | "kind" | "title" | "content">> & { taskId?: string }) => Promise<string>;
+  /** New note; `taskId` also links it to that task. A notebook's pages are saved separately (repository.putPages). */
+  createNote: (input: Partial<Pick<Note, "spaceId" | "kind" | "title" | "content" | "format">> & { taskId?: string }) => Promise<string>;
+  /** Marks the note as just edited (a notebook's pages changed): bumps updatedAt, saves the note row. */
+  touchNote: (id: string) => Promise<void>;
   /** The full note, content included (from the local cache, so it's fast and works offline). */
   loadNote: (id: string) => Promise<Note | undefined>;
   /** Saving content also refreshes the note's plain text. Writes to one note run in order. */
@@ -625,6 +627,7 @@ export const useUniverseStore = create<State>((set, get) => {
         createdAt: t,
         updatedAt: t,
       };
+      if (input.format === "notebook") note.format = "notebook";
       const link: NoteTaskLink | null = taskId ? { id: noteLinkId(note.id, taskId), noteId: note.id, taskId, createdAt: t } : null;
       set({
         notes: { ...get().notes, [note.id]: meta(note) },
@@ -663,6 +666,8 @@ export const useUniverseStore = create<State>((set, get) => {
         }
       });
     },
+
+    touchNote: (id) => get().updateNote(id, {}),
 
     deleteNote: async (id) => {
       const notes = { ...get().notes };
