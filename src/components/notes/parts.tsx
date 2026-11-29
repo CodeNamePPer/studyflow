@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Check, Image as ImageIcon, Loader2, MoreHorizontal, PenLine, Pencil, Plus, Search, Trash2, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { PdfStore } from "@/components/notebook/pdf/pdfStore";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -55,6 +55,21 @@ export function NoteCard({
   const [renameOpen, setRenameOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  const holdRef = useRef<{ timer: ReturnType<typeof setTimeout> | null; x: number; y: number; fired: boolean }>({
+    timer: null,
+    x: 0,
+    y: 0,
+    fired: false,
+  });
+  const clearHold = useCallback(() => {
+    if (holdRef.current.timer) {
+      clearTimeout(holdRef.current.timer);
+      holdRef.current.timer = null;
+    }
+  }, []);
+
+  useEffect(() => clearHold, [clearHold]);
+
   useEffect(() => {
     if (!menuPos) return;
     const onKey = (e: KeyboardEvent) => {
@@ -64,14 +79,14 @@ export function NoteCard({
     return () => window.removeEventListener("keydown", onKey);
   }, [menuPos]);
 
-  const openMenuAt = (x: number, y: number) => {
+  const openMenuAt = useCallback((x: number, y: number) => {
     const w = 256;
     const h = 340;
     setMenuPos({
       x: Math.max(8, Math.min(x, window.innerWidth - w - 8)),
       y: Math.max(8, Math.min(y, window.innerHeight - h - 8)),
     });
-  };
+  }, []);
 
   return (
     <>
@@ -80,6 +95,29 @@ export function NoteCard({
           e.preventDefault();
           openMenuAt(e.clientX, e.clientY);
         }}
+        onPointerDown={(e) => {
+          clearHold();
+          holdRef.current.fired = false;
+          if (e.pointerType !== "touch" && e.pointerType !== "pen") return;
+          if ((e.target as HTMLElement).closest("button")) return;
+          holdRef.current.x = e.clientX;
+          holdRef.current.y = e.clientY;
+          holdRef.current.timer = setTimeout(() => {
+            holdRef.current.timer = null;
+            holdRef.current.fired = true;
+            navigator.vibrate?.(12);
+            openMenuAt(holdRef.current.x, holdRef.current.y);
+          }, 420);
+        }}
+        onPointerMove={(e) => {
+          if (!holdRef.current.timer) return;
+          if (Math.hypot(e.clientX - holdRef.current.x, e.clientY - holdRef.current.y) > 10) {
+            clearHold();
+          }
+        }}
+        onPointerUp={clearHold}
+        onPointerCancel={clearHold}
+        onPointerLeave={clearHold}
         className="group relative flex h-full flex-col overflow-hidden rounded-[10px] border border-line bg-paper transition-colors hover:border-ink/30"
       >
         <button
@@ -97,7 +135,19 @@ export function NoteCard({
           <MoreHorizontal size={16} strokeWidth={2} />
         </button>
 
-        <Link href={`/notes/${note.id}`} className="flex flex-1 flex-col">
+        <Link
+          href={`/notes/${note.id}`}
+          draggable={false}
+          style={{ WebkitTouchCallout: "none", WebkitUserSelect: "none" }}
+          onClick={(e) => {
+            if (holdRef.current.fired) {
+              e.preventDefault();
+              e.stopPropagation();
+              holdRef.current.fired = false;
+            }
+          }}
+          className="flex flex-1 select-none flex-col"
+        >
           <NoteCardPreview note={note} space={space} pdfStore={pdfStore} />
           <div className="flex flex-1 flex-col p-3.5">
             <span className="mb-1 flex items-center gap-2 text-xs text-muted">
@@ -137,20 +187,19 @@ export function NoteCard({
         typeof document !== "undefined" &&
         createPortal(
           <div
-            className="fixed inset-0 z-50"
-            onMouseDown={(e) => {
+            className="fixed inset-0 z-50 bg-black/20 sm:bg-transparent"
+            onPointerDown={(e) => {
               if (e.target === e.currentTarget) setMenuPos(null);
             }}
             onContextMenu={(e) => {
               e.preventDefault();
-              if (e.target === e.currentTarget) setMenuPos(null);
             }}
           >
             <div
               role="menu"
               aria-label={t("Note options")}
               style={{ left: menuPos.x, top: menuPos.y }}
-              className="fixed max-h-[calc(100dvh-16px)] w-64 overflow-y-auto rounded-xl border border-line bg-paper p-1.5 text-ink shadow-ink-lg"
+              className="pb-safe fixed max-h-[calc(100dvh-16px)] w-64 overflow-y-auto rounded-xl border border-line bg-paper p-1.5 text-ink shadow-ink-lg max-sm:!bottom-4 max-sm:!left-3 max-sm:!right-3 max-sm:!top-auto max-sm:w-auto max-sm:rounded-2xl max-sm:p-2"
             >
               <button
                 type="button"
@@ -159,7 +208,7 @@ export function NoteCard({
                   setMenuPos(null);
                   setCoverOpen(true);
                 }}
-                className="flex min-h-9 w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-ink/5"
+                className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-ink/5 sm:min-h-9"
               >
                 <ImageIcon size={15} strokeWidth={2} className="shrink-0 text-muted" aria-hidden />
                 <span>{t("Cover settings…")}</span>
@@ -171,7 +220,7 @@ export function NoteCard({
                   setMenuPos(null);
                   setRenameOpen(true);
                 }}
-                className="flex min-h-9 w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-ink/5"
+                className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-ink/5 sm:min-h-9"
               >
                 <Pencil size={15} strokeWidth={2} className="shrink-0 text-muted" aria-hidden />
                 <span>{t("Rename…")}</span>
@@ -225,7 +274,7 @@ export function NoteCard({
                   setMenuPos(null);
                   setConfirmDelete(true);
                 }}
-                className="flex min-h-9 w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm text-danger hover:bg-danger/10"
+                className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm text-danger hover:bg-danger/10 sm:min-h-9"
               >
                 <Trash2 size={15} strokeWidth={2} className="shrink-0" aria-hidden />
                 <span>{t("Delete…")}</span>
