@@ -112,7 +112,7 @@ export function NotebookCanvas({ doc, pages, pdfStore, tool, onCurrentPage, onSe
   return (
     <div
       ref={viewport}
-      className="relative h-full w-full touch-none select-none overflow-hidden bg-[#d8dde6] dark:bg-[#0d0f14]"
+      className="relative h-full w-full touch-none select-none overflow-hidden bg-sunken"
       style={{ WebkitTouchCallout: "none", WebkitUserSelect: "none", cursor: tool.tool === "lasso" ? "crosshair" : "default" }}
     >
       <div ref={stack} className="absolute left-0 top-0 origin-top-left" style={{ width: width * renderScale, height: height * renderScale }}>

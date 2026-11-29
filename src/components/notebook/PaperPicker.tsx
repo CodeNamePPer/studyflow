@@ -117,7 +117,7 @@ export function PaperPickerDialog({ open, template, paperColor, onSelect, onAppl
                     active ? "border-ink shadow-ink" : "border-line hover:border-ink/40"
                   }`}
                 >
-                  <div className="w-full bg-[#d8dde6] p-2.5 dark:bg-[#0d0f14]">
+                  <div className="w-full bg-sunken p-2.5">
                     <div
                       className="h-24 w-full rounded-[4px] ring-1 ring-slate-900/15 shadow-sm sm:h-28"
                       style={paperPreviewStyle(tpl.value, paperColor)}
