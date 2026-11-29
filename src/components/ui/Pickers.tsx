@@ -4,10 +4,12 @@ import { Check } from "lucide-react";
 import { Icon, ICONS } from "@/lib/icons";
 import { UNIVERSE_COLORS } from "@/lib/seed";
 import type { CardShape } from "@/lib/types";
+import { useT } from "@/lib/i18n/useT";
 
 export function IconPicker({ value, onChange }: { value: string; onChange: (icon: string) => void }) {
+  const t = useT();
   return (
-    <div role="radiogroup" aria-label="Icon" className="grid grid-cols-8 gap-1 sm:grid-cols-12">
+    <div role="radiogroup" aria-label={t("Icon")} className="grid grid-cols-8 gap-1 sm:grid-cols-12">
       {ICONS.map((icon) => (
         <button
           key={icon}
@@ -42,17 +44,18 @@ export function ColorPicker({
   custom?: boolean;
   label?: string;
 }) {
+  const t = useT();
   const isCustom = custom && value && !colors.includes(value);
   return (
-    <div role="radiogroup" aria-label={label} className="flex flex-wrap items-center gap-2">
+    <div role="radiogroup" aria-label={t(label)} className="flex flex-wrap items-center gap-2">
       {colors.map((c) => (
         <button
           key={c || "default"}
           type="button"
           role="radio"
           aria-checked={value === c}
-          aria-label={c || "Theme default"}
-          title={c || "Theme default"}
+          aria-label={c || t("Theme default")}
+          title={c || t("Theme default")}
           onClick={() => onChange(c)}
           style={c ? { background: c } : undefined}
           className={`relative grid h-8 w-8 place-items-center rounded-full border border-line transition ${
@@ -64,13 +67,13 @@ export function ColorPicker({
       ))}
       {custom && (
         <label
-          title="Pick any color"
+          title={t("Pick any color")}
           className={`relative grid h-8 w-8 cursor-pointer place-items-center overflow-hidden rounded-full border border-line transition ${
             isCustom ? "ring-2 ring-ink ring-offset-2 ring-offset-paper" : "hover:opacity-85"
           }`}
           style={{ background: isCustom ? value : "conic-gradient(#ff2e4d, #f5b800, #22b573, #1e9bff, #6c5cff, #ff4fb3, #ff2e4d)" }}
         >
-          <span className="sr-only">Custom color</span>
+          <span className="sr-only">{t("Custom color")}</span>
           <input
             type="color"
             value={isCustom ? value : "#ff2e4d"}
@@ -100,9 +103,10 @@ export function ShapePicker({
   onChange: (s: CardShape | null) => void;
   allowDefault?: boolean;
 }) {
+  const t = useT();
   const options: { id: CardShape | null; label: string }[] = allowDefault ? [{ id: null, label: "Default" }, ...SHAPES] : SHAPES;
   return (
-    <div role="radiogroup" aria-label="Card shape" className="flex flex-wrap gap-2">
+    <div role="radiogroup" aria-label={t("Card shape")} className="flex flex-wrap gap-2">
       {options.map((o) => (
         <button
           key={o.id ?? "default"}
@@ -119,7 +123,7 @@ export function ShapePicker({
               o.id ? `shape-${o.id}` : "tone-hatch rounded-md border-dashed"
             }`}
           />
-          {o.label}
+          {t(o.label)}
         </button>
       ))}
     </div>

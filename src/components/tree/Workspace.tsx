@@ -18,6 +18,7 @@ import { StatusBurst } from "./StatusBurst";
 import { BottomBar, TopBar, type StatusFilter } from "./TopBar";
 import { TASK_W } from "./nodes";
 import { TreeView } from "./TreeView";
+import { useT } from "@/lib/i18n/useT";
 
 export interface WorkspaceApi {
   universe: Universe;
@@ -32,6 +33,7 @@ export interface WorkspaceApi {
 }
 
 export function Workspace({ universe }: { universe: Universe }) {
+  const t = useT();
   const rf = useReactFlow();
   const view = useSettings((s) => s.view);
   const setSettings = useSettings((s) => s.set);
@@ -76,10 +78,10 @@ export function Workspace({ universe }: { universe: Universe }) {
   const requestDelete = useCallback(
     (ids: string[]) => {
       const deletable = ids.filter((id) => byId.get(id)?.kind !== "main");
-      if (!deletable.length) return toast("The Main node can’t be deleted. Delete the project from the Projects page instead.");
+      if (!deletable.length) return toast(t("The Main node can’t be deleted. Delete the project from the Projects page instead."));
       setConfirmDelete(deletable);
     },
-    [byId],
+    [byId, t],
   );
 
   const onAdd = useCallback(() => {
@@ -94,10 +96,10 @@ export function Workspace({ universe }: { universe: Universe }) {
   const onSearchSubmit = useCallback(() => {
     const { hidden } = computeHidden(nodes, edges);
     const hit = nodes.find((n) => n.kind === "task" && !hidden.has(n.id) && matches(n));
-    if (!hit) return toast("No task matches that search.");
+    if (!hit) return toast(t("No task matches that search."));
     if (view === "tree") rf.setCenter(hit.position.x + TASK_W / 2, hit.position.y + 50, { zoom: Math.max(rf.getZoom(), 0.85), duration: 550 });
     setSelectedId(hit.id);
-  }, [nodes, edges, matches, rf, view]);
+  }, [nodes, edges, matches, rf, view, t]);
 
   const panelNode = selectedId ? byId.get(selectedId) : undefined;
 
@@ -163,19 +165,19 @@ export function Workspace({ universe }: { universe: Universe }) {
 
       <ConfirmDialog
         open={!!confirmDelete}
-        title={confirmDelete && confirmDelete.length > 1 ? `Delete ${confirmDelete.length} tasks?` : "Delete task?"}
+        title={confirmDelete && confirmDelete.length > 1 ? t("Delete {n} tasks?", { n: confirmDelete.length }) : t("Delete task?")}
         message={
           confirmDelete?.length === 1
-            ? `“${byId.get(confirmDelete[0])?.title}” and its notes will be deleted, along with its links.`
-            : "These tasks and their notes will be deleted, along with their links."
+            ? t("“{title}” and its notes will be deleted, along with its links.", { title: byId.get(confirmDelete[0])?.title ?? "" })
+            : t("These tasks and their notes will be deleted, along with their links.")
         }
-        confirmLabel="Delete"
+        confirmLabel={t("Delete")}
         onClose={() => setConfirmDelete(null)}
         onConfirm={async () => {
           if (!confirmDelete) return;
           if (selectedId && confirmDelete.includes(selectedId)) setSelectedId(null);
           await deleteNodes(confirmDelete);
-          toast(confirmDelete.length > 1 ? "Tasks deleted" : "Task deleted");
+          toast(confirmDelete.length > 1 ? t("Tasks deleted") : t("Task deleted"));
         }}
       />
 
@@ -185,7 +187,7 @@ export function Workspace({ universe }: { universe: Universe }) {
         onClose={() => setEditingUniverse(false)}
         onSave={(draft) => {
           updateUniverse(universe.id, draft);
-          toast("Universe saved", "success");
+          toast(t("Universe saved"), "success");
         }}
       />
 

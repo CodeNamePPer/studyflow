@@ -15,8 +15,10 @@ import { useSettings } from "@/store/useSettings";
 import { toast } from "@/store/useToast";
 import { useUI } from "@/store/useUI";
 import { useUniverseStore } from "@/store/useUniverseStore";
+import { useT } from "@/lib/i18n/useT";
 
 export function ProjectsView() {
+  const t = useT();
   const router = useRouter();
   const { ready, universes, nodes, createUniverse, updateUniverse, deleteUniverse } = useUniverseStore();
   const openSettings = useUI((s) => s.openSettings);
@@ -43,19 +45,19 @@ export function ProjectsView() {
     <div className="mx-auto w-full max-w-[760px] px-5 pb-16 pt-10 sm:px-8 lg:pt-14">
       <header className="mb-8 flex items-end justify-between gap-4">
         <div>
-          <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em]">Projects</h1>
-          <p className="mt-1 text-[15px] text-muted">Each project keeps its tasks, notes and plan together.</p>
+          <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em]">{t("Projects")}</h1>
+          <p className="mt-1 text-[15px] text-muted">{t("Each project keeps its tasks, notes and plan together.")}</p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <Button variant="primary" onClick={() => setCreating(true)}>
-            <Plus size={16} strokeWidth={2} /> New project
+            <Plus size={16} strokeWidth={2} /> {t("New project")}
           </Button>
           <Button
             size="icon"
             variant="ghost"
             onClick={() => openSettings()}
-            aria-label="Settings"
-            title="Settings"
+            aria-label={t("Settings")}
+            title={t("Settings")}
             className="lg:hidden"
           >
             <Settings2 size={20} strokeWidth={2} />
@@ -79,10 +81,10 @@ export function ProjectsView() {
 
       {ready && list.length === 0 && (
         <div className="rounded-[10px] border border-dashed border-line px-5 py-10 text-center">
-          <p className="text-[15px]">No projects yet.</p>
-          <p className="mt-1 text-sm text-muted">Start one for a class, an assignment or anything with several steps.</p>
+          <p className="text-[15px]">{t("No projects yet.")}</p>
+          <p className="mt-1 text-sm text-muted">{t("Start one for a class, an assignment or anything with several steps.")}</p>
           <Button variant="primary" className="mt-4" onClick={() => setCreating(true)}>
-            <Plus size={16} strokeWidth={2} /> New project
+            <Plus size={16} strokeWidth={2} /> {t("New project")}
           </Button>
         </div>
       )}
@@ -97,7 +99,7 @@ export function ProjectsView() {
         onSave={async (draft) => {
           if (editing) {
             await updateUniverse(editing.id, draft);
-            toast("Project saved", "success");
+            toast(t("Project saved"), "success");
           } else {
             const id = await createUniverse(draft);
             router.push(`/projects/${id}`);
@@ -107,14 +109,14 @@ export function ProjectsView() {
 
       <ConfirmDialog
         open={!!deleting}
-        title="Delete project?"
-        message={`“${deleting?.name}” and every task and note in it will be deleted. This can’t be undone.`}
-        confirmLabel="Delete project"
+        title={t("Delete project?")}
+        message={t("“{name}” and every task and note in it will be deleted. This can’t be undone.", { name: deleting?.name ?? "" })}
+        confirmLabel={t("Delete project")}
         onClose={() => setDeleting(null)}
         onConfirm={async () => {
           if (!deleting) return;
           await deleteUniverse(deleting.id);
-          toast("Project deleted");
+          toast(t("Project deleted"));
         }}
       />
     </div>
@@ -132,6 +134,7 @@ function ProjectRow({
   onEdit: () => void;
   onDelete: () => void;
 }) {
+  const t = useT();
   const { total, done, ratio } = progressOf(nodes);
   const today = todayStr();
   const open = nodes.filter((n) => n.kind === "task" && n.status !== "done");
@@ -157,17 +160,15 @@ function ProjectRow({
         <Icon name={universe.icon} size={18} className="shrink-0 text-muted" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[15px] font-medium">{universe.name}</span>
-          <span className="block truncate text-sm text-muted">{universe.description || "No description"}</span>
+          <span className="block truncate text-sm text-muted">{universe.description || t("No description")}</span>
         </span>
         <span className="hidden w-36 shrink-0 sm:block">
           <span className="flex justify-between text-xs text-muted">
-            <span className="tabular">
-              {done}/{total} done
-            </span>
+            <span className="tabular">{t("{done}/{total} done", { done, total })}</span>
             {overdue > 0 ? (
-              <span className="text-danger">{overdue} overdue</span>
+              <span className="text-danger">{t("{n} overdue", { n: overdue })}</span>
             ) : dueToday > 0 ? (
-              <span>{dueToday} today</span>
+              <span>{t("{n} today", { n: dueToday })}</span>
             ) : null}
           </span>
           <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-sunken">
@@ -179,7 +180,7 @@ function ProjectRow({
       <div ref={menuRef} className="absolute right-3 top-1/2 -translate-y-1/2">
         <button
           type="button"
-          aria-label={`Options for ${universe.name}`}
+          aria-label={t("Options for {name}", { name: universe.name })}
           aria-expanded={menu}
           onClick={() => setMenu((m) => !m)}
           className="grid h-8 w-8 place-items-center rounded-md text-muted hover:bg-sunken hover:text-ink"
@@ -196,7 +197,7 @@ function ProjectRow({
                 onEdit();
               }}
             >
-              <Pencil size={15} strokeWidth={2} /> Edit
+              <Pencil size={15} strokeWidth={2} /> {t("Edit")}
             </button>
             <button
               type="button"
@@ -206,7 +207,7 @@ function ProjectRow({
                 onDelete();
               }}
             >
-              <Trash2 size={15} strokeWidth={2} /> Delete
+              <Trash2 size={15} strokeWidth={2} /> {t("Delete")}
             </button>
           </div>
         )}

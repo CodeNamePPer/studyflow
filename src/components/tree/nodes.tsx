@@ -9,6 +9,7 @@ import { useSettings } from "@/store/useSettings";
 import { useUniverseStore } from "@/store/useUniverseStore";
 import { useCanvasActions } from "./canvas-context";
 import { Icon } from "@/lib/icons";
+import { useT } from "@/lib/i18n/useT";
 
 export interface TaskNodeData extends Record<string, unknown> {
   node: TaskNode;
@@ -26,12 +27,13 @@ export const TASK_W = 224;
 export const MAIN_W = 256;
 
 function AddChildButton({ id, className = "" }: { id: string; className?: string }) {
+  const t = useT();
   const { addChild } = useCanvasActions();
   return (
     <button
       type="button"
-      aria-label="Add the next task after this one"
-      title="Add next task"
+      aria-label={t("Add the next task after this one")}
+      title={t("Add next task")}
       onClick={(e) => {
         e.stopPropagation();
         addChild(id);
@@ -44,10 +46,11 @@ function AddChildButton({ id, className = "" }: { id: string; className?: string
 }
 
 function HiddenBadge({ count }: { count: number }) {
+  const t = useT();
   if (!count) return null;
   return (
     <span className="absolute -bottom-3 left-3 translate-y-full whitespace-nowrap rounded-full border border-line bg-ink px-2 py-0.5 text-[11px] font-semibold text-paper shadow-ink-sm">
-      +{count} hidden
+      {t("+{count} hidden", { count })}
     </span>
   );
 }
@@ -64,12 +67,13 @@ export function CheckButton({
   onToggle: () => void;
   size?: number;
 }) {
+  const t = useT();
   return (
     <button
       type="button"
       role="checkbox"
       aria-checked={done}
-      aria-label={done ? "Mark as not done" : "Mark as done"}
+      aria-label={done ? t("Mark as not done") : t("Mark as done")}
       disabled={disabled}
       onClick={(e) => {
         e.stopPropagation();
@@ -92,6 +96,7 @@ export function CheckButton({
 }
 
 export const TaskCard = memo(function TaskCard({ id, data, selected }: NodeProps<TaskFlowNode>) {
+  const t = useT();
   const { node, hiddenCount, dimmed, blocked, shape, fresh } = data;
   const use24h = useSettings((s) => s.use24h);
   const isReady = useUniverseStore((s) => s.burst?.kind === "ready" && s.burst.nodeIds.includes(id));
@@ -123,7 +128,7 @@ export const TaskCard = memo(function TaskCard({ id, data, selected }: NodeProps
             }`}
           >
             <Icon name={node.icon} size={15} className="mr-1 inline -translate-y-px" />
-            {node.title || "Untitled"}
+            {node.title || t("Untitled")}
           </h3>
         </div>
         {(when || node.links.length > 0 || s === "doing") && (
@@ -135,13 +140,13 @@ export const TaskCard = memo(function TaskCard({ id, data, selected }: NodeProps
             {when ? (
               <span className="flex min-w-0 items-center gap-1">
                 <CalendarClock size={13} strokeWidth={2} className="shrink-0" />
-                <span className="truncate">{when.overdue ? `Overdue: ${when.label}` : when.label}</span>
+                <span className="truncate">{when.overdue ? t("Overdue: {when}", { when: when.label }) : when.label}</span>
               </span>
             ) : (
-              <span>Doing</span>
+              <span>{t("Doing")}</span>
             )}
             {node.links.length > 0 && (
-              <span className="ml-auto flex items-center gap-0.5" title={`${node.links.length} attachment(s)`}>
+              <span className="ml-auto flex items-center gap-0.5" title={t("{n} attachment(s)", { n: node.links.length })}>
                 <Paperclip size={12} strokeWidth={2} />
                 {node.links.length}
               </span>
@@ -165,6 +170,7 @@ export const TaskCard = memo(function TaskCard({ id, data, selected }: NodeProps
 });
 
 export const MainNodeCard = memo(function MainNodeCard({ id, data, selected }: NodeProps<TaskFlowNode>) {
+  const t = useT();
   const { node, hiddenCount, progress } = data;
   const ratio = progress && progress.total ? progress.done / progress.total : 0;
   return (
@@ -177,7 +183,7 @@ export const MainNodeCard = memo(function MainNodeCard({ id, data, selected }: N
       >
         <div className="flex items-center gap-2 text-muted">
           <Icon name={node.icon} size={16} />
-          <span className="text-xs">Project</span>
+          <span className="text-xs">{t("Project")}</span>
         </div>
         <h3 className="mt-1 line-clamp-2 text-lg font-semibold leading-snug">{node.title}</h3>
         {progress && progress.total > 0 ? (
@@ -186,11 +192,11 @@ export const MainNodeCard = memo(function MainNodeCard({ id, data, selected }: N
               <div className="h-full rounded-full bg-accent transition-[width] duration-500" style={{ width: `${ratio * 100}%` }} />
             </div>
             <p className="tabular mt-1.5 text-xs text-muted">
-              {progress.done} of {progress.total} tasks done
+              {t("{done} of {total} tasks done", { done: progress.done, total: progress.total })}
             </p>
           </div>
         ) : (
-          <p className="mt-2 text-xs text-muted">No tasks yet</p>
+          <p className="mt-2 text-xs text-muted">{t("No tasks yet")}</p>
         )}
       </div>
       <Handle type="source" position={Position.Bottom} />

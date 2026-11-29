@@ -6,11 +6,13 @@ import { classesOn, upcomingExams } from "@/lib/study";
 import { useSettings } from "@/store/useSettings";
 import { useUniverseStore } from "@/store/useUniverseStore";
 import { ExamLine, timeRange } from "./parts";
+import { useT } from "@/lib/i18n/useT";
 
 const EXAM_WINDOW = 14;
 
 /** Today's classes and the exams coming up in the next two weeks. Hidden outside student mode or when there's nothing. */
 export function TodayStudy({ today, nowTime }: { today: string; nowTime: string }) {
+  const t = useT();
   const studentMode = useSettings((s) => s.studentMode);
   const use24h = useSettings((s) => s.use24h);
   const universes = useUniverseStore((s) => s.universes);
@@ -31,7 +33,7 @@ export function TodayStudy({ today, nowTime }: { today: string; nowTime: string 
       {classes.length > 0 && (
         <section aria-labelledby="classes-today" className={exams.length ? "" : "sm:col-span-2"}>
           <h2 id="classes-today" className="mb-2 text-sm font-semibold">
-            Classes today
+            {t("Classes today")}
           </h2>
           <ul className="divide-y divide-line rounded-[10px] border border-line bg-paper">
             {classes.map(({ event, subject }) => {
@@ -52,7 +54,7 @@ export function TodayStudy({ today, nowTime }: { today: string; nowTime: string 
                       <span className={subject.code ? "text-muted" : ""}>{subject.name}</span>
                     </span>
                     {now ? (
-                      <span className="highlight shrink-0 px-1.5 text-xs font-semibold">Now</span>
+                      <span className="highlight shrink-0 px-1.5 text-xs font-semibold">{t("Now")}</span>
                     ) : (
                       room && <span className="hidden shrink-0 truncate text-sm text-muted sm:inline">{room}</span>
                     )}
@@ -66,7 +68,7 @@ export function TodayStudy({ today, nowTime }: { today: string; nowTime: string 
       {exams.length > 0 && (
         <section aria-labelledby="exams-soon" className={classes.length ? "" : "sm:col-span-2"}>
           <h2 id="exams-soon" className="mb-2 text-sm font-semibold">
-            Exams coming up
+            {t("Exams coming up")}
           </h2>
           <ul className="divide-y divide-line rounded-[10px] border border-line bg-paper">
             {exams.map((e) => (

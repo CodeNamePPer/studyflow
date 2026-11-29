@@ -19,12 +19,14 @@ import { useUniverseStore } from "@/store/useUniverseStore";
 import { ExamDialog } from "./ExamDialog";
 import { ExamLine, timeRange } from "./parts";
 import { SubjectDialog } from "./SubjectDialog";
+import { useT } from "@/lib/i18n/useT";
 
 const byDue = (a: TaskNode, b: TaskNode) =>
   `${a.date ?? "9999"}${a.startTime ?? "99:99"}`.localeCompare(`${b.date ?? "9999"}${b.startTime ?? "99:99"}`) ||
   (a.priority || 9) - (b.priority || 9);
 
 export function SubjectView() {
+  const t = useT();
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const ready = useUniverseStore((s) => s.ready);
@@ -74,9 +76,9 @@ export function SubjectView() {
   if (ready && (!subject || subject.type !== "subject")) {
     return (
       <div className="mx-auto max-w-[760px] px-5 pt-14 text-center sm:px-8">
-        <p className="text-[15px]">This subject doesn’t exist anymore.</p>
+        <p className="text-[15px]">{t("This subject doesn’t exist anymore.")}</p>
         <Link href="/subjects" className="mt-3 inline-block text-sm text-muted underline">
-          Back to Subjects
+          {t("Back to Subjects")}
         </Link>
       </div>
     );
@@ -90,7 +92,7 @@ export function SubjectView() {
   return (
     <div className="mx-auto w-full max-w-[980px] px-5 pb-16 pt-6 sm:px-8 lg:pt-10">
       <Link href="/subjects" className="mb-5 inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
-        <ArrowLeft size={16} strokeWidth={2} /> Subjects
+        <ArrowLeft size={16} strokeWidth={2} /> {t("Subjects")}
       </Link>
 
       <header className="mb-6 flex items-start gap-4">
@@ -109,17 +111,17 @@ export function SubjectView() {
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <Button size="sm" onClick={() => setEditing(true)} aria-label="Edit subject">
-            <Pencil size={14} strokeWidth={2} /> <span className="hidden sm:inline">Edit</span>
+          <Button size="sm" onClick={() => setEditing(true)} aria-label={t("Edit subject")}>
+            <Pencil size={14} strokeWidth={2} /> <span className="hidden sm:inline">{t("Edit")}</span>
           </Button>
           <div ref={menuRef} className="relative">
-            <Button size="icon" variant="ghost" aria-label="More options" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
+            <Button size="icon" variant="ghost" aria-label={t("More options")} aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
               <MoreHorizontal size={18} strokeWidth={2} />
             </Button>
             {menu && (
               <div className="absolute right-0 z-10 mt-1 w-48 overflow-hidden rounded-md border border-line bg-paper py-1 shadow-ink-lg">
                 <Link href={`/projects/${subject.id}`} className="flex w-full items-center gap-2 px-3 py-2 text-sm hover:bg-sunken">
-                  <Network size={15} strokeWidth={2} /> Open as a plan
+                  <Network size={15} strokeWidth={2} /> {t("Open as a plan")}
                 </Link>
                 <button
                   type="button"
@@ -129,7 +131,7 @@ export function SubjectView() {
                     setConfirmSubject(true);
                   }}
                 >
-                  <Trash2 size={15} strokeWidth={2} /> Delete subject
+                  <Trash2 size={15} strokeWidth={2} /> {t("Delete subject")}
                 </button>
               </div>
             )}
@@ -153,9 +155,9 @@ export function SubjectView() {
         <section aria-labelledby="work">
           <div className="mb-2 flex items-baseline justify-between">
             <h2 id="work" className="text-[15px] font-semibold">
-              Assignments and tasks
+              {t("Assignments and tasks")}
             </h2>
-            <span className="tabular text-xs text-muted">{open.length} open</span>
+            <span className="tabular text-xs text-muted">{t("{n} open", { n: open.length })}</span>
           </div>
           <AddWork
             onAdd={async (title, date, assignment) => {
@@ -164,7 +166,7 @@ export function SubjectView() {
                   title,
                   date,
                   taskType: assignment ? "assignment" : "task",
-                  checklist: assignment ? SUBMISSION_STEPS.map((text) => ({ id: nanoid(10), text, done: false })) : [],
+                  checklist: assignment ? SUBMISSION_STEPS.map((text) => ({ id: nanoid(10), text: t(text), done: false })) : [],
                 },
               });
             }}
@@ -177,13 +179,15 @@ export function SubjectView() {
             </ul>
           ) : (
             <p className="mt-3 rounded-[10px] border border-dashed border-line px-4 py-6 text-center text-sm text-muted">
-              Nothing open for this subject. Add an assignment above, or use Quick add with #{subject.code || subject.name.split(" ")[0]}.
+              {t("Nothing open for this subject. Add an assignment above, or use Quick add with #{tag}.", {
+                tag: subject.code || subject.name.split(" ")[0],
+              })}
             </p>
           )}
           {done.length > 0 && (
             <div className="mt-3">
               <button type="button" onClick={() => setShowDone((v) => !v)} className="text-sm text-muted hover:text-ink">
-                {showDone ? "Hide" : "Show"} {done.length} done
+                {showDone ? t("Hide {n} done", { n: done.length }) : t("Show {n} done", { n: done.length })}
               </button>
               {showDone && (
                 <ul className="mt-2 divide-y divide-line rounded-[10px] border border-line bg-paper">
@@ -201,36 +205,36 @@ export function SubjectView() {
           <section aria-labelledby="classes">
             <div className="mb-2 flex items-center justify-between">
               <h2 id="classes" className="text-[15px] font-semibold">
-                Weekly classes
+                {t("Weekly classes")}
               </h2>
               <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
-                <Pencil size={14} strokeWidth={2} /> Edit
+                <Pencil size={14} strokeWidth={2} /> {t("Edit")}
               </Button>
             </div>
             {classes.length ? (
               <ul className="space-y-1.5">
                 {classes.map((c) => (
                   <li key={c.id} className="flex items-baseline gap-3 rounded-md border border-line bg-paper px-3 py-2 text-sm">
-                    <span className="w-20 shrink-0 font-medium">{WEEKDAYS[c.weekday ?? 0]}</span>
+                    <span className="w-20 shrink-0 font-medium">{t(WEEKDAYS[c.weekday ?? 0])}</span>
                     <span className="tabular text-muted">{timeRange(c.startTime, c.endTime, use24h)}</span>
                     {(c.location || subject.room) && <span className="ml-auto truncate text-muted">{c.location || subject.room}</span>}
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-muted">No classes yet. Use Edit to add the days you have class.</p>
+              <p className="text-sm text-muted">{t("No classes yet. Use Edit to add the days you have class.")}</p>
             )}
-            {semester && classes.length > 0 && <p className="mt-2 text-xs text-muted">Every week until {semester.name} ends.</p>}
+            {semester && classes.length > 0 && <p className="mt-2 text-xs text-muted">{t("Every week until {name} ends.", { name: semester.name })}</p>}
           </section>
 
           {/* exams */}
           <section aria-labelledby="exams">
             <div className="mb-2 flex items-center justify-between">
               <h2 id="exams" className="text-[15px] font-semibold">
-                Exams
+                {t("Exams")}
               </h2>
               <Button size="sm" variant="ghost" onClick={() => setExamDialog("new")}>
-                <Plus size={14} strokeWidth={2} /> Exam
+                <Plus size={14} strokeWidth={2} /> {t("Exam")}
               </Button>
             </div>
             {exams.length || pastExams.length ? (
@@ -246,12 +250,12 @@ export function SubjectView() {
                     >
                       {today && <ExamLine exam={e} subject={subject} today={today} use24h={use24h} />}
                     </button>
-                    {e.notes && today && e.date! >= today && <p className="mt-1 px-3 text-xs text-muted">Covers: {e.notes}</p>}
+                    {e.notes && today && e.date! >= today && <p className="mt-1 px-3 text-xs text-muted">{t("Covers: {notes}", { notes: e.notes })}</p>}
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-muted">No exams yet. Add the midterm and final so they count down on Today.</p>
+              <p className="text-sm text-muted">{t("No exams yet. Add the midterm and final so they count down on Today.")}</p>
             )}
           </section>
         </div>
@@ -278,27 +282,27 @@ export function SubjectView() {
 
       <ConfirmDialog
         open={!!confirmTask}
-        title="Delete task?"
-        message="Deleted tasks can’t be brought back."
-        confirmLabel="Delete"
+        title={t("Delete task?")}
+        message={t("Deleted tasks can’t be brought back.")}
+        confirmLabel={t("Delete")}
         onClose={() => setConfirmTask(null)}
         onConfirm={async () => {
           if (!confirmTask) return;
           setOpenId(null);
           await deleteNodes([confirmTask]);
-          toast("Task deleted");
+          toast(t("Task deleted"));
         }}
       />
       <ConfirmDialog
         open={confirmSubject}
-        title="Delete subject?"
-        message={`“${subject.name}” and all its tasks, notes, classes and exams will be deleted. This can’t be undone.`}
-        confirmLabel="Delete subject"
+        title={t("Delete subject?")}
+        message={t("“{name}” and all its tasks, notes, classes and exams will be deleted. This can’t be undone.", { name: subject.name })}
+        confirmLabel={t("Delete subject")}
         onClose={() => setConfirmSubject(false)}
         onConfirm={async () => {
           router.push("/subjects");
           await deleteUniverse(subject.id);
-          toast("Subject deleted");
+          toast(t("Subject deleted"));
         }}
       />
     </div>
@@ -306,6 +310,7 @@ export function SubjectView() {
 }
 
 function AddWork({ onAdd }: { onAdd: (title: string, date: string | null, assignment: boolean) => Promise<void> }) {
+  const t = useT();
   const [title, setTitle] = useState("");
   const [date, setDate] = useState("");
   const [assignment, setAssignment] = useState(true);
@@ -314,9 +319,9 @@ function AddWork({ onAdd }: { onAdd: (title: string, date: string | null, assign
       className="flex flex-wrap items-center gap-2 rounded-[10px] border border-line bg-paper p-2"
       onSubmit={async (e) => {
         e.preventDefault();
-        const t = title.trim();
-        if (!t) return;
-        await onAdd(t, date || null, assignment);
+        const text = title.trim();
+        if (!text) return;
+        await onAdd(text, date || null, assignment);
         setTitle("");
         setDate("");
       }}
@@ -325,26 +330,27 @@ function AddWork({ onAdd }: { onAdd: (title: string, date: string | null, assign
       <input
         value={title}
         onChange={(e) => setTitle(e.target.value)}
-        placeholder={assignment ? "Add an assignment, e.g. Lab 3 report" : "Add a task"}
-        aria-label="New assignment or task"
+        placeholder={assignment ? t("Add an assignment, e.g. Lab 3 report") : t("Add a task")}
+        aria-label={t("New assignment or task")}
         className="h-9 min-w-0 flex-1 basis-40 bg-transparent text-[15px] outline-none placeholder:text-muted"
       />
       <label className="flex items-center gap-1.5 text-sm text-muted">
-        <span className="sr-only sm:not-sr-only">Due</span>
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Due date" className="h-9 rounded-md border border-line bg-paper px-2 text-sm text-ink outline-none focus:border-ink" />
+        <span className="sr-only sm:not-sr-only">{t("Due")}</span>
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label={t("Due date")} className="h-9 rounded-md border border-line bg-paper px-2 text-sm text-ink outline-none focus:border-ink" />
       </label>
       <label className="flex items-center gap-1.5 text-sm">
         <input type="checkbox" checked={assignment} onChange={(e) => setAssignment(e.target.checked)} className="h-4 w-4 accent-[var(--ink)]" />
-        Assignment
+        {t("Assignment")}
       </label>
       <Button type="submit" size="sm" variant="primary" disabled={!title.trim()}>
-        Add
+        {t("Add")}
       </Button>
     </form>
   );
 }
 
 function WorkRow({ node, use24h, onOpen, onToggle }: { node: TaskNode; use24h: boolean; onOpen: () => void; onToggle: () => void }) {
+  const t = useT();
   const when = describeWhen(node, use24h);
   const isDone = node.status === "done";
   const steps = node.checklist.length;
@@ -354,7 +360,7 @@ function WorkRow({ node, use24h, onOpen, onToggle }: { node: TaskNode; use24h: b
         type="checkbox"
         checked={isDone}
         onChange={onToggle}
-        aria-label={isDone ? `Mark “${node.title}” not done` : `Mark “${node.title}” done`}
+        aria-label={isDone ? t("Mark “{title}” not done", { title: node.title }) : t("Mark “{title}” done", { title: node.title })}
         className="h-[18px] w-[18px] shrink-0 cursor-pointer accent-[var(--success)]"
       />
       <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left">
@@ -362,7 +368,7 @@ function WorkRow({ node, use24h, onOpen, onToggle }: { node: TaskNode; use24h: b
         <span className="flex items-center gap-2 text-xs text-muted">
           {node.taskType === "assignment" && (
             <span className="flex items-center gap-0.5">
-              <GraduationCap size={12} strokeWidth={2} aria-hidden /> Assignment
+              <GraduationCap size={12} strokeWidth={2} aria-hidden /> {t("Assignment")}
             </span>
           )}
           {steps > 0 && (

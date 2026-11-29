@@ -7,6 +7,7 @@ import type { TaskNode } from "@/lib/types";
 import { getSettings } from "@/store/useSettings";
 import { toast } from "@/store/useToast";
 import { useUniverseStore } from "@/store/useUniverseStore";
+import { tr } from "@/lib/i18n/useT";
 
 const FIELDS = ["title", "status", "date", "startTime", "endTime"] as const;
 
@@ -30,11 +31,11 @@ export function GoogleAutoSync() {
         if (nodes.length) await pushNodes(nodes);
       } catch (e) {
         if (e instanceof GoogleAuthError) {
-          if (!warned) toast("Google Calendar needs reconnecting. Open Settings → Connections.", "error");
+          if (!warned) toast(tr("Google Calendar needs reconnecting. Open Settings → Connections."), "error");
           warned = true;
         } else {
           console.error(e);
-          toast(`Calendar sync failed: ${(e as Error).message}`, "error");
+          toast(tr("Calendar sync failed: {msg}", { msg: (e as Error).message }), "error");
         }
       }
     };

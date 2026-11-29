@@ -1,3 +1,4 @@
+import { dateLocale, tr } from "@/lib/i18n/useT";
 import type { TaskNode } from "@/lib/types";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -41,7 +42,7 @@ export function formatTime(t: string, use24h: boolean) {
 }
 
 export function formatDate(s: string, opts: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" }) {
-  return parseDate(s).toLocaleDateString(undefined, opts);
+  return parseDate(s).toLocaleDateString(dateLocale(), opts);
 }
 
 /** Short label for when a task happens: "Today, 9–10:30am", "Fri 3 Dec", "Overdue: 2 Dec". */
@@ -51,9 +52,9 @@ export function describeWhen(node: Pick<TaskNode, "date" | "startTime" | "endTim
   const tomorrow = toDateStr(addDays(new Date(), 1));
   const day =
     node.date === today
-      ? "Today"
+      ? tr("Today")
       : node.date === tomorrow
-        ? "Tomorrow"
+        ? tr("Tomorrow")
         : formatDate(node.date, { weekday: "short", month: "short", day: "numeric" });
   const time = node.startTime
     ? node.endTime

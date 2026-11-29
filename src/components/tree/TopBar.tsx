@@ -9,11 +9,12 @@ import type { TaskStatus, Universe } from "@/lib/types";
 import { STATUS_LABEL } from "@/lib/types";
 import type { ViewId } from "@/store/useSettings";
 import { Icon } from "@/lib/icons";
+import { useT, type T } from "@/lib/i18n/useT";
 
 export type StatusFilter = "all" | TaskStatus;
 
 const FILTERS: StatusFilter[] = ["all", "todo", "doing", "done"];
-const filterLabel = (f: StatusFilter) => (f === "all" ? "All tasks" : STATUS_LABEL[f]);
+const filterLabel = (f: StatusFilter, t: T) => (f === "all" ? t("All tasks") : t(STATUS_LABEL[f]));
 
 const VIEWS: { id: ViewId; label: string; Icon: typeof Network }[] = [
   { id: "tree", label: "Plan", Icon: Network },
@@ -38,15 +39,16 @@ export interface ToolbarProps {
 }
 
 function ViewTabs({ view, onView }: Pick<ToolbarProps, "view" | "onView">) {
+  const t = useT();
   return (
-    <div role="tablist" aria-label="View" className="flex rounded-lg border border-line bg-paper p-0.5">
+    <div role="tablist" aria-label={t("View")} className="flex rounded-lg border border-line bg-paper p-0.5">
       {VIEWS.map(({ id, label, Icon }) => (
         <button
           key={id}
           type="button"
           role="tab"
           aria-selected={view === id}
-          title={label}
+          title={t(label)}
           onClick={() => onView(id)}
           className="relative flex h-8 items-center gap-1.5 rounded-md px-2 text-sm font-medium sm:px-2.5"
         >
@@ -58,7 +60,7 @@ function ViewTabs({ view, onView }: Pick<ToolbarProps, "view" | "onView">) {
             />
           )}
           <Icon size={16} strokeWidth={2} className={`relative ${view === id ? "" : "text-muted"}`} />
-          <span className={`relative hidden md:inline ${view === id ? "" : "text-muted"}`}>{label}</span>
+          <span className={`relative hidden md:inline ${view === id ? "" : "text-muted"}`}>{t(label)}</span>
         </button>
       ))}
     </div>
@@ -66,10 +68,11 @@ function ViewTabs({ view, onView }: Pick<ToolbarProps, "view" | "onView">) {
 }
 
 function ProgressChip({ progress }: Pick<ToolbarProps, "progress">) {
+  const t = useT();
   if (!progress.total) return null;
   const pct = Math.round((progress.done / progress.total) * 100);
   return (
-    <div className="hidden items-center gap-2 xl:flex" title={`${progress.done} of ${progress.total} tasks done`}>
+    <div className="hidden items-center gap-2 xl:flex" title={t("{done} of {total} tasks done", { done: progress.done, total: progress.total })}>
       <div className="h-1.5 w-24 overflow-hidden rounded-full bg-sunken">
         <div className="h-full bg-accent transition-[width] duration-500" style={{ width: `${pct}%` }} />
       </div>
@@ -86,6 +89,7 @@ function SearchBox({
   onSearchSubmit,
   autoFocus,
 }: Pick<ToolbarProps, "search" | "onSearch" | "onSearchSubmit"> & { autoFocus?: boolean }) {
+  const t = useT();
   return (
     <form
       role="search"
@@ -98,14 +102,14 @@ function SearchBox({
       <Search size={16} strokeWidth={2} />
       <input
         autoFocus={autoFocus}
-        aria-label="Search tasks"
-        placeholder="Find a task"
+        aria-label={t("Search tasks")}
+        placeholder={t("Find a task")}
         value={search}
         onChange={(e) => onSearch(e.target.value)}
         className="w-full min-w-0 bg-transparent text-sm font-medium outline-none lg:w-36"
       />
       {search && (
-        <button type="button" aria-label="Clear search" onClick={() => onSearch("")}>
+        <button type="button" aria-label={t("Clear search")} onClick={() => onSearch("")}>
           <X size={16} strokeWidth={2} />
         </button>
       )}
@@ -114,10 +118,11 @@ function SearchBox({
 }
 
 function FilterSelect({ filter, onFilter }: Pick<ToolbarProps, "filter" | "onFilter">) {
+  const t = useT();
   return (
     <label className="flex h-10 items-center gap-1.5 rounded-md border border-line bg-paper pl-2.5 pr-1">
       <Filter size={16} strokeWidth={2} />
-      <span className="sr-only">Show</span>
+      <span className="sr-only">{t("Show")}</span>
       <select
         value={filter}
         onChange={(e) => onFilter(e.target.value as StatusFilter)}
@@ -125,7 +130,7 @@ function FilterSelect({ filter, onFilter }: Pick<ToolbarProps, "filter" | "onFil
       >
         {FILTERS.map((f) => (
           <option key={f} value={f}>
-            {filterLabel(f)}
+            {filterLabel(f, t)}
           </option>
         ))}
       </select>
@@ -134,16 +139,17 @@ function FilterSelect({ filter, onFilter }: Pick<ToolbarProps, "filter" | "onFil
 }
 
 export function TopBar(props: ToolbarProps) {
+  const t = useT();
   const { universe, view, onAdd, onFit, onEditUniverse, onSettings, progress } = props;
   return (
     <header className="relative z-20 flex h-14 shrink-0 items-center gap-2 border-b border-line bg-paper px-2 text-ink sm:gap-3 sm:px-4">
-      <Link href="/projects" aria-label="Back to projects" className="grid h-9 w-9 shrink-0 place-items-center rounded-md hover:bg-ink/5 lg:hidden">
+      <Link href="/projects" aria-label={t("Back to projects")} className="grid h-9 w-9 shrink-0 place-items-center rounded-md hover:bg-ink/5 lg:hidden">
         <ArrowLeft size={20} strokeWidth={2} />
       </Link>
       <button
         type="button"
         onClick={onEditUniverse}
-        title="Edit project"
+        title={t("Edit project")}
         className="flex min-w-0 items-center gap-2 rounded-md px-1 py-1 text-left hover:bg-ink/5"
       >
         <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: universe.color }} />
@@ -157,17 +163,17 @@ export function TopBar(props: ToolbarProps) {
           {view !== "calendar" && <SearchBox {...props} />}
           {view !== "calendar" && <FilterSelect {...props} />}
           {view === "tree" && (
-            <Button size="icon" onClick={onFit} aria-label="Fit whole tree on screen" title="Fit to screen">
+            <Button size="icon" onClick={onFit} aria-label={t("Fit whole tree on screen")} title={t("Fit to screen")}>
               <Maximize size={18} strokeWidth={2} />
             </Button>
           )}
           <Button variant="primary" onClick={onAdd}>
             <Plus size={18} strokeWidth={2} />
-            Add task
+            {t("Add task")}
           </Button>
         </div>
         <ProgressChip progress={progress} />
-        <Button size="icon" variant="ghost" onClick={onSettings} aria-label="Settings" title="Settings" className="lg:hidden">
+        <Button size="icon" variant="ghost" onClick={onSettings} aria-label={t("Settings")} title={t("Settings")} className="lg:hidden">
           <Settings2 size={20} strokeWidth={2} />
         </Button>
       </div>
@@ -177,6 +183,7 @@ export function TopBar(props: ToolbarProps) {
 
 /** Phone & tablet: the tools move to a thumb-reachable bar at the bottom. */
 export function BottomBar(props: ToolbarProps) {
+  const t = useT();
   const [tool, setTool] = useState<"none" | "search" | "filter">("none");
   const showFinders = props.view !== "calendar";
   return (
@@ -197,7 +204,7 @@ export function BottomBar(props: ToolbarProps) {
                 props.filter === f ? "bg-ink text-paper" : "bg-paper"
               }`}
             >
-              {filterLabel(f)}
+              {filterLabel(f, t)}
             </button>
           ))}
         </div>
@@ -207,7 +214,7 @@ export function BottomBar(props: ToolbarProps) {
           <>
             <Button
               size="icon"
-              aria-label="Search tasks"
+              aria-label={t("Search tasks")}
               variant={tool === "search" ? "done" : "paper"}
               onClick={() => setTool(tool === "search" ? "none" : "search")}
             >
@@ -215,7 +222,7 @@ export function BottomBar(props: ToolbarProps) {
             </Button>
             <Button
               size="icon"
-              aria-label="Filter by status"
+              aria-label={t("Filter by status")}
               variant={tool === "filter" || props.filter !== "all" ? "done" : "paper"}
               onClick={() => setTool(tool === "filter" ? "none" : "filter")}
             >
@@ -224,12 +231,12 @@ export function BottomBar(props: ToolbarProps) {
           </>
         )}
         {props.view === "tree" && (
-          <Button size="icon" aria-label="Fit whole tree on screen" onClick={props.onFit}>
+          <Button size="icon" aria-label={t("Fit whole tree on screen")} onClick={props.onFit}>
             <Maximize size={18} strokeWidth={2} />
           </Button>
         )}
         <Button variant="primary" className="flex-1 justify-center" onClick={props.onAdd}>
-          <Plus size={18} strokeWidth={2} /> Add task
+          <Plus size={18} strokeWidth={2} /> {t("Add task")}
         </Button>
       </div>
     </div>

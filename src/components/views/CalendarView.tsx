@@ -4,11 +4,12 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import type { WorkspaceApi } from "@/components/tree/Workspace";
 import { useIsMobile } from "@/lib/hooks";
-import { addDays, formatTime, fromMinutes, parseDate, startOfWeek, toDateStr, toMinutes, todayStr } from "@/lib/time";
+import { addDays, formatDate, formatTime, fromMinutes, parseDate, startOfWeek, toDateStr, toMinutes, todayStr } from "@/lib/time";
 import type { TaskNode } from "@/lib/types";
 import { useSettings } from "@/store/useSettings";
 import { useUniverseStore } from "@/store/useUniverseStore";
 import { Icon } from "@/lib/icons";
+import { plural, useT } from "@/lib/i18n/useT";
 
 const HOUR_H = 52;
 const SNAP = 15;
@@ -29,6 +30,7 @@ interface Drag {
 }
 
 export function CalendarView({ api }: { api: WorkspaceApi }) {
+  const t = useT();
   const { nodes, blocked, open, addTask } = api;
   const isMobile = useIsMobile();
   const { weekStartsOn, dayStart, dayEnd, use24h, defaultDuration, set: setSettings } = useSettings();
@@ -50,8 +52,8 @@ export function CalendarView({ api }: { api: WorkspaceApi }) {
     if (scrollRef.current) scrollRef.current.scrollTop = Math.max(0, (toMinutes(dayStart) / 60) * HOUR_H - 12);
   }, [dayStart]);
   useEffect(() => {
-    const t = setInterval(() => setNowMin(new Date().getHours() * 60 + new Date().getMinutes()), 60_000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => setNowMin(new Date().getHours() * 60 + new Date().getMinutes()), 60_000);
+    return () => clearInterval(timer);
   }, []);
 
   const tasks = useMemo(() => nodes.filter((n) => n.kind === "task" && n.date && dates.includes(n.date)), [nodes, dates]);
@@ -139,9 +141,10 @@ export function CalendarView({ api }: { api: WorkspaceApi }) {
   };
 
   const shift = (dir: 1 | -1) => setAnchor((a) => addDays(a, dir * days));
-  const rangeLabel = `${parseDate(dates[0]).toLocaleDateString(undefined, { day: "numeric", month: "short" })} – ${parseDate(
+  const rangeLabel = `${formatDate(dates[0], { day: "numeric", month: "short" })} – ${formatDate(
     dates[dates.length - 1],
-  ).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`;
+    { day: "numeric", month: "short", year: "numeric" },
+  )}`;
 
   const workS = toMinutes(dayStart);
   const workE = toMinutes(dayEnd);
@@ -163,25 +166,25 @@ export function CalendarView({ api }: { api: WorkspaceApi }) {
           onClick={() => setAnchor(new Date())}
           className="rounded-md border border-line px-3 py-1 text-sm font-medium shadow-ink-sm hover:bg-ink/5"
         >
-          Today
+          {t("Today")}
         </button>
-        <button type="button" aria-label="Previous" onClick={() => shift(-1)} className="grid h-8 w-8 place-items-center rounded-md hover:bg-ink/5">
+        <button type="button" aria-label={t("Previous")} onClick={() => shift(-1)} className="grid h-8 w-8 place-items-center rounded-md hover:bg-ink/5">
           <ChevronLeft size={20} strokeWidth={2} />
         </button>
-        <button type="button" aria-label="Next" onClick={() => shift(1)} className="grid h-8 w-8 place-items-center rounded-md hover:bg-ink/5">
+        <button type="button" aria-label={t("Next")} onClick={() => shift(1)} className="grid h-8 w-8 place-items-center rounded-md hover:bg-ink/5">
           <ChevronRight size={20} strokeWidth={2} />
         </button>
         <h2 className="font-sfx text-xl  sm:text-2xl">{rangeLabel}</h2>
         {undated > 0 && (
           <button type="button" onClick={() => setSettings({ view: "list" })} className="ml-auto text-xs font-medium text-ink/60 underline underline-offset-2 hover:text-ink">
-            {undated} task{undated > 1 ? "s" : ""} without a date
+            {plural(t, undated, "{n} task without a date", "{n} tasks without a date")}
           </button>
         )}
       </div>
 
       {/* day headings + all-day row */}
       <div className="grid border-b border-line" style={{ gridTemplateColumns: `${GUTTER}px repeat(${days}, minmax(0, 1fr))` }}>
-        <div className="flex items-end justify-end pb-1 pr-1.5 text-[10px] font-medium text-ink/50">all day</div>
+        <div className="flex items-end justify-end pb-1 pr-1.5 text-[10px] font-medium text-ink/50">{t("all day")}</div>
         {dates.map((d) => {
           const dt = parseDate(d);
           const allDay = tasks.filter((n) => n.date === d && !n.startTime);
@@ -192,7 +195,7 @@ export function CalendarView({ api }: { api: WorkspaceApi }) {
               onClick={(e) => e.target === e.currentTarget && addTask({ patch: { date: d } })}
             >
               <div className="pointer-events-none mb-1 flex items-baseline gap-1.5 px-0.5">
-                <span className="text-xs font-medium uppercase text-ink/55">{dt.toLocaleDateString(undefined, { weekday: "short" })}</span>
+                <span className="text-xs font-medium uppercase text-ink/55">{formatDate(d, { weekday: "short" })}</span>
                 <span
                   className={`grid h-7 min-w-7 place-items-center rounded-full px-1 text-sm font-semibold ${
                     d === today ? "bg-accent text-on-accent" : ""
@@ -321,12 +324,13 @@ function TimedBlock({
   onDown?: (ev: RPointerEvent, mode: "move" | "resize") => void;
   lifted?: boolean;
 }) {
+  const t = useT();
   const h = Math.max(((e - s) / 60) * HOUR_H, 22);
   return (
     <div
       role="button"
       tabIndex={0}
-      aria-label={`${n.title}, ${formatTime(fromMinutes(s), use24h)} to ${formatTime(fromMinutes(e), use24h)}`}
+      aria-label={t("{title}, {start} to {end}", { title: n.title, start: formatTime(fromMinutes(s), use24h), end: formatTime(fromMinutes(e), use24h) })}
       onPointerDown={(ev) => onDown?.(ev, "move")}
       className={`group absolute touch-none select-none overflow-hidden rounded-md border border-line px-1.5 py-0.5 text-xs leading-tight shadow-ink-sm ${
         lifted ? "" : "cursor-grab transition-shadow hover:shadow-ink active:cursor-grabbing"

@@ -7,16 +7,18 @@ import { canvaEmbedUrl, parseLink } from "@/lib/links";
 import type { TaskNode } from "@/lib/types";
 import { toast } from "@/store/useToast";
 import { useUniverseStore } from "@/store/useUniverseStore";
+import { useT } from "@/lib/i18n/useT";
 
 /** Canva designs show as a live preview; any other link is a simple chip. */
 export function Attachments({ node }: { node: TaskNode }) {
+  const t = useT();
   const updateNode = useUniverseStore((s) => s.updateNode);
   const [draft, setDraft] = useState("");
 
   const add = () => {
     const link = parseLink(draft);
-    if (!link) return toast("That doesn’t look like a link. Paste the full address, e.g. a Canva share link.");
-    if (node.links.some((l) => l.url === link.url)) return toast("That link is already attached.");
+    if (!link) return toast(t("That doesn’t look like a link. Paste the full address, e.g. a Canva share link."));
+    if (node.links.some((l) => l.url === link.url)) return toast(t("That link is already attached."));
     updateNode(node.id, { links: [...node.links, link] });
     setDraft("");
   };
@@ -25,7 +27,7 @@ export function Attachments({ node }: { node: TaskNode }) {
   return (
     <section className="mb-5">
       <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold">
-        <Paperclip size={14} /> Attachments
+        <Paperclip size={14} /> {t("Attachments")}
       </p>
 
       <div className="space-y-2">
@@ -48,9 +50,9 @@ export function Attachments({ node }: { node: TaskNode }) {
                 </span>
                 <span className="truncate">{l.title}</span>
                 <a href={l.url} target="_blank" rel="noreferrer" className="ml-auto flex items-center gap-1 underline underline-offset-2">
-                  Open <ExternalLink size={12} />
+                  {t("Open")} <ExternalLink size={12} />
                 </a>
-                <button type="button" aria-label="Remove attachment" onClick={() => remove(l.id)} className="grid h-6 w-6 place-items-center rounded hover:bg-ink/10">
+                <button type="button" aria-label={t("Remove attachment")} onClick={() => remove(l.id)} className="grid h-6 w-6 place-items-center rounded hover:bg-ink/10">
                   <X size={14} strokeWidth={2} />
                 </button>
               </figcaption>
@@ -61,7 +63,7 @@ export function Attachments({ node }: { node: TaskNode }) {
               <a href={l.url} target="_blank" rel="noreferrer" className="truncate underline underline-offset-2">
                 {l.title}
               </a>
-              <button type="button" aria-label="Remove attachment" onClick={() => remove(l.id)} className="ml-auto grid h-6 w-6 shrink-0 place-items-center rounded hover:bg-ink/10">
+              <button type="button" aria-label={t("Remove attachment")} onClick={() => remove(l.id)} className="ml-auto grid h-6 w-6 shrink-0 place-items-center rounded hover:bg-ink/10">
                 <X size={14} strokeWidth={2} />
               </button>
             </div>
@@ -79,17 +81,17 @@ export function Attachments({ node }: { node: TaskNode }) {
         <input
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder="Paste a Canva or web link"
-          aria-label="Link to attach"
+          placeholder={t("Paste a Canva or web link")}
+          aria-label={t("Link to attach")}
           className={`${inputClass} py-1.5 text-sm`}
         />
         <button type="submit" disabled={!draft.trim()} className="shrink-0 rounded-md border border-line px-3 text-sm font-medium disabled:opacity-40 hover:bg-ink/5">
-          Attach
+          {t("Attach")}
         </button>
       </form>
       {node.links.some((l) => l.kind === "canva") && (
         <p className="mt-1.5 text-[11px] leading-snug text-ink/55">
-          Preview blank? In Canva, set Share → Access to “Anyone with the link”.
+          {t("Preview blank? In Canva, set Share → Access to “Anyone with the link”.")}
         </p>
       )}
     </section>

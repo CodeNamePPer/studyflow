@@ -15,15 +15,16 @@ import { useSettings } from "@/store/useSettings";
 import { toast } from "@/store/useToast";
 import { useUI } from "@/store/useUI";
 import { useUniverseStore } from "@/store/useUniverseStore";
+import { plural, useT, type T } from "@/lib/i18n/useT";
 
-const ago = (iso: string, now: number) => {
+const ago = (iso: string, now: number, t: T) => {
   const mins = Math.max(0, Math.round((now - Date.parse(iso)) / 60_000));
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins} min ago`;
+  if (mins < 1) return t("just now");
+  if (mins < 60) return t("{mins} min ago", { mins });
   const h = Math.round(mins / 60);
-  if (h < 24) return `${h} h ago`;
+  if (h < 24) return t("{h} h ago", { h });
   const d = Math.round(h / 24);
-  return `${d} day${d === 1 ? "" : "s"} ago`;
+  return plural(t, d, "{n} day ago", "{n} days ago");
 };
 
 /**
@@ -31,6 +32,7 @@ const ago = (iso: string, now: number) => {
  * pick a project per row (or press 1–9), or select several and act on them together.
  */
 export function InboxView() {
+  const t = useT();
   const ready = useUniverseStore((s) => s.ready);
   const universes = useUniverseStore((s) => s.universes);
   const allNodes = useUniverseStore((s) => s.nodes);
@@ -58,8 +60,8 @@ export function InboxView() {
   const move = async (ids: string[], projectId: string | null) => {
     if (!ids.length) return;
     await moveToProject(ids, projectId);
-    const name = projectId ? universes[projectId]?.name : "Inbox";
-    toast(ids.length > 1 ? `Moved ${ids.length} tasks to ${name}` : `Moved to ${name}`, "success");
+    const name = projectId ? universes[projectId]?.name ?? "" : t("Inbox");
+    toast(ids.length > 1 ? t("Moved {n} tasks to {name}", { n: ids.length, name }) : t("Moved to {name}", { name }), "success");
     setSelected(new Set());
   };
   const schedule = async (ids: string[], date: string | null) => {
@@ -68,7 +70,7 @@ export function InboxView() {
   };
   const finish = async (ids: string[]) => {
     for (const id of ids) await updateNode(id, { status: "done" });
-    toast(ids.length > 1 ? `${ids.length} tasks done` : "Done", "success");
+    toast(ids.length > 1 ? t("{n} tasks done", { n: ids.length }) : t("Done"), "success");
     setSelected(new Set());
   };
 
@@ -79,7 +81,7 @@ export function InboxView() {
     await createNode(p.projectId, {
       patch: { title: p.title || text, date: p.date, startTime: p.startTime, endTime: p.endTime, priority: p.priority },
     });
-    if (p.projectId) toast(`Added to ${universes[p.projectId]?.name}`, "success");
+    if (p.projectId) toast(t("Added to {name}", { name: universes[p.projectId]?.name ?? "" }), "success");
     setDraft("");
   };
 
@@ -100,17 +102,17 @@ export function InboxView() {
       <div className="mx-auto w-full max-w-[760px] px-5 pb-40 pt-10 sm:px-8 lg:pt-14">
         <header className="mb-6 flex items-start justify-between gap-4">
           <div>
-            <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em]">Inbox</h1>
+            <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em]">{t("Inbox")}</h1>
             <p className="mt-1 text-[15px] text-muted">
-              Things you wrote down without a project. Give each one a home, or just get it done.
+              {t("Things you wrote down without a project. Give each one a home, or just get it done.")}
             </p>
           </div>
           <Button
             size="icon"
             variant="ghost"
             onClick={() => openSettings()}
-            aria-label="Settings"
-            title="Settings"
+            aria-label={t("Settings")}
+            title={t("Settings")}
             className="shrink-0 lg:hidden"
           >
             <Settings2 size={20} strokeWidth={2} />
@@ -128,8 +130,8 @@ export function InboxView() {
           <input
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            placeholder="Write it down, sort it later"
-            aria-label="Add to Inbox"
+            placeholder={t("Write it down, sort it later")}
+            aria-label={t("Add to Inbox")}
             className="h-11 w-full bg-transparent text-[15px] outline-none placeholder:text-muted"
           />
         </form>
@@ -137,10 +139,8 @@ export function InboxView() {
         {ready && items.length > 0 && (
           <>
             <div className="mb-1.5 flex items-center justify-between px-1 text-xs text-muted">
-              <span>
-                {items.length} to sort
-              </span>
-              <span className="hidden sm:inline">Focus a row and press 1–9 to move it</span>
+              <span>{t("{n} to sort", { n: items.length })}</span>
+              <span className="hidden sm:inline">{t("Focus a row and press 1–9 to move it")}</span>
             </div>
             <ul className="divide-y divide-line rounded-[10px] border border-line bg-paper">
               <AnimatePresence initial={false}>
@@ -150,7 +150,7 @@ export function InboxView() {
                     n={n}
                     projects={projects}
                     when={describeWhen(n, use24h)?.label ?? null}
-                    captured={now ? ago(n.createdAt, now) : ""}
+                    captured={now ? ago(n.createdAt, now, t) : ""}
                     selected={live.has(n.id)}
                     onSelect={() => toggle(n.id)}
                     onOpen={() => setOpenId(n.id)}
@@ -166,8 +166,8 @@ export function InboxView() {
 
         {ready && items.length === 0 && (
           <div className="rounded-[10px] border border-dashed border-line px-5 py-10 text-center">
-            <p className="text-[15px]">Inbox is clear.</p>
-            <p className="mt-1 text-sm text-muted">Anything you add without a project lands here, ready to sort later.</p>
+            <p className="text-[15px]">{t("Inbox is clear.")}</p>
+            <p className="mt-1 text-sm text-muted">{t("Anything you add without a project lands here, ready to sort later.")}</p>
           </div>
         )}
       </div>
@@ -184,16 +184,16 @@ export function InboxView() {
               opened ? "lg:right-[calc(440px+12px)]" : "lg:right-3"
             }`}
             role="toolbar"
-            aria-label="Selected tasks"
+            aria-label={t("Selected tasks")}
           >
-            <span className="mr-1 text-sm font-medium">{live.size} selected</span>
+            <span className="mr-1 text-sm font-medium">{t("{n} selected", { n: live.size })}</span>
             <select
-              aria-label="Move selected to project"
+              aria-label={t("Move selected to project")}
               value=""
               onChange={(e) => e.target.value && void move([...live], e.target.value)}
               className="h-8 rounded-md bg-paper/10 px-2 text-sm text-paper outline-none"
             >
-              <option value="">Move to…</option>
+              <option value="">{t("Move to…")}</option>
               {projects.map((p) => (
                 <option key={p.id} value={p.id} className="text-ink">
                   {p.name}
@@ -201,20 +201,20 @@ export function InboxView() {
               ))}
             </select>
             <button type="button" onClick={() => void schedule([...live], today)} className="h-8 rounded-md px-2 text-sm hover:bg-paper/10">
-              Today
+              {t("Today")}
             </button>
             <button type="button" onClick={() => void schedule([...live], tomorrow)} className="h-8 rounded-md px-2 text-sm hover:bg-paper/10">
-              Tomorrow
+              {t("Tomorrow")}
             </button>
             <button type="button" onClick={() => void finish([...live])} className="flex h-8 items-center gap-1 rounded-md px-2 text-sm hover:bg-paper/10">
-              <Check size={15} strokeWidth={2} /> Done
+              <Check size={15} strokeWidth={2} /> {t("Done")}
             </button>
             <button type="button" onClick={() => setConfirmDelete([...live])} className="flex h-8 items-center gap-1 rounded-md px-2 text-sm hover:bg-paper/10">
-              <Trash2 size={15} strokeWidth={2} /> Delete
+              <Trash2 size={15} strokeWidth={2} /> {t("Delete")}
             </button>
             <button
               type="button"
-              aria-label="Clear selection"
+              aria-label={t("Clear selection")}
               onClick={() => setSelected(new Set())}
               className="ml-auto grid h-8 w-8 place-items-center rounded-md hover:bg-paper/10"
             >
@@ -242,16 +242,16 @@ export function InboxView() {
 
       <ConfirmDialog
         open={!!confirmDelete}
-        title={confirmDelete && confirmDelete.length > 1 ? `Delete ${confirmDelete.length} tasks?` : "Delete task?"}
-        message="Deleted tasks can’t be brought back."
-        confirmLabel="Delete"
+        title={confirmDelete && confirmDelete.length > 1 ? t("Delete {n} tasks?", { n: confirmDelete.length }) : t("Delete task?")}
+        message={t("Deleted tasks can’t be brought back.")}
+        confirmLabel={t("Delete")}
         onClose={() => setConfirmDelete(null)}
         onConfirm={async () => {
           if (!confirmDelete) return;
           if (openId && confirmDelete.includes(openId)) setOpenId(null);
           await deleteNodes(confirmDelete);
           setSelected(new Set());
-          toast(confirmDelete.length > 1 ? "Tasks deleted" : "Task deleted");
+          toast(confirmDelete.length > 1 ? t("Tasks deleted") : t("Task deleted"));
         }}
       />
     </div>
@@ -281,6 +281,7 @@ function InboxRow({
   onDone: () => void;
   onDelete: () => void;
 }) {
+  const t = useT();
   return (
     <motion.li
       layout="position"
@@ -310,13 +311,13 @@ function InboxRow({
         <input
           type="checkbox"
           checked={selected}
-          aria-label={`Select “${n.title}”`}
+          aria-label={t("Select “{title}”", { title: n.title })}
           onClick={(e) => e.stopPropagation()}
           onChange={onSelect}
           className="h-4 w-4 shrink-0 cursor-pointer accent-[var(--ink)]"
         />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[15px]">{n.title || "Untitled"}</p>
+          <p className="truncate text-[15px]">{n.title || t("Untitled")}</p>
           <p className="flex items-center gap-2 text-xs text-muted">
             {when && (
               <span className="flex items-center gap-1">
@@ -327,13 +328,13 @@ function InboxRow({
           </p>
         </div>
         <select
-          aria-label={`Move “${n.title}” to a project`}
+          aria-label={t("Move “{title}” to a project", { title: n.title })}
           value=""
           onClick={(e) => e.stopPropagation()}
           onChange={(e) => e.target.value && onMove(e.target.value)}
           className="hidden h-8 max-w-40 rounded-md border border-line bg-paper px-2 text-sm text-muted outline-none hover:text-ink focus:border-ink sm:block"
         >
-          <option value="">Move to…</option>
+          <option value="">{t("Move to…")}</option>
           {projects.map((p, i) => (
             <option key={p.id} value={p.id}>
               {i < 9 ? `${i + 1}  ` : ""}

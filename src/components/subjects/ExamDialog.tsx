@@ -7,6 +7,7 @@ import { Field, inputClass } from "@/components/ui/Pickers";
 import type { StudyEvent, Universe } from "@/lib/types";
 import { toast } from "@/store/useToast";
 import { useUniverseStore } from "@/store/useUniverseStore";
+import { useT } from "@/lib/i18n/useT";
 
 const KINDS = ["Midterm", "Final", "Quiz"];
 
@@ -22,16 +23,18 @@ export function ExamDialog({
   initial?: StudyEvent | null;
   onClose: () => void;
 }) {
+  const t = useT();
   return (
-    <Dialog open={open} onClose={onClose} title={initial ? "Edit exam" : `New exam for ${subject.code || subject.name}`}>
+    <Dialog open={open} onClose={onClose} title={initial ? t("Edit exam") : t("New exam for {name}", { name: subject.code || subject.name })}>
       <ExamForm key={initial?.id ?? "new"} subject={subject} initial={initial} onClose={onClose} />
     </Dialog>
   );
 }
 
 function ExamForm({ subject, initial, onClose }: { subject: Universe; initial?: StudyEvent | null; onClose: () => void }) {
+  const t = useT();
   const { saveEvent, deleteEvent } = useUniverseStore.getState();
-  const [title, setTitle] = useState(initial?.title ?? "Midterm");
+  const [title, setTitle] = useState(initial?.title ?? t("Midterm"));
   const [date, setDate] = useState(initial?.date ?? "");
   const [startTime, setStart] = useState(initial?.startTime ?? "");
   const [endTime, setEnd] = useState(initial?.endTime ?? "");
@@ -58,11 +61,11 @@ function ExamForm({ subject, initial, onClose }: { subject: Universe; initial?: 
           location: location.trim(),
           notes: notes.trim(),
         });
-        toast(initial ? "Exam saved" : `${title.trim()} added`, "success");
+        toast(initial ? t("Exam saved") : t("{title} added", { title: title.trim() }), "success");
         onClose();
       }}
     >
-      <Field label="Exam">
+      <Field label={t("Exam")}>
         <input
           autoFocus
           list="exam-kinds"
@@ -73,20 +76,20 @@ function ExamForm({ subject, initial, onClose }: { subject: Universe; initial?: 
         />
         <datalist id="exam-kinds">
           {KINDS.map((k) => (
-            <option key={k} value={k} />
+            <option key={k} value={t(k)} />
           ))}
         </datalist>
       </Field>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1.4fr_1fr_1fr]">
         <div className="col-span-2 sm:col-span-1">
-          <Field label="Date">
+          <Field label={t("Date")}>
             <input type="date" required className={inputClass} value={date} onChange={(e) => setDate(e.target.value)} />
           </Field>
         </div>
-        <Field label="From">
+        <Field label={t("From")}>
           <input type="time" className={inputClass} value={startTime} onChange={(e) => setStart(e.target.value)} />
         </Field>
-        <Field label="To">
+        <Field label={t("To")}>
           <input
             type="time"
             className={`${inputClass} ${timeOk ? "" : "border-danger"}`}
@@ -96,14 +99,14 @@ function ExamForm({ subject, initial, onClose }: { subject: Universe; initial?: 
           />
         </Field>
       </div>
-      {!timeOk && <p className="text-xs text-danger">The exam has to end after it starts.</p>}
-      <Field label="Room">
-        <input className={inputClass} placeholder={subject.room || "Optional"} maxLength={120} value={location} onChange={(e) => setLocation(e.target.value)} />
+      {!timeOk && <p className="text-xs text-danger">{t("The exam has to end after it starts.")}</p>}
+      <Field label={t("Room")}>
+        <input className={inputClass} placeholder={subject.room || t("Optional")} maxLength={120} value={location} onChange={(e) => setLocation(e.target.value)} />
       </Field>
-      <Field label="What it covers">
+      <Field label={t("What it covers")}>
         <textarea
           className={`${inputClass} min-h-20 resize-y py-2`}
-          placeholder="e.g. Chapters 1–5, lab 1–3"
+          placeholder={t("e.g. Chapters 1–5, lab 1–3")}
           maxLength={2000}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
@@ -116,19 +119,19 @@ function ExamForm({ subject, initial, onClose }: { subject: Universe; initial?: 
             className="text-danger"
             onClick={async () => {
               await deleteEvent(initial.id);
-              toast("Exam deleted");
+              toast(t("Exam deleted"));
               onClose();
             }}
           >
-            Delete
+            {t("Delete")}
           </Button>
         )}
         <span className="flex-1" />
         <Button variant="ghost" onClick={onClose}>
-          Cancel
+          {t("Cancel")}
         </Button>
         <Button type="submit" variant="primary" disabled={!valid}>
-          {initial ? "Save changes" : "Add exam"}
+          {initial ? t("Save changes") : t("Add exam")}
         </Button>
       </div>
     </form>

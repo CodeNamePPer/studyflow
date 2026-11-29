@@ -10,6 +10,7 @@ import { blockedSet, childIds, wouldCreateCycle } from "@/lib/task-logic";
 import type { BackupFile, Semester, StudyEvent, TaskEdge, TaskNode, TaskSource, Universe } from "@/lib/types";
 import { getSettings } from "./useSettings";
 import { toast } from "./useToast";
+import { tr } from "@/lib/i18n/useT";
 
 const repo = () => getRepository();
 const SEEDED_KEY = "todo-universe:seeded";
@@ -88,7 +89,7 @@ let loading: Promise<void> | null = null;
 
 const fail = (err: unknown) => {
   console.error(err);
-  toast("Couldn’t save that change. Check the browser console for details.", "error");
+  toast(tr("Couldn’t save that change. Check the browser console for details."), "error");
 };
 
 const toRecord = <T extends { id: string }>(items: T[]) => Object.fromEntries(items.map((i) => [i.id, i]));
@@ -188,7 +189,7 @@ export const useUniverseStore = create<State>((set, get) => {
         } catch (err) {
           console.error(err);
           if (gen === loadGen) set({ ready: true });
-          toast("Couldn’t open your saved data.", "error");
+          toast(tr("Couldn’t open your saved data."), "error");
         } finally {
           if (gen === loadGen) loading = null;
         }
@@ -394,11 +395,11 @@ export const useUniverseStore = create<State>((set, get) => {
       const { edges } = slice(universeId);
       if (edges.some((e) => e.source === source && e.target === target)) return false;
       if (get().nodes[target]?.kind === "main") {
-        toast("The Main node is the starting point, so nothing can link into it.");
+        toast(tr("The Main node is the starting point, so nothing can link into it."));
         return false;
       }
       if (wouldCreateCycle(source, target, edges)) {
-        toast("That link would make a loop, so it wasn’t added.", "error");
+        toast(tr("That link would make a loop, so it wasn’t added."), "error");
         return false;
       }
       const edge = makeEdge(universeId, source, target);

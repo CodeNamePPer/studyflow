@@ -10,6 +10,7 @@ import type { TaskNode } from "@/lib/types";
 import { useSettings } from "@/store/useSettings";
 import { useUniverseStore } from "@/store/useUniverseStore";
 import { Icon } from "@/lib/icons";
+import { useT } from "@/lib/i18n/useT";
 
 type SectionId = "overdue" | "today" | "upcoming" | "someday" | "done";
 const SECTIONS: { id: SectionId; title: string; empty?: string }[] = [
@@ -31,6 +32,7 @@ function sectionOf(n: TaskNode, today: string): SectionId {
 }
 
 export function ListView({ api }: { api: WorkspaceApi }) {
+  const t = useT();
   const { nodes, edges, blocked, matches, selectedId, open, addTask } = api;
   const use24h = useSettings((s) => s.use24h);
   const updateNode = useUniverseStore((s) => s.updateNode);
@@ -78,12 +80,12 @@ export function ListView({ api }: { api: WorkspaceApi }) {
             <input
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder="Add a task and press Enter"
-              aria-label="New task title"
+              placeholder={t("Add a task and press Enter")}
+              aria-label={t("New task title")}
               className="h-10 w-full bg-transparent text-[15px] font-medium outline-none placeholder:font-medium placeholder:text-ink/45"
             />
           </div>
-          <div className="flex items-center gap-1.5 px-1 sm:px-0" role="radiogroup" aria-label="When">
+          <div className="flex items-center gap-1.5 px-1 sm:px-0" role="radiogroup" aria-label={t("When")}>
             {(["today", "tomorrow", "none"] as const).map((w) => (
               <button
                 key={w}
@@ -95,7 +97,7 @@ export function ListView({ api }: { api: WorkspaceApi }) {
                   when === w ? "bg-ink text-paper" : "bg-paper hover:bg-ink/5"
                 }`}
               >
-                {w === "today" ? "Today" : w === "tomorrow" ? "Tomorrow" : "No date"}
+                {w === "today" ? t("Today") : w === "tomorrow" ? t("Tomorrow") : t("No date")}
               </button>
             ))}
           </div>
@@ -116,15 +118,15 @@ export function ListView({ api }: { api: WorkspaceApi }) {
                     aria-expanded={!collapsed}
                     className="flex items-center gap-1.5 font-sfx text-base"
                   >
-                    {title}
+                    {t(title)}
                     <ChevronDown size={20} strokeWidth={2} className={`transition-transform ${collapsed ? "-rotate-90" : ""}`} />
                   </button>
                 ) : (
-                  <span className={`font-sfx text-base ${id === "overdue" ? "text-danger" : ""}`}>{title}</span>
+                  <span className={`font-sfx text-base ${id === "overdue" ? "text-danger" : ""}`}>{t(title)}</span>
                 )}
                 <span className="text-sm font-medium text-ink/50">{items.length}</span>
               </h2>
-              {!items.length && empty && <p className="text-sm text-ink/55">{empty}</p>}
+              {!items.length && empty && <p className="text-sm text-ink/55">{t(empty)}</p>}
               {!collapsed && (
                 <ul className="space-y-2">
                   <AnimatePresence initial={false}>
@@ -159,17 +161,17 @@ export function ListView({ api }: { api: WorkspaceApi }) {
                             <div className="min-w-0 flex-1">
                               <p className={`truncate text-[15px] font-semibold ${n.status === "done" ? "text-ink/55 line-through" : ""}`}>
                                 <Icon name={n.icon} size={15} className="mr-1.5 inline -translate-y-px" />
-                                {n.title || "Untitled"}
+                                {n.title || t("Untitled")}
                               </p>
                               {isBlocked && waits.length > 0 && (
                                 <p className="flex items-center gap-1 truncate text-xs font-medium text-ink/60">
-                                  <Lock size={11} strokeWidth={2} /> Waiting on {waits.join(", ")}
+                                  <Lock size={11} strokeWidth={2} /> {t("Waiting on {tasks}", { tasks: waits.join(", ") })}
                                 </p>
                               )}
                             </div>
                             {n.status === "doing" && (
                               <span className="hidden shrink-0 rounded-full border border-line bg-accent px-2 py-0.5 text-[11px] font-semibold text-on-accent sm:inline">
-                                Doing
+                                {t("Doing")}
                               </span>
                             )}
                             {n.links.length > 0 && (
@@ -200,7 +202,7 @@ export function ListView({ api }: { api: WorkspaceApi }) {
         })}
 
         {nodes.filter((n) => n.kind === "task").length === 0 && (
-          <p className="mt-10 text-center text-sm font-medium text-ink/55">No tasks yet. Type one above to get started.</p>
+          <p className="mt-10 text-center text-sm font-medium text-ink/55">{t("No tasks yet. Type one above to get started.")}</p>
         )}
       </div>
     </div>

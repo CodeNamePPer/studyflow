@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { CardShape } from "@/lib/types";
+import { detectLang, normalizeLang, type Lang } from "@/lib/i18n";
 import { normalizeHighlighter, normalizeTheme, type ThemeId } from "@/lib/themes";
 
 export type CanvasBg = "stars" | "dots" | "grid" | "plain";
@@ -29,6 +30,8 @@ export interface Settings {
   notionToken: string;
   /** shows Subjects, semesters, classes and exams; off = projects only */
   studentMode: boolean;
+  /** UI language */
+  language: Lang;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -47,6 +50,7 @@ export const DEFAULT_SETTINGS: Settings = {
   google: { clientId: "", calendarId: "primary", autoSync: true },
   notionToken: "",
   studentMode: true,
+  language: "en",
 };
 
 export const SETTINGS_KEY = "todo-universe:settings";
@@ -63,7 +67,7 @@ export const useSettings = create<SettingsState>()(
       ...DEFAULT_SETTINGS,
       set: (patch) => set(patch),
       setGoogle: (patch) => set({ google: { ...get().google, ...patch } }),
-      reset: () => set({ ...DEFAULT_SETTINGS, google: get().google, notionToken: get().notionToken }),
+      reset: () => set({ ...DEFAULT_SETTINGS, google: get().google, notionToken: get().notionToken, language: get().language }),
     }),
     {
       name: SETTINGS_KEY,
@@ -87,6 +91,8 @@ export const useSettings = create<SettingsState>()(
           accent: normalizeHighlighter(p.accent),
           motion: p.motion === "off" ? "off" : "subtle",
           canvasBg: p.canvasBg === "grid" || p.canvasBg === "plain" ? p.canvasBg : "dots",
+          // first visit (or settings from before the language switch): follow the browser
+          language: normalizeLang(p.language) ?? detectLang(),
         };
       },
     },

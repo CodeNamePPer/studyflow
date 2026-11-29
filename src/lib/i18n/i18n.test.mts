@@ -1,0 +1,93 @@
+// Run with: npm test
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import { SUBMISSION_STEPS, WEEKDAYS, WEEKDAYS_SHORT } from "../study.ts";
+import { HIGHLIGHTERS, THEMES } from "../themes.ts";
+import { PRIORITIES, STATUS_LABEL } from "../types.ts";
+import { dateLocaleFor, normalizeLang, translate } from "./index.ts";
+import { TH } from "./th.ts";
+
+function walk(dir: string, out: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) walk(full, out);
+    else if (/\.(ts|tsx)$/.test(name) && !name.endsWith(".test.mts")) out.push(full);
+  }
+  return out;
+}
+
+const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+
+describe("translate", () => {
+  it("returns English key in en mode and Thai value in th mode", () => {
+    assert.equal(translate("en", "Add task"), "Add task");
+    assert.equal(translate("th", "Add task"), TH["Add task"]);
+    assert.notEqual(TH["Add task"], "Add task");
+  });
+
+  it("substitutes placeholders in both languages", () => {
+    assert.equal(translate("en", "Moved {n} tasks to {name}", { n: 3, name: "SE101" }), "Moved 3 tasks to SE101");
+    assert.ok(translate("th", "Moved {n} tasks to {name}", { n: 3, name: "SE101" }).includes("3"));
+    assert.ok(translate("th", "Moved {n} tasks to {name}", { n: 3, name: "SE101" }).includes("SE101"));
+  });
+
+  it("normalizes language codes and locales", () => {
+    assert.equal(normalizeLang("th"), "th");
+    assert.equal(normalizeLang("en"), "en");
+    assert.equal(normalizeLang("fr"), null);
+    assert.equal(dateLocaleFor("th"), "th-TH");
+    assert.equal(dateLocaleFor("en"), "en-GB");
+  });
+});
+
+describe("Thai dictionary coverage", () => {
+  it("has a Thai translation with matching placeholders for every UI key in src/", () => {
+    const callRe = /\b(?:t|tr)\(\s*("(?:[^"\\]|\\.)*")/g;
+    const ternaryRe = /\b(?:t|tr)\(\s*[^()?]+?\?\s*("(?:[^"\\]|\\.)*")\s*:\s*("(?:[^"\\]|\\.)*")/g;
+    const pluralRe = /\bplural\(\s*t\s*,[^,()]+,\s*("(?:[^"\\]|\\.)*")\s*,\s*("(?:[^"\\]|\\.)*")/g;
+
+    const keys = new Set<string>([
+      ...THEMES.map((x) => x.name),
+      ...HIGHLIGHTERS.map((x) => x.name),
+      ...PRIORITIES.map((x) => x.label),
+      ...Object.values(STATUS_LABEL),
+      ...WEEKDAYS,
+      ...WEEKDAYS_SHORT,
+      ...SUBMISSION_STEPS,
+    ]);
+
+    for (const file of walk("src")) {
+      const src = readFileSync(file, "utf8");
+      for (const m of src.matchAll(callRe)) keys.add(JSON.parse(m[1]));
+      for (const m of src.matchAll(ternaryRe)) {
+        keys.add(JSON.parse(m[1]));
+        keys.add(JSON.parse(m[2]));
+      }
+      for (const m of src.matchAll(pluralRe)) {
+        keys.add(JSON.parse(m[1]));
+        keys.add(JSON.parse(m[2]));
+      }
+    }
+
+    const missing: string[] = [];
+    const badVars: string[] = [];
+
+    for (const k of keys) {
+      const th = TH[k];
+      if (!th || !th.trim()) {
+        missing.push(k);
+        continue;
+      }
+      const enVars = placeholders(k);
+      const thVars = placeholders(th);
+      if (JSON.stringify(enVars) !== JSON.stringify(thVars)) {
+        badVars.push(`${k} -> ${th}`);
+      }
+    }
+
+    assert.deepEqual(missing, [], `Missing Thai translations:\n${missing.join("\n")}`);
+    assert.deepEqual(badVars, [], `Mismatched placeholders:\n${badVars.join("\n")}`);
+  });
+});

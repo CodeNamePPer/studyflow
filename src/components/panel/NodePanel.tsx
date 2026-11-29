@@ -29,10 +29,11 @@ import { Attachments } from "./Attachments";
 import { AssignmentToggle, Checklist, PriorityEstimate } from "./TaskDetails";
 import { subjectLabel } from "@/lib/study";
 import { Icon } from "@/lib/icons";
+import { tr, useT } from "@/lib/i18n/useT";
 
 const NoteEditor = dynamic(() => import("./NoteEditor"), {
   ssr: false,
-  loading: () => <p className="py-6 text-sm font-medium text-ink/50">Opening page…</p>,
+  loading: () => <p className="py-6 text-sm font-medium text-ink/50">{tr("Opening page…")}</p>,
 });
 
 const CHOICES: { status: TaskStatus; label: string; active: string }[] = [
@@ -64,6 +65,7 @@ export function NodePanel({
   /** omitted for Inbox tasks (nothing to branch from yet) */
   onAddChild?: () => void;
 }) {
+  const t = useT();
   const isMobile = !useIsDesktop();
   const studentMode = useSettings((s) => s.studentMode);
   const updateNode = useUniverseStore((s) => s.updateNode);
@@ -99,9 +101,9 @@ export function NodePanel({
 
   useEffect(() => {
     if (title === node.title) return;
-    const t = setTimeout(() => updateNode(node.id, { title: title.trim() || "Untitled" }), 400);
-    return () => clearTimeout(t);
-  }, [title, node.title, node.id, updateNode]);
+    const timer = setTimeout(() => updateNode(node.id, { title: title.trim() || t("Untitled") }), 400);
+    return () => clearTimeout(timer);
+  }, [title, node.title, node.id, updateNode, t]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !document.querySelector("[role=dialog]") && onClose();
@@ -123,11 +125,11 @@ export function NodePanel({
     ? "pointer-events-auto fixed inset-x-0 bottom-0 z-40 h-[88dvh] rounded-t-2xl border-t shadow-ink-lg"
     : "pointer-events-auto relative z-10 h-full w-[380px] shrink-0 border-l shadow-ink-lg lg:w-[440px]";
 
-  const calUrl = !gConnected && node.date ? addToCalendarUrl(node, universe?.name ?? "Inbox", defaultDuration) : null;
+  const calUrl = !gConnected && node.date ? addToCalendarUrl(node, universe?.name ?? t("Inbox"), defaultDuration) : null;
 
   return (
     <motion.aside
-      aria-label={`${node.title} page`}
+      aria-label={t("{title} page", { title: node.title })}
       className={`${shell} flex flex-col border-line bg-paper text-ink`}
       initial={isMobile ? { y: "100%" } : { x: 24, opacity: 0 }}
       animate={isMobile ? { y: 0 } : { x: 0, opacity: 1 }}
@@ -139,7 +141,7 @@ export function NodePanel({
       <div className="flex items-start gap-3 border-b border-line px-4 pb-3 pt-3">
         <button
           type="button"
-          aria-label="Change icon, color and shape"
+          aria-label={t("Change icon, color and shape")}
           onClick={() => setCustomize((v) => !v)}
           className="grid h-14 w-14 shrink-0 place-items-center rounded-lg border border-line text-ink shadow-ink-sm transition hover:bg-sunken"
           style={{ background: node.color || "var(--paper)" }}
@@ -149,13 +151,13 @@ export function NodePanel({
         <textarea
           ref={titleRef}
           rows={1}
-          aria-label="Task name"
+          aria-label={t("Task name")}
           value={title}
           maxLength={120}
           onChange={(e) => setTitle(e.target.value.replace(/\n/g, ""))}
           className="field-sizing-content min-h-14 flex-1 resize-none bg-transparent py-2 font-sfx text-[22px] leading-tight outline-none"
         />
-        <button type="button" aria-label="Close page" onClick={onClose} className="grid h-10 w-10 shrink-0 place-items-center rounded-md hover:bg-ink/5">
+        <button type="button" aria-label={t("Close page")} onClick={onClose} className="grid h-10 w-10 shrink-0 place-items-center rounded-md hover:bg-ink/5">
           <X size={22} strokeWidth={2} />
         </button>
       </div>
@@ -171,16 +173,16 @@ export function NodePanel({
               className="mb-5 space-y-3 overflow-hidden rounded-lg border border-line p-3"
             >
               <p className="flex items-center gap-1.5 text-xs font-semibold">
-                <Palette size={14} /> Icon
+                <Palette size={14} /> {t("Icon")}
               </p>
               <IconPicker value={node.icon} onChange={(icon) => updateNode(node.id, { icon })} />
               {!isMain && (
                 <>
-                  <p className="text-xs font-semibold">Color</p>
+                  <p className="text-xs font-semibold">{t("Color")}</p>
                   <ColorPicker value={node.color} colors={TASK_COLORS} custom onChange={(color) => updateNode(node.id, { color })} />
-                  <p className="text-xs font-semibold">Card shape</p>
+                  <p className="text-xs font-semibold">{t("Card shape")}</p>
                   <ShapePicker value={node.shape} allowDefault onChange={(shape) => updateNode(node.id, { shape })} />
-                  <p className="text-[11px] text-ink/55">Default follows Settings ({defaultShape}).</p>
+                  <p className="text-[11px] text-ink/55">{t("Default follows Settings ({shape}).", { shape: defaultShape })}</p>
                 </>
               )}
             </motion.section>
@@ -189,7 +191,7 @@ export function NodePanel({
 
         {isMain ? (
           <p className="mb-5 rounded-lg bg-sunken p-3 text-sm leading-relaxed">
-            This is the Main node of <b>{universe?.name}</b>. Tasks that branch straight from it can start any time.
+            {t("This is the Main node of")} <b>{universe?.name}</b>. {t("Tasks that branch straight from it can start any time.")}
           </p>
         ) : (
           <section className="mb-5 space-y-4">
@@ -197,12 +199,12 @@ export function NodePanel({
               <div className="tone-hatch flex gap-3 rounded-lg border border-line bg-tone p-3">
                 <Lock size={20} strokeWidth={2} className="mt-0.5 shrink-0" />
                 <p className="text-sm leading-relaxed">
-                  <b>Waiting.</b> Finish {waits.map((w) => `“${w.node?.title}”`).join(" and ")} first.
+                  <b>{t("Waiting.")}</b> {t("Finish {tasks} first.", { tasks: waits.map((w) => `“${w.node?.title}”`).join(t(" and ")) })}
                 </p>
               </div>
             )}
             <ProjectPicker node={node} />
-            <div role="radiogroup" aria-label="Status" className="grid grid-cols-3 gap-2">
+            <div role="radiogroup" aria-label={t("Status")} className="grid grid-cols-3 gap-2">
               {CHOICES.map((c) => {
                 const active = node.status === c.status;
                 return (
@@ -217,7 +219,7 @@ export function NodePanel({
                       active ? `${c.active} border-transparent` : "bg-paper text-ink/55 hover:text-ink"
                     }`}
                   >
-                    {c.label}
+                    {t(c.label)}
                   </button>
                 );
               })}
@@ -229,43 +231,43 @@ export function NodePanel({
             {/* schedule */}
             <div className="space-y-2.5 rounded-lg border border-line p-3">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="mr-1 text-xs font-semibold">When</span>
+                <span className="mr-1 text-xs font-semibold">{t("When")}</span>
                 <button type="button" className={chip} onClick={() => setDate(todayStr())}>
-                  Today
+                  {t("Today")}
                 </button>
                 <button type="button" className={chip} onClick={() => setDate(toDateStr(addDays(new Date(), 1)))}>
-                  Tomorrow
+                  {t("Tomorrow")}
                 </button>
                 <button type="button" className={chip} onClick={() => setDate(toDateStr(addDays(new Date(), 7)))}>
-                  Next week
+                  {t("Next week")}
                 </button>
                 {node.date && (
                   <button
                     type="button"
                     className={chip}
-                    title="Move to the next day, keeping the time"
+                    title={t("Move to the next day, keeping the time")}
                     onClick={() => {
                       const next = toDateStr(addDays(new Date(node.date + "T00:00:00"), 1));
                       updateNode(node.id, { date: next });
-                      toast(`Moved to ${formatDate(next, { weekday: "short", day: "numeric", month: "short" })}`);
+                      toast(t("Moved to {date}", { date: formatDate(next, { weekday: "short", day: "numeric", month: "short" }) }));
                     }}
                   >
-                    +1 day
+                    {t("+1 day")}
                   </button>
                 )}
                 {node.date && (
                   <button type="button" className={`${chip} text-danger`} onClick={() => setDate(null)}>
-                    Clear
+                    {t("Clear")}
                   </button>
                 )}
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <label className="col-span-2 space-y-1">
-                  <span className="text-[11px] font-medium text-ink/60">Date</span>
+                  <span className="text-[11px] font-medium text-ink/60">{t("Date")}</span>
                   <input type="date" value={node.date ?? ""} onChange={(e) => setDate(e.target.value || null)} className={`${inputClass} min-w-0 px-2 text-sm`} />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-[11px] font-medium text-ink/60">Start</span>
+                  <span className="text-[11px] font-medium text-ink/60">{t("Start")}</span>
                   <input
                     type="time"
                     step={300}
@@ -276,7 +278,7 @@ export function NodePanel({
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-[11px] font-medium text-ink/60">End</span>
+                  <span className="text-[11px] font-medium text-ink/60">{t("End")}</span>
                   <input
                     type="time"
                     step={300}
@@ -291,12 +293,12 @@ export function NodePanel({
               {node.date &&
                 (gConnected && google.autoSync ? (
                   <p className="flex items-center gap-1.5 text-xs font-medium text-ink/60">
-                    <CalendarCheck2 size={14} /> {node.gcalEventId ? "In your Google Calendar" : "Adding to Google Calendar…"}
+                    <CalendarCheck2 size={14} /> {node.gcalEventId ? t("In your Google Calendar") : t("Adding to Google Calendar…")}
                   </p>
                 ) : (
                   calUrl && (
                     <a href={calUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs font-medium underline underline-offset-2">
-                      <CalendarPlus size={14} /> Add to Google Calendar
+                      <CalendarPlus size={14} /> {t("Add to Google Calendar")}
                     </a>
                   )
                 ))}
@@ -309,7 +311,7 @@ export function NodePanel({
 
         {parents.length > 0 && !isMain && (
           <div className="mb-5">
-            <p className="mb-1.5 text-xs font-semibold">Comes after</p>
+            <p className="mb-1.5 text-xs font-semibold">{t("Comes after")}</p>
             <ul className="flex flex-wrap gap-1.5">
               {parents.map(({ edge, node: p }) => (
                 <li
@@ -323,7 +325,7 @@ export function NodePanel({
                   </button>
                   <button
                     type="button"
-                    aria-label={`Remove link from ${p?.title}`}
+                    aria-label={t("Remove link from {title}", { title: p?.title ?? "" })}
                     onClick={() => deleteEdges([edge.id])}
                     className="grid h-5 w-5 place-items-center rounded-full hover:bg-ink hover:text-paper"
                   >
@@ -342,25 +344,25 @@ export function NodePanel({
             rel="noreferrer"
             className="mb-5 inline-flex items-center gap-1.5 text-xs font-medium underline underline-offset-2"
           >
-            <ExternalLink size={13} /> Open in {node.source.type === "notion" ? "Notion" : "Google Calendar"}
+            <ExternalLink size={13} /> {t("Open in {app}", { app: node.source.type === "notion" ? t("Notion") : t("Google Calendar") })}
           </a>
         )}
 
         <div className="mb-5 flex flex-wrap gap-2">
           {onAddChild && (
             <Button size="sm" onClick={onAddChild}>
-              <Plus size={16} strokeWidth={2} /> Add next task
+              <Plus size={16} strokeWidth={2} /> {t("Add next task")}
             </Button>
           )}
           {children.length > 0 && (
             <Button size="sm" onClick={() => updateNode(node.id, { collapsed: !node.collapsed })}>
               {node.collapsed ? <ChevronsUpDown size={16} /> : <ChevronsDownUp size={16} />}
-              {node.collapsed ? "Expand branch" : "Collapse branch"}
+              {node.collapsed ? t("Expand branch") : t("Collapse branch")}
             </Button>
           )}
           {!isMain && (
             <Button size="sm" variant="ghost" className="text-danger" onClick={onDelete}>
-              <Trash2 size={16} /> Delete
+              <Trash2 size={16} /> {t("Delete")}
             </Button>
           )}
         </div>
@@ -375,6 +377,7 @@ export function NodePanel({
 
 /** Where the task lives. Choosing a project is how an Inbox item gets sorted. */
 function ProjectPicker({ node }: { node: TaskNode }) {
+  const t = useT();
   const universes = useUniverseStore((s) => s.universes);
   const moveToProject = useUniverseStore((s) => s.moveToProject);
   const studentMode = useSettings((s) => s.studentMode);
@@ -384,20 +387,20 @@ function ProjectPicker({ node }: { node: TaskNode }) {
   const current = node.universeId ? universes[node.universeId] : undefined;
   return (
     <label className="flex items-center gap-2 text-sm">
-      <span className="w-14 shrink-0 text-muted">{studentMode && current?.type === "subject" ? "Subject" : "Project"}</span>
+      <span className="w-14 shrink-0 text-muted">{studentMode && current?.type === "subject" ? t("Subject") : t("Project")}</span>
       <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: current?.color ?? "var(--line)" }} />
       <select
         value={node.universeId ?? ""}
         onChange={(e) => {
           const target = e.target.value || null;
           void moveToProject([node.id], target);
-          toast(target ? `Moved to ${universes[target]?.name}` : "Moved to Inbox");
+          toast(target ? t("Moved to {name}", { name: universes[target]?.name ?? "" }) : t("Moved to Inbox"));
         }}
         className="h-8 min-w-0 flex-1 rounded-md border border-line bg-paper px-2 text-sm outline-none focus:border-ink"
       >
-        <option value="">Inbox (not sorted yet)</option>
+        <option value="">{t("Inbox (not sorted yet)")}</option>
         {subjects.length > 0 && (
-          <optgroup label="Subjects">
+          <optgroup label={t("Subjects")}>
             {subjects.map((u) => (
               <option key={u.id} value={u.id}>
                 {subjectLabel(u)}
@@ -407,7 +410,7 @@ function ProjectPicker({ node }: { node: TaskNode }) {
         )}
         {subjects.length > 0 ? (
           projects.length > 0 && (
-            <optgroup label="Projects">
+            <optgroup label={t("Projects")}>
               {projects.map((u) => (
                 <option key={u.id} value={u.id}>
                   {u.name}
