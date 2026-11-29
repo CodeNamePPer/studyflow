@@ -1,4 +1,4 @@
-import { errorResponse, notion, NotionError, pageContent, plain, tokenFrom } from "@/lib/integrations/notion-server";
+import { errorResponse, notion, requireUser, NotionError, pageContent, plain, tokenFrom } from "@/lib/integrations/notion-server";
 
 interface PropValue {
   type: string;
@@ -25,6 +25,7 @@ const MAX_WITH_CONTENT = 60;
  */
 export async function POST(req: Request) {
   try {
+    await requireUser();
     const token = tokenFrom(req);
     const body = (await req.json()) as {
       dataSourceId: string;
