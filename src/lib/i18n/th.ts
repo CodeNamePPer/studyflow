@@ -671,4 +671,8 @@ export const TH: Record<string, string> = {
   "Paper colour": "สีกระดาษ",
   "Paper template": "ลายกระดาษ",
   "Apply to all pages": "ใช้กับทุกหน้าในสมุด",
+  "Move toolbar": "ลากย้ายแถบเครื่องมือ",
+  "Collapse toolbar": "ย่อแถบเครื่องมือ",
+  "Expand toolbar": "ขยายแถบเครื่องมือ",
+  "Quick tool wheel": "วงล้อเครื่องมือด่วน",
 };

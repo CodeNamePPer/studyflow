@@ -25,6 +25,7 @@ interface Props {
   tool: ToolState;
   onCurrentPage: (id: string | null) => void;
   onSelection: (sel: { count: number } | null) => void;
+  onToolWheel?: (pt: { x: number; y: number; vw: number; vh: number }) => void;
   ref?: React.Ref<CanvasApi>;
 }
 
@@ -40,7 +41,7 @@ function layout(pages: NotebookPage[]) {
   return { rects, width: w + PAGE_GAP * 2, height: y };
 }
 
-export function NotebookCanvas({ doc, pages, pdfStore, tool, onCurrentPage, onSelection, ref }: Props) {
+export function NotebookCanvas({ doc, pages, pdfStore, tool, onCurrentPage, onSelection, onToolWheel, ref }: Props) {
   const viewport = useRef<HTMLDivElement>(null);
   const stack = useRef<HTMLDivElement>(null);
   const live = useRef<HTMLCanvasElement>(null);
@@ -50,10 +51,10 @@ export function NotebookCanvas({ doc, pages, pdfStore, tool, onCurrentPage, onSe
 
   // the engine reads the tool on each stroke; keep the latest without rebuilding it
   const toolRef = useRef(tool);
-  const cbRef = useRef({ onCurrentPage, onSelection });
+  const cbRef = useRef({ onCurrentPage, onSelection, onToolWheel });
   useEffect(() => {
     toolRef.current = tool;
-    cbRef.current = { onCurrentPage, onSelection };
+    cbRef.current = { onCurrentPage, onSelection, onToolWheel };
   });
 
   useEffect(() => {
@@ -68,6 +69,7 @@ export function NotebookCanvas({ doc, pages, pdfStore, tool, onCurrentPage, onSe
         onRenderScale: setRenderScale,
         onCurrentPage: (id) => cbRef.current.onCurrentPage(id),
         onSelection: (s) => cbRef.current.onSelection(s),
+        onToolWheel: (pt) => cbRef.current.onToolWheel?.(pt),
       },
       () => toolRef.current,
     );
