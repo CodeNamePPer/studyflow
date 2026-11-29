@@ -9,6 +9,13 @@ import { normalizeHighlighter, normalizeTheme, type ThemeId } from "@/lib/themes
 export type CanvasBg = "stars" | "dots" | "grid" | "plain";
 export type MotionLevel = "full" | "subtle" | "off";
 export type ViewId = "tree" | "list" | "calendar";
+/** the shared calendar's view; "auto" = Agenda on phones, Week elsewhere */
+export type CalendarViewId = "auto" | "day" | "week" | "agenda";
+export interface CalendarFilterSettings {
+  /** space ids, or "inbox" for tasks not in a subject/project */
+  hiddenSpaces: string[];
+  hiddenKinds: ("task" | "class" | "exam" | "google")[];
+}
 
 export interface Settings {
   theme: ThemeId;
@@ -26,6 +33,8 @@ export interface Settings {
   dayEnd: string;
   defaultDuration: number;
   view: ViewId;
+  calendarView: CalendarViewId;
+  calendarFilters: CalendarFilterSettings;
   google: { clientId: string; calendarId: string; autoSync: boolean };
   notionToken: string;
   /** shows Subjects, semesters, classes and exams; off = projects only */
@@ -47,6 +56,8 @@ export const DEFAULT_SETTINGS: Settings = {
   dayEnd: "18:00",
   defaultDuration: 60,
   view: "list",
+  calendarView: "auto",
+  calendarFilters: { hiddenSpaces: [], hiddenKinds: [] },
   google: { clientId: "", calendarId: "primary", autoSync: true },
   notionToken: "",
   studentMode: true,
@@ -91,6 +102,11 @@ export const useSettings = create<SettingsState>()(
           accent: normalizeHighlighter(p.accent),
           motion: p.motion === "off" ? "off" : "subtle",
           canvasBg: p.canvasBg === "grid" || p.canvasBg === "plain" ? p.canvasBg : "dots",
+          calendarView: (["day", "week", "agenda"] as const).find((v) => v === p.calendarView) ?? "auto",
+          calendarFilters: {
+            hiddenSpaces: Array.isArray(p.calendarFilters?.hiddenSpaces) ? p.calendarFilters.hiddenSpaces : [],
+            hiddenKinds: Array.isArray(p.calendarFilters?.hiddenKinds) ? p.calendarFilters.hiddenKinds : [],
+          },
           // first visit (or settings from before the language switch): follow the browser
           language: normalizeLang(p.language) ?? detectLang(),
         };
