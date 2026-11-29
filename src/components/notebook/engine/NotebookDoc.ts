@@ -15,8 +15,8 @@ import { useUniverseStore } from "@/store/useUniverseStore";
   through subscribe() (page list, undo/redo availability) and pages through onPage().
 */
 
-const SAVE_DELAY = 800;
-const TOUCH_EVERY = 15_000;
+const SAVE_DELAY = 4000;
+const TOUCH_EVERY = 60_000;
 
 export type SaveState = "saved" | "saving" | null;
 
@@ -30,6 +30,7 @@ export class NotebookDoc {
   private history = new History<InkChange<NotebookPage>>(100);
   private dirty = new Set<string>();
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private busy = false;
   private saving: Promise<void> = Promise.resolve();
   private lastTouch = 0;
   private listeners = new Set<() => void>();
@@ -122,8 +123,12 @@ export class NotebookDoc {
   /** Record an edit that's already applied (after setStrokesLive). */
   record(change: InkChange<NotebookPage>) {
     if (change.kind === "strokes" && !change.removed.length && !change.added.length) return;
+    const prevUndo = this.canUndo;
+    const prevRedo = this.canRedo;
     this.history.push(change);
-    this.changed();
+    if (change.kind !== "strokes" || this.canUndo !== prevUndo || this.canRedo !== prevRedo) {
+      this.changed();
+    }
   }
 
   undo() {
@@ -278,16 +283,46 @@ export class NotebookDoc {
 
   /* ---------- saving ---------- */
 
+  /** Pause auto-saving while a pen or finger gesture is active on the canvas. */
+  setBusy(busy: boolean) {
+    if (this.busy === busy) return;
+    this.busy = busy;
+    if (busy) {
+      if (this.saveTimer) {
+        clearTimeout(this.saveTimer);
+        this.saveTimer = null;
+      }
+      return;
+    }
+    if (this.dirty.size > 0) this.scheduleSave();
+  }
+
   private markDirty(pageId: string) {
     this.dirty.add(pageId);
-    this.setSaveState("saving");
+    if (!this.busy) this.scheduleSave();
+  }
+
+  private scheduleSave() {
     if (this.saveTimer) clearTimeout(this.saveTimer);
+    if (this.busy || this.disposed || !this.dirty.size) {
+      this.saveTimer = null;
+      return;
+    }
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null;
+      if (this.busy || this.disposed) return;
       // encode when the browser is idle, never in the middle of a stroke
       const ric = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
-      if (ric) ric(() => void this.save(), { timeout: 1500 });
-      else void this.save();
+      if (ric) {
+        ric(
+          () => {
+            if (!this.busy && !this.disposed) void this.save();
+          },
+          { timeout: 1500 },
+        );
+      } else {
+        void this.save();
+      }
     }, SAVE_DELAY);
   }
 
@@ -306,19 +341,19 @@ export class NotebookDoc {
     const ids = [...this.dirty];
     this.dirty.clear();
     if (!ids.length) return this.saving;
+    this.setSaveState("saving");
     const t = new Date().toISOString();
     const pages: NotebookPage[] = [];
     for (const id of ids) {
       const p = this.page(id);
       if (!p) continue;
-      const next = { ...p, strokes: encodeStrokes(this.getStrokes(id)), updatedAt: t };
-      pages.push(next);
+      // update in place so `this.pages` keeps its identity and doesn't re-run canvas layout mid-session
+      p.strokes = encodeStrokes(this.getStrokes(id));
+      p.updatedAt = t;
+      pages.push({ ...p });
     }
-    // keep the encoded copy on the page so a reload / remote check sees the latest
-    const byId = new Map(pages.map((p) => [p.id, p]));
-    this.pages = this.pages.map((p) => byId.get(p.id) ?? p);
     this.saving = this.saving
-      .then(() => getRepository().putPages(pages))
+      .then(() => (pages.length ? getRepository().putPages(pages) : undefined))
       .then(() => {
         if (!this.dirty.size) this.setSaveState("saved");
       })

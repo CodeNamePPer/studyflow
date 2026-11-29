@@ -240,6 +240,7 @@ export class InkEngine {
     this.pages.clear();
     this.live.width = 0;
     this.live.height = 0;
+    this.doc.setBusy(false);
   }
 
   /* ---------- layout & camera ---------- */
@@ -523,6 +524,10 @@ export class InkEngine {
     return { x: p.x - rect.x, y: p.y - rect.y, p: pen ? e.pressure || 0.5 : 0.5 };
   }
 
+  private syncBusy() {
+    this.doc.setBusy(Boolean(this.active || this.gesture || this.penDown));
+  }
+
   private clearHold() {
     if (this.holdTimer) {
       clearTimeout(this.holdTimer);
@@ -543,6 +548,7 @@ export class InkEngine {
       this.penDown = false;
       this.gesture = null;
       this.touches.clear();
+      this.syncBusy();
       this.cb.onToolWheel?.({ x: origin.x - this.vpLeft, y: origin.y - this.vpTop, vw: this.vw, vh: this.vh });
     }, 360);
   }
@@ -569,6 +575,7 @@ export class InkEngine {
     }
     if (!this.startTool(e)) {
       if (e.pointerType === "pen") this.penDown = false;
+      this.syncBusy();
       return;
     }
     this.startHold(e);
@@ -608,6 +615,7 @@ export class InkEngine {
         this.active = { kind: "lasso", pointerId: e.pointerId, rect, path: [pt] };
       }
     }
+    this.syncBusy();
     this.markLive();
     return true;
   }
@@ -655,11 +663,17 @@ export class InkEngine {
     if (this.holdOrigin?.pointerId === e.pointerId) this.clearHold();
     if (e.pointerType === "touch") {
       if (this.touches.has(e.pointerId)) this.touchUp(e);
-      if (this.active?.pointerId !== e.pointerId) return;
+      if (this.active?.pointerId !== e.pointerId) {
+        this.syncBusy();
+        return;
+      }
     }
     if (e.pointerType === "pen") this.penDown = false;
     const a = this.active;
-    if (!a || a.pointerId !== e.pointerId) return;
+    if (!a || a.pointerId !== e.pointerId) {
+      this.syncBusy();
+      return;
+    }
     this.active = null;
     if (a.kind === "draw") {
       if (a.points.length) {
@@ -685,6 +699,7 @@ export class InkEngine {
         this.selection = { ...sel, bounds: { minX: b.minX + a.dx, minY: b.minY + a.dy, maxX: b.maxX + a.dx, maxY: b.maxY + a.dy } };
       } else this.queueRedraw(a.rect.id);
     }
+    this.syncBusy();
     this.markLive();
   };
 
@@ -797,6 +812,7 @@ export class InkEngine {
     if (a?.kind === "move") this.hidden = null;
     this.penDown = false;
     this.active = null;
+    this.syncBusy();
     this.markLive();
   }
 
@@ -809,6 +825,7 @@ export class InkEngine {
       this.queueRedraw(a.rect.id);
     }
     this.active = null;
+    this.syncBusy();
     this.markLive();
   }
 
@@ -823,6 +840,7 @@ export class InkEngine {
     }
     this.gesture = null;
     this.touches.clear();
+    this.syncBusy();
   }
 
   private touchDown(e: PointerEvent) {
@@ -846,6 +864,7 @@ export class InkEngine {
       if (e.width <= 55 && e.height <= 55) this.startHold(e);
       if (tool.fingerDraws && !this.active) {
         this.startTool(e);
+        this.syncBusy();
         return;
       }
     } else {
@@ -856,10 +875,12 @@ export class InkEngine {
     if (this.touches.size >= 2 && this.active && this.touches.has(this.active.pointerId)) {
       this.abortTouchTool();
     } else if (this.active) {
+      this.syncBusy();
       return;
     }
 
     g.pinch = this.touches.size >= 2 ? this.pinchStart() : null;
+    this.syncBusy();
   }
 
   private pinchStart() {
@@ -924,6 +945,7 @@ export class InkEngine {
         }
       }
     }
+    this.syncBusy();
   }
 
   private stepMomentum(t: number) {
