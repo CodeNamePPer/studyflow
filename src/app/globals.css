@@ -1,26 +1,305 @@
 @import "tailwindcss";
 
+/*
+  StudyFlow design tokens — "Highlighter on Paper" (docs/product/06-design-system.md)
+  Neutral paper + ink. The only accent is a highlighter, reserved for "now / today / do first".
+  Values live in CSS variables set on <html> (light/dark) by <ThemeApplier/>.
+*/
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --desk: #f6f6f4; /* app background */
+  --paper: #ffffff; /* surfaces: panels, editor, sheets */
+  --sunken: #eeeeeb; /* sidebar, inputs, blocked */
+  --ink: #1d1e22; /* text, primary buttons */
+  --muted: #6a6d75; /* meta text */
+  --line: #e2e2de; /* hairlines */
+  --accent: #f5cc2e; /* highlighter */
+  --on-accent: #1d1e22;
+  --success: #2e9e6b;
+  --warning: #c97a14;
+  --danger: #d43f3f;
+  --focus: #3d5afe;
+  --canvas: #f1f1ee; /* plan (tree) view background */
+  --canvas-dot: rgb(29 30 34 / 0.12);
+}
+
+html[data-theme="dark"] {
+  --desk: #121316;
+  --paper: #1a1b1f;
+  --sunken: #0e0f11;
+  --ink: #ececee;
+  --muted: #9b9ea6;
+  --line: #2a2c32;
+  --accent: #e2bc2a;
+  --on-accent: #17181b;
+  --success: #43b884;
+  --warning: #e0973a;
+  --danger: #ef6363;
+  --focus: #8c9dff;
+  --canvas: #141518;
+  --canvas-dot: rgb(236 236 238 / 0.1);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-desk: var(--desk);
+  --color-paper: var(--paper);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-focus: var(--focus);
+  --color-canvas: var(--canvas);
+  /* legacy names used by the tree/list/calendar views */
+  --color-tone: var(--sunken);
+  --color-tone-dark: var(--muted);
+  --color-done: var(--success);
+
+  --font-sans: var(--font-plex), system-ui, sans-serif;
+  --font-sfx: var(--font-plex), system-ui, sans-serif;
+
+  --shadow-ink-sm: 0 1px 2px rgb(0 0 0 / 0.05);
+  --shadow-ink: 0 1px 2px rgb(0 0 0 / 0.06), 0 2px 8px rgb(0 0 0 / 0.06);
+  --shadow-ink-lg: 0 8px 32px rgb(0 0 0 / 0.14), 0 2px 6px rgb(0 0 0 / 0.06);
+
+  --radius-control: 6px;
+  --radius-panel: 10px;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  color-scheme: light;
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+html,
+body {
+  height: 100%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--desk);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.6;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* unlayered, so it wins over legacy utility classes from the manga era */
+.font-sfx {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* in the base layer so a component's own `outline-none` (fields that show focus via border) still wins */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
+  color: var(--ink);
+}
+
+/*
+  The one bold element: a hand-drawn highlighter stroke behind "now".
+  Slightly skewed, uneven ends, sits under the text like a marker on paper.
+*/
+.highlight {
+  position: relative;
+  isolation: isolate;
+}
+.highlight::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: -0.18em;
+  right: -0.22em;
+  top: 0.38em;
+  bottom: 0.02em;
+  background: var(--accent);
+  opacity: 0.85;
+  border-radius: 0.6em 0.25em 0.5em 0.2em / 0.4em 0.6em 0.3em 0.5em;
+  transform: skewX(-8deg) rotate(-0.6deg);
+}
+html:not([data-motion="off"]) .highlight-draw::before {
+  transform-origin: left center;
+  animation: highlight-draw 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
+}
+@keyframes highlight-draw {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+/* subtle hatch for blocked / waiting things */
+.tone-hatch {
+  background-image: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--ink) 6%, transparent) 0 1.5px, transparent 1.5px 7px);
+}
+.tone-dots {
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--ink) 10%, transparent) 1px, transparent 1.3px);
+  background-size: 8px 8px;
+}
+
+/* plan (tree) canvas */
+.canvas-bg {
+  background-color: var(--canvas);
+}
+.canvas-bg[data-bg="stars"],
+.canvas-bg[data-bg="dots"] {
+  background-image: radial-gradient(circle, var(--canvas-dot) 1.1px, transparent 1.5px);
+  background-size: 22px 22px;
+}
+.canvas-bg[data-bg="grid"] {
+  background-image:
+    linear-gradient(var(--canvas-dot) 1px, transparent 1px),
+    linear-gradient(90deg, var(--canvas-dot) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* card shapes (Settings → Appearance, or per task) */
+.shape-rounded {
+  border-radius: 10px;
+}
+.shape-sharp {
+  border-radius: 2px;
+}
+.shape-pill {
+  border-radius: 26px;
+}
+.shape-bubble {
+  border-radius: 14px 14px 14px 3px;
+}
+
+/* "doing" marker: a static highlighter strip (no marching animation) */
+.marching {
+  background: var(--accent);
+}
+
+/* ---------- motion ---------- */
+@keyframes pop-in {
+  from {
+    transform: translateY(3px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes check-draw {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes ready-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
+html:not([data-motion="off"]) .anim-pop {
+  animation: pop-in 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+html:not([data-motion="off"]) .anim-ready {
+  animation: ready-pulse 0.9s ease-out 1;
+}
+html:not([data-motion="off"]) .check-draw {
+  stroke-dasharray: 24;
+  animation: check-draw 0.25s ease-out both;
+}
+html[data-motion="off"] *,
+html[data-motion="off"] *::before,
+html[data-motion="off"] *::after {
+  transition-duration: 0s !important;
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---------- React Flow ---------- */
+.react-flow {
+  --xy-background-color: transparent;
+}
+.react-flow__attribution {
+  display: none;
+}
+.react-flow__controls {
+  box-shadow: var(--shadow-ink) !important;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.react-flow__controls-button {
+  background: var(--paper) !important;
+  color: var(--ink) !important;
+  fill: var(--ink) !important;
+  border-bottom: 1px solid var(--line) !important;
+  width: 32px !important;
+  height: 32px !important;
+}
+.react-flow__controls-button:last-child {
+  border-bottom: 0 !important;
+}
+.react-flow__minimap {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow-ink);
+  overflow: hidden;
+}
+.react-flow__handle {
+  width: 10px;
+  height: 10px;
+  background: var(--paper);
+  border: 1.5px solid var(--muted);
+}
+.react-flow__handle:hover,
+.react-flow__handle.connectingfrom {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.react-flow__edge.selected .ink-edge-path {
+  stroke: var(--focus) !important;
+}
+
+/* ---------- BlockNote ---------- */
+.note-editor .bn-container,
+.note-editor .bn-editor {
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+.note-editor .bn-editor {
+  padding-inline: 0;
+}
+
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }

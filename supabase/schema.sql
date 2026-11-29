@@ -1,0 +1,71 @@
+-- TODO UNIVERSE: draft Supabase schema (not applied yet).
+-- Mirrors src/lib/types.ts (data model v2). camelCase fields map to snake_case columns in the adapter.
+
+create table public.universes (
+  id          text primary key,
+  user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  name        text not null,
+  description text not null default '',
+  icon        text not null default 'sparkles',   -- Lucide icon name (see src/lib/icons.tsx)
+  color       text not null default '#e63946',
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+
+create type public.task_status as enum ('todo', 'doing', 'done');
+create type public.node_kind as enum ('main', 'task');
+create type public.card_shape as enum ('rounded', 'sharp', 'pill', 'bubble');
+create type public.edge_kind as enum ('flow', 'group');
+
+create table public.tasks (
+  id            text primary key,
+  universe_id   text not null references public.universes (id) on delete cascade,
+  user_id       uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  kind          public.node_kind not null default 'task',
+  title         text not null,
+  icon          text not null default 'list-todo',
+  color         text not null default '',          -- '' = theme default
+  shape         public.card_shape,                  -- null = default from settings
+  status        public.task_status not null default 'todo',
+  date          date,
+  start_time    time,
+  end_time      time,
+  content       jsonb,                              -- BlockNote document
+  links         jsonb not null default '[]'::jsonb, -- [{id, url, kind: 'canva'|'link', title}]
+  position_x    double precision not null default 0,
+  position_y    double precision not null default 0,
+  collapsed     boolean not null default false,
+  gcal_event_id text,
+  source        jsonb,                              -- {type: 'notion'|'gcal', id, url}
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+create index on public.tasks (universe_id);
+create index on public.tasks (user_id, date);
+-- one Main node per universe
+create unique index tasks_one_main on public.tasks (universe_id) where kind = 'main';
+
+create table public.task_links (
+  id          text primary key,
+  universe_id text not null references public.universes (id) on delete cascade,
+  user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  source      text not null references public.tasks (id) on delete cascade,
+  target      text not null references public.tasks (id) on delete cascade,
+  kind        public.edge_kind not null default 'flow',  -- flow = target waits for source
+  created_at  timestamptz not null default now(),
+  unique (source, target),
+  check (source <> target)
+);
+create index on public.task_links (universe_id);
+
+-- Row level security: each user only sees their own data.
+alter table public.universes  enable row level security;
+alter table public.tasks      enable row level security;
+alter table public.task_links enable row level security;
+
+create policy "own universes" on public.universes
+  for all using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+create policy "own tasks" on public.tasks
+  for all using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+create policy "own task links" on public.task_links
+  for all using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
