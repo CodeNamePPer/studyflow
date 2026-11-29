@@ -56,6 +56,96 @@ export interface StudyEvent {
   updatedAt: string;
 }
 
+export type NoteKind = "lecture" | "assignment" | "exam" | "general";
+
+export const NOTE_KINDS: { value: NoteKind; label: string }[] = [
+  { value: "lecture", label: "Lecture" },
+  { value: "assignment", label: "Assignment" },
+  { value: "exam", label: "Exam prep" },
+  { value: "general", label: "General" },
+];
+
+/** text = BlockNote rich text; notebook = handwritten pages (ink, optionally over PDF pages). */
+export type NoteFormat = "text" | "notebook";
+
+/** A note of its own (not a task's page), optionally inside a subject or project. */
+export interface Note {
+  id: string;
+  /** missing = text (notes saved before notebooks existed) */
+  format?: NoteFormat;
+  /** subject or project; null = not filed yet */
+  spaceId: string | null;
+  kind: NoteKind;
+  title: string;
+  /** BlockNote document JSON. Lists in the store leave it out (undefined); open the note to load it. */
+  content?: unknown[] | null;
+  /** text of the content, for previews and search */
+  plainText: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type PaperTemplate = "blank" | "lined" | "grid" | "dotted";
+
+export const PAPER_TEMPLATES: { value: PaperTemplate; label: string }[] = [
+  { value: "blank", label: "Blank" },
+  { value: "lined", label: "Lined" },
+  { value: "grid", label: "Grid" },
+  { value: "dotted", label: "Dotted" },
+];
+
+export type PaperColor = "white" | "cream" | "yellow" | "sky" | "dark";
+
+export const PAPER_COLORS: { value: PaperColor; label: string; bg: string }[] = [
+  { value: "white", label: "White paper", bg: "#ffffff" },
+  { value: "cream", label: "Cream paper", bg: "#fbf6e8" },
+  { value: "yellow", label: "Yellow paper", bg: "#fef6c7" },
+  { value: "sky", label: "Blue paper", bg: "#eef5ff" },
+  { value: "dark", label: "Dark paper", bg: "#1c222d" },
+];
+
+/** A4 in PDF points (1/72 inch). Page sizes and ink coordinates use points. */
+export const A4 = { width: 595, height: 842 };
+
+/** One page of a notebook. Ink lives here, not in the note, so a save sends only the page that changed. */
+export interface NotebookPage {
+  id: string;
+  noteId: string;
+  /** sort key; pages are shown by ascending order */
+  order: number;
+  template: PaperTemplate;
+  paperColor?: PaperColor;
+  /** points */
+  width: number;
+  height: number;
+  /** the PDF this page shows under the ink (and which page of it, 1-based) */
+  pdfId: string | null;
+  pdfPage: number | null;
+  /** encoded strokes (src/lib/ink/encode.ts) */
+  strokes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A PDF imported into a notebook. The file itself is stored separately (IndexedDB / Supabase Storage). */
+export interface PdfAsset {
+  id: string;
+  noteId: string;
+  name: string;
+  /** bytes */
+  size: number;
+  pageCount: number;
+  createdAt: string;
+}
+
+/** A note attached to a task. id = `${noteId}_${taskId}`, so the same pair is always one link. */
+export interface NoteTaskLink {
+  id: string;
+  noteId: string;
+  taskId: string;
+  createdAt: string;
+}
+
 export interface TaskLink {
   id: string;
   url: string;
@@ -141,6 +231,12 @@ export interface BackupFile {
   /** added in week 5; older backups don't have them */
   semesters?: Semester[];
   events?: StudyEvent[];
+  /** added in week 6 */
+  notes?: Note[];
+  noteLinks?: NoteTaskLink[];
+  /** added in week 8 (PDF files themselves aren't in backups) */
+  notebookPages?: NotebookPage[];
+  pdfAssets?: PdfAsset[];
 }
 
 export const STATUS_LABEL: Record<TaskStatus, string> = {

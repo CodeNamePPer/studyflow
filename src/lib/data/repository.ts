@@ -1,4 +1,4 @@
-import type { BackupFile, Semester, StudyEvent, TaskEdge, TaskNode, Universe } from "@/lib/types";
+import type { BackupFile, Note, NotebookPage, NoteTaskLink, PdfAsset, Semester, StudyEvent, TaskEdge, TaskNode, Universe } from "@/lib/types";
 
 /**
  * Storage contract. The app only talks to this interface, so swapping
@@ -8,11 +8,11 @@ export interface Repository {
   listUniverses(): Promise<Universe[]>;
   getUniverse(id: string): Promise<Universe | undefined>;
   putUniverse(universe: Universe): Promise<void>;
-  deleteUniverse(id: string): Promise<void>; // cascades nodes + edges + events
+  deleteUniverse(id: string): Promise<void>; // cascades nodes + edges + events + notes
 
   listNodes(universeId?: string): Promise<TaskNode[]>;
   putNodes(nodes: TaskNode[]): Promise<void>;
-  deleteNodes(ids: string[]): Promise<void>; // cascades connected edges
+  deleteNodes(ids: string[]): Promise<void>; // cascades connected edges + note links
 
   listEdges(universeId?: string): Promise<TaskEdge[]>;
   putEdges(edges: TaskEdge[]): Promise<void>;
@@ -25,6 +25,29 @@ export interface Repository {
   listEvents(): Promise<StudyEvent[]>;
   putEvents(events: StudyEvent[]): Promise<void>;
   deleteEvents(ids: string[]): Promise<void>;
+
+  /** Notes without their content (for lists). */
+  listNotes(): Promise<Note[]>;
+  /** One note with its content. */
+  getNote(id: string): Promise<Note | undefined>;
+  /** Each note must carry its content (the whole note is saved). */
+  putNotes(notes: Note[]): Promise<void>;
+  deleteNotes(ids: string[]): Promise<void>; // cascades its task links, notebook pages and PDFs
+
+  listNoteLinks(): Promise<NoteTaskLink[]>;
+  putNoteLinks(links: NoteTaskLink[]): Promise<void>;
+  deleteNoteLinks(ids: string[]): Promise<void>;
+
+  /** Pages of one notebook (signed in: refreshed from the account when online). */
+  listPages(noteId: string): Promise<NotebookPage[]>;
+  putPages(pages: NotebookPage[]): Promise<void>;
+  deletePages(ids: string[]): Promise<void>;
+
+  listPdfAssets(noteId: string): Promise<PdfAsset[]>;
+  /** Saves the file and its details (signed in: the file is uploaded in the background). */
+  putPdf(asset: PdfAsset, file: Blob): Promise<void>;
+  /** The file, from this device or (signed in) downloaded once and kept. */
+  getPdfBlob(id: string): Promise<Blob | undefined>;
 
   exportAll(): Promise<BackupFile>;
   importAll(data: BackupFile, mode: "replace" | "merge"): Promise<void>;

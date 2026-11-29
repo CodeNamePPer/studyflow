@@ -1,0 +1,420 @@
+"use client";
+
+import Link from "next/link";
+import { ArrowLeft, FileUp, Layers, Plus, SlidersHorizontal, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { SaveIndicator } from "@/components/notes/parts";
+import { Button } from "@/components/ui/Button";
+import { getRepository } from "@/lib/data";
+import { useT } from "@/lib/i18n/useT";
+import { inkId } from "@/lib/ink/model";
+import type { Note, PdfAsset, Universe } from "@/lib/types";
+import { useSettings } from "@/store/useSettings";
+import { toast } from "@/store/useToast";
+import { useUniverseStore } from "@/store/useUniverseStore";
+import { type ToolState } from "./engine/InkEngine";
+import { NotebookDoc, type SaveState } from "./engine/NotebookDoc";
+import { NotebookCanvas, type CanvasApi } from "./NotebookCanvas";
+import { PageSorter } from "./PageSorter";
+import { PaperPickerDialog, PaperPreviewIcon, templateLabel } from "./PaperPicker";
+import { looksLikePdf, PdfStore, readPdfInfo } from "./pdf/pdfStore";
+import { Toolbar } from "./Toolbar";
+
+const pendingPdfImports = new Map<string, File>();
+
+/** Hand off a File picked on the Notes list so the new notebook imports it as soon as it opens. */
+export function queuePdfImport(noteId: string, file: File) {
+  pendingPdfImports.set(noteId, file);
+}
+
+const isTyping = (el: EventTarget | null) =>
+  el instanceof HTMLElement && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
+
+interface Props {
+  note: Note;
+  space?: Universe;
+  details: ReactNode;
+}
+
+export function NotebookView({ note, space, details }: Props) {
+  const t = useT();
+  const [loaded, setLoaded] = useState<{ noteId: string; doc: NotebookDoc; pdfStore: PdfStore } | null>(null);
+
+  // React Activity keeps visited pages mounted while hidden and runs effect cleanups,
+  // so rebuild both NotebookDoc and PdfStore inside the effect when shown again.
+  useEffect(() => {
+    let active = true;
+    let loadedDoc: NotebookDoc | null = null;
+    const store = new PdfStore();
+    void NotebookDoc.load(note.id)
+      .then((doc) => {
+        if (!active) {
+          void doc.dispose();
+          return;
+        }
+        loadedDoc = doc;
+        setLoaded({ noteId: note.id, doc, pdfStore: store });
+      })
+      .catch((e) => {
+        console.error("Notebook load failed", e);
+        if (active) toast(t("Couldn’t open your saved data."), "error");
+      });
+    return () => {
+      active = false;
+      store.dispose();
+      void loadedDoc?.dispose();
+      setLoaded(null);
+    };
+  }, [note.id, t]);
+
+  if (!loaded || loaded.noteId !== note.id) {
+    return (
+      <div className="fixed inset-x-0 top-0 bottom-16 z-20 flex items-center justify-center bg-desk lg:bottom-0 lg:left-[var(--sidebar-w)]">
+        <p className="text-sm text-muted">{t("Opening notebook…")}</p>
+      </div>
+    );
+  }
+
+  return <NotebookWorkspace key={note.id} note={note} space={space} details={details} doc={loaded.doc} pdfStore={loaded.pdfStore} />;
+}
+
+function NotebookWorkspace({
+  note,
+  space,
+  details,
+  doc,
+  pdfStore,
+}: Props & { doc: NotebookDoc; pdfStore: PdfStore }) {
+  const t = useT();
+  useSyncExternalStore(doc.subscribe, doc.getVersion);
+  const updateNote = useUniverseStore((s) => s.updateNote);
+
+  const ink = useSettings((s) => s.ink);
+  const fingerDraws = useSettings((s) => s.inkFingerDraws);
+  const tool: ToolState = useMemo(
+    () => ({
+      tool: ink.tool,
+      color: ink.tool === "highlighter" ? ink.highlighterColor : ink.penColor,
+      size: ink.tool === "highlighter" ? ink.highlighterSize : ink.penSize,
+      eraser: ink.eraser,
+      eraserSize: ink.eraserSize,
+      fingerDraws,
+    }),
+    [ink, fingerDraws],
+  );
+
+  const canvas = useRef<CanvasApi>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const [currentPageId, setCurrentPageId] = useState<string | null>(() => doc.pages[0]?.id ?? null);
+  const currentPageRef = useRef<string | null>(currentPageId);
+  useEffect(() => {
+    currentPageRef.current = currentPageId;
+  }, [currentPageId]);
+
+  const [selection, setSelection] = useState<{ count: number } | null>(null);
+  const [panel, setPanel] = useState<"pages" | "details" | null>(null);
+  const [editingPaperId, setEditingPaperId] = useState<string | null>(null);
+  const [importing, setImporting] = useState<{ done: number; total: number } | null>(null);
+
+  // Title: debounced 400 ms after typing stops, flushed on unmount
+  const [title, setTitle] = useState<string | null>(null);
+  const [titleStatus, setTitleStatus] = useState<SaveState>(null);
+  const pendingTitle = useRef<string | null>(null);
+  useEffect(() => {
+    if (title === null || title === note.title) return;
+    pendingTitle.current = title;
+    const timer = setTimeout(() => {
+      pendingTitle.current = null;
+      void updateNote(note.id, { title }).then(() => {
+        if (mountedRef.current) setTitleStatus("saved");
+      });
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [title, note.id, note.title, updateNote]);
+  useEffect(
+    () => () => {
+      if (pendingTitle.current === null) return;
+      void updateNote(note.id, { title: pendingTitle.current });
+      pendingTitle.current = null;
+    },
+    [note.id, updateNote],
+  );
+
+  // Flush pending ink on pagehide / tab switch
+  useEffect(() => {
+    const flush = () => void doc.save();
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [doc]);
+
+  // Undo / redo keyboard shortcuts
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      if (isTyping(e.target) || document.querySelector("[role=dialog]")) return;
+      const k = e.key.toLowerCase();
+      if (k === "z") {
+        e.preventDefault();
+        if (e.shiftKey) canvas.current?.redo();
+        else canvas.current?.undo();
+      } else if (k === "y" && !e.shiftKey) {
+        e.preventDefault();
+        canvas.current?.redo();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const importPdf = useCallback(
+    async (file: File) => {
+      if (!(await looksLikePdf(file))) {
+        toast(t("That file isn’t a PDF."), "error");
+        return;
+      }
+      if (file.size > 100 * 1024 * 1024) {
+        toast(t("This PDF is over 100 MB, so importing and syncing may take a while."));
+      }
+      setImporting({ done: 0, total: 0 });
+      try {
+        const { pageCount, sizes } = await readPdfInfo(file, (done, total) => {
+          if (mountedRef.current) setImporting({ done, total });
+        });
+        if (!mountedRef.current) return;
+        const asset: PdfAsset = {
+          id: inkId(),
+          noteId: doc.noteId,
+          name: file.name,
+          size: file.size,
+          pageCount,
+          createdAt: new Date().toISOString(),
+        };
+        await getRepository().putPdf(asset, file);
+        if (!mountedRef.current) return;
+        const firstId = doc.addPdfPages(asset, sizes, currentPageRef.current);
+        if (firstId) requestAnimationFrame(() => canvas.current?.scrollToPage(firstId));
+      } catch (e) {
+        console.error("PDF import failed", e);
+        toast(t("Couldn’t import that PDF."), "error");
+      } finally {
+        if (mountedRef.current) setImporting(null);
+      }
+    },
+    [doc, t],
+  );
+
+  // Pick up any PDF file queued from the Notes list when creating a notebook from PDF
+  useEffect(() => {
+    const file = pendingPdfImports.get(doc.noteId);
+    if (!file) return;
+    const timer = setTimeout(() => {
+      if (!mountedRef.current) return;
+      pendingPdfImports.delete(doc.noteId);
+      void importPdf(file);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [doc.noteId, importPdf]);
+
+  const addBlankPage = () => {
+    const cur = currentPageId ? doc.page(currentPageId) : doc.pages[doc.pages.length - 1];
+    const template = cur && !cur.pdfId ? cur.template : "lined";
+    const id = doc.addPage(currentPageId ?? null, template);
+    requestAnimationFrame(() => canvas.current?.scrollToPage(id));
+  };
+
+  const saveState: SaveState =
+    doc.saveState === "saving" || titleStatus === "saving"
+      ? "saving"
+      : doc.saveState === "saved" || titleStatus === "saved"
+        ? "saved"
+        : null;
+
+  const backHref = space ? `/notes?space=${space.id}` : "/notes";
+  const currentPage = (currentPageId ? doc.page(currentPageId) : undefined) ?? doc.pages[0];
+  const editingPaperPage = editingPaperId ? doc.page(editingPaperId) : undefined;
+
+  return (
+    <div className="fixed inset-x-0 top-0 bottom-16 z-20 flex flex-col bg-desk lg:bottom-0 lg:left-[var(--sidebar-w)]">
+      <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-line bg-paper pl-14 pr-2 sm:gap-2 sm:pr-3">
+        <Link href={backHref} className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-sm text-muted hover:bg-ink/5 hover:text-ink sm:px-2">
+          <ArrowLeft size={16} strokeWidth={2} />
+          <span className="hidden sm:inline">{t("Notes")}</span>
+        </Link>
+        <input
+          value={title ?? note.title}
+          maxLength={200}
+          aria-label={t("Note title")}
+          placeholder={t("Untitled notebook")}
+          onChange={(e) => {
+            setTitle(e.target.value);
+            setTitleStatus("saving");
+          }}
+          className="h-9 min-w-0 flex-1 bg-transparent px-1 text-[16px] font-semibold tracking-[-0.01em] outline-none placeholder:text-muted/60"
+        />
+        {importing ? (
+          <span role="status" className="tabular shrink-0 text-xs text-muted">
+            {importing.total > 0
+              ? t("Importing PDF ({done}/{total})…", { done: importing.done, total: importing.total })
+              : t("Importing PDF…")}
+          </span>
+        ) : (
+          <SaveIndicator status={saveState} />
+        )}
+        <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+          {currentPage && !currentPage.pdfId && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setEditingPaperId(currentPage.id)}
+              title={t("Paper style")}
+              aria-label={t("Paper style")}
+            >
+              <PaperPreviewIcon template={currentPage.template} paperColor={currentPage.paperColor} />
+              <span className="hidden md:inline">{t(templateLabel(currentPage.template))}</span>
+            </Button>
+          )}
+          <Button size="sm" variant="ghost" onClick={addBlankPage} title={t("Add page")} aria-label={t("Add page")}>
+            <Plus size={16} strokeWidth={2} />
+            <span className="hidden md:inline">{t("Add page")}</span>
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={!!importing}
+            onClick={() => fileRef.current?.click()}
+            title={t("Import PDF")}
+            aria-label={t("Import PDF")}
+          >
+            <FileUp size={16} strokeWidth={2} />
+            <span className="hidden md:inline">{t("Import PDF")}</span>
+          </Button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/pdf,.pdf"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void importPdf(f);
+              e.target.value = "";
+            }}
+          />
+          <Button
+            size="sm"
+            variant={panel === "pages" ? "primary" : "ghost"}
+            onClick={() => setPanel((p) => (p === "pages" ? null : "pages"))}
+            title={t("Pages")}
+            aria-label={t("Pages")}
+            aria-pressed={panel === "pages"}
+          >
+            <Layers size={16} strokeWidth={2} />
+            <span className="tabular hidden sm:inline">{doc.pages.length}</span>
+          </Button>
+          <Button
+            size="sm"
+            variant={panel === "details" ? "primary" : "ghost"}
+            onClick={() => setPanel((p) => (p === "details" ? null : "details"))}
+            title={t("Details")}
+            aria-label={t("Details")}
+            aria-pressed={panel === "details"}
+          >
+            <SlidersHorizontal size={16} strokeWidth={2} />
+            <span className="hidden md:inline">{t("Details")}</span>
+          </Button>
+        </div>
+      </header>
+
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        <div className="relative min-w-0 flex-1">
+          <NotebookCanvas
+            ref={canvas}
+            doc={doc}
+            pages={doc.pages}
+            pdfStore={pdfStore}
+            tool={tool}
+            onCurrentPage={setCurrentPageId}
+            onSelection={setSelection}
+          />
+          <div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex justify-center">
+            <Toolbar
+              canUndo={doc.canUndo}
+              canRedo={doc.canRedo}
+              onUndo={() => canvas.current?.undo()}
+              onRedo={() => canvas.current?.redo()}
+              onZoom={(f) => canvas.current?.zoomBy(f)}
+              selection={selection}
+              onDeleteSelection={() => canvas.current?.deleteSelection()}
+              onRecolorSelection={(c) => canvas.current?.recolorSelection(c)}
+              onClearSelection={() => canvas.current?.clearSelection()}
+            />
+          </div>
+        </div>
+
+        {panel && <div aria-hidden onClick={() => setPanel(null)} className="absolute inset-0 z-20 bg-black/30 sm:hidden" />}
+
+        {panel === "pages" && (
+          <div className="absolute inset-y-0 right-0 z-30 flex shadow-ink-lg sm:static sm:z-auto sm:shadow-none">
+            <PageSorter
+              doc={doc}
+              pages={doc.pages}
+              pdfStore={pdfStore}
+              currentId={currentPageId}
+              onGo={(id) => requestAnimationFrame(() => canvas.current?.scrollToPage(id))}
+              onEditPaper={(id) => setEditingPaperId(id)}
+              onClose={() => setPanel(null)}
+            />
+          </div>
+        )}
+
+        {panel === "details" && (
+          <aside className="absolute inset-y-0 right-0 z-30 flex h-full w-72 max-w-[85vw] flex-col border-l border-line bg-paper shadow-ink-lg sm:static sm:z-auto sm:shadow-none" aria-label={t("Details")}>
+            <div className="flex h-11 shrink-0 items-center justify-between border-b border-line pl-3 pr-1">
+              <span className="text-[13px] font-semibold">{t("Details")}</span>
+              <button
+                type="button"
+                aria-label={t("Close details")}
+                title={t("Close details")}
+                onClick={() => setPanel(null)}
+                className="grid h-9 w-9 place-items-center rounded-md text-muted hover:bg-ink/5 hover:text-ink"
+              >
+                <X size={16} strokeWidth={2} />
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-4">
+              {details}
+              <p className="rounded-md border border-line bg-sunken/70 p-3 text-xs leading-relaxed text-muted">
+                {t(
+                  "Apple Pencil in iPad Safari supports pressure, tilt, hover and 240 Hz ink, plus 2-finger tap to undo and 3-finger tap to redo. Pencil Pro squeeze, double-tap, haptics and barrel roll require a native app.",
+                )}
+              </p>
+            </div>
+          </aside>
+        )}
+      </div>
+
+      <PaperPickerDialog
+        open={!!editingPaperPage && !editingPaperPage.pdfId}
+        template={editingPaperPage?.template ?? "lined"}
+        paperColor={editingPaperPage?.paperColor ?? "white"}
+        onSelect={(patch) => editingPaperPage && doc.setPaper(editingPaperPage.id, patch)}
+        onApplyAll={() => editingPaperPage && doc.setAllPagesPaper({ template: editingPaperPage.template, paperColor: editingPaperPage.paperColor ?? "white" })}
+        onClose={() => setEditingPaperId(null)}
+      />
+    </div>
+  );
+}

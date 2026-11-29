@@ -1,4 +1,4 @@
-import type { Semester, StudyEvent, TaskNode, TaskStatus, Universe } from "@/lib/types";
+import { A4, type Note, type NotebookPage, type NoteTaskLink, type PaperColor, type PaperTemplate, type PdfAsset, type Semester, type StudyEvent, type TaskNode, type TaskStatus, type Universe } from "@/lib/types";
 import { toIconName } from "@/lib/icons";
 
 const LEGACY_STATUS: Record<string, TaskStatus> = {
@@ -97,5 +97,72 @@ export function normalizeEvent(raw: Record<string, unknown>): StudyEvent {
     notes: str(r.notes),
     createdAt: stamp(r.createdAt),
     updatedAt: stamp(r.updatedAt),
+  };
+}
+
+const NOTE_KIND = new Set(["lecture", "assignment", "exam", "general"]);
+
+/** A copy of the note without its content (what lists and the store keep). */
+export function withoutContent(note: Note): Note {
+  const copy = { ...note };
+  delete copy.content;
+  return copy;
+}
+
+/** `content` stays undefined when the stored row has no such key (list rows without the body). */
+export function normalizeNote(raw: Record<string, unknown>): Note {
+  const r = raw as Partial<Note>;
+  const note: Note = {
+    id: String(r.id),
+    spaceId: typeof r.spaceId === "string" && r.spaceId ? r.spaceId : null,
+    kind: NOTE_KIND.has(String(r.kind)) ? (r.kind as Note["kind"]) : "general",
+    title: str(r.title),
+    plainText: str(r.plainText),
+    createdAt: stamp(r.createdAt),
+    updatedAt: stamp(r.updatedAt),
+  };
+  if (r.format === "notebook") note.format = "notebook";
+  if ("content" in raw) note.content = Array.isArray(r.content) ? r.content : null;
+  return note;
+}
+
+export function normalizeNoteLink(raw: Record<string, unknown>): NoteTaskLink {
+  const r = raw as Partial<NoteTaskLink>;
+  return { id: String(r.id), noteId: String(r.noteId), taskId: String(r.taskId), createdAt: stamp(r.createdAt) };
+}
+
+const TEMPLATES = new Set(["blank", "lined", "grid", "dotted"]);
+const PAPER_COLORS_SET = new Set(["white", "cream", "yellow", "sky", "dark"]);
+const num = (v: unknown, fallback: number) => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
+const size = (v: unknown, fallback: number) => Math.max(36, Math.min(14400, num(v, fallback)));
+
+export function normalizePage(raw: Record<string, unknown>): NotebookPage {
+  const r = raw as Partial<NotebookPage>;
+  const pdfId = typeof r.pdfId === "string" && r.pdfId ? r.pdfId : null;
+  return {
+    id: String(r.id),
+    noteId: String(r.noteId),
+    order: num(r.order, 0),
+    template: TEMPLATES.has(String(r.template)) ? (r.template as PaperTemplate) : "blank",
+    paperColor: PAPER_COLORS_SET.has(String(r.paperColor)) ? (r.paperColor as PaperColor) : "white",
+    width: size(r.width, A4.width),
+    height: size(r.height, A4.height),
+    pdfId,
+    pdfPage: pdfId && typeof r.pdfPage === "number" && r.pdfPage >= 1 ? Math.floor(r.pdfPage) : null,
+    strokes: str(r.strokes),
+    createdAt: stamp(r.createdAt),
+    updatedAt: stamp(r.updatedAt),
+  };
+}
+
+export function normalizePdfAsset(raw: Record<string, unknown>): PdfAsset {
+  const r = raw as Partial<PdfAsset>;
+  return {
+    id: String(r.id),
+    noteId: String(r.noteId),
+    name: str(r.name, "document.pdf").slice(0, 200),
+    size: Math.max(0, num(r.size, 0)),
+    pageCount: Math.max(0, Math.floor(num(r.pageCount, 0))),
+    createdAt: stamp(r.createdAt),
   };
 }

@@ -5,11 +5,13 @@ import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import {
   CalendarCheck2,
+  CalendarDays,
   Check,
   FolderKanban,
   GraduationCap,
   Inbox,
   LogIn,
+  NotebookPen,
   PanelLeft,
   PanelLeftClose,
   PanelLeftOpen,
@@ -251,6 +253,14 @@ export function Sidebar() {
           {t("Inbox")}
           {inboxCount > 0 && <span className="tabular ml-auto text-xs text-muted">{inboxCount}</span>}
         </NavLink>
+        <NavLink href="/calendar" active={pathname === "/calendar"}>
+          <CalendarDays size={16} strokeWidth={2} />
+          {t("Calendar")}
+        </NavLink>
+        <NavLink href="/notes" active={pathname.startsWith("/notes")}>
+          <NotebookPen size={16} strokeWidth={2} />
+          {t("Notes")}
+        </NavLink>
         {studentMode && (
           <NavLink href="/subjects" active={pathname === "/subjects"}>
             <GraduationCap size={16} strokeWidth={2} />
@@ -359,6 +369,12 @@ export function Sidebar() {
         </RailIconLink>
         <RailIconLink href="/inbox" label={t("Inbox")} active={pathname === "/inbox"} badge={inboxCount}>
           <Inbox size={17} strokeWidth={2} />
+        </RailIconLink>
+        <RailIconLink href="/calendar" label={t("Calendar")} active={pathname === "/calendar"}>
+          <CalendarDays size={17} strokeWidth={2} />
+        </RailIconLink>
+        <RailIconLink href="/notes" label={t("Notes")} active={pathname.startsWith("/notes")}>
+          <NotebookPen size={17} strokeWidth={2} />
         </RailIconLink>
         {studentMode && (
           <RailIconLink href="/subjects" label={t("Subjects")} active={pathname === "/subjects"}>

@@ -1,5 +1,14 @@
-import type { Semester, StudyEvent, TaskEdge, TaskNode, Universe } from "@/lib/types";
-import { normalizeEvent, normalizeNode, normalizeSemester, normalizeUniverse } from "./normalize";
+import type { Note, NotebookPage, NoteTaskLink, PdfAsset, Semester, StudyEvent, TaskEdge, TaskNode, Universe } from "@/lib/types";
+import {
+  normalizeEvent,
+  normalizeNode,
+  normalizeNote,
+  normalizeNoteLink,
+  normalizePage,
+  normalizePdfAsset,
+  normalizeSemester,
+  normalizeUniverse,
+} from "./normalize";
 
 /** App objects <-> Supabase rows (supabase/migrations/*_phase0_core.sql). user_id is filled by the DB default. */
 
@@ -157,6 +166,93 @@ export const fromLinkRow = (r: Row): TaskEdge => ({
   kind: r.kind === "group" ? "group" : "flow",
   createdAt: iso(r.created_at),
 });
+
+/** A note row always carries its content: notes are only written whole. */
+export const toNoteRow = (n: Note): Row => ({
+  id: n.id,
+  space_id: n.spaceId,
+  kind: n.kind,
+  title: n.title.slice(0, 200),
+  content: n.content ?? null,
+  plain_text: n.plainText,
+  // only sent for notebooks, so text notes keep syncing with a database that predates the column
+  ...(n.format === "notebook" ? { format: "notebook" } : {}),
+  created_at: n.createdAt,
+  updated_at: n.updatedAt,
+});
+
+export const fromNoteRow = (r: Row): Note =>
+  normalizeNote({
+    id: r.id,
+    format: r.format,
+    spaceId: r.space_id ?? null,
+    kind: r.kind,
+    title: r.title,
+    content: r.content ?? null,
+    plainText: r.plain_text,
+    createdAt: iso(r.created_at),
+    updatedAt: iso(r.updated_at),
+  });
+
+export const toNoteLinkRow = (l: NoteTaskLink): Row => ({
+  id: l.id,
+  note_id: l.noteId,
+  task_id: l.taskId,
+  created_at: l.createdAt,
+});
+
+export const fromNoteLinkRow = (r: Row): NoteTaskLink =>
+  normalizeNoteLink({ id: r.id, noteId: r.note_id, taskId: r.task_id, createdAt: iso(r.created_at) });
+
+export const toPageRow = (p: NotebookPage): Row => ({
+  id: p.id,
+  note_id: p.noteId,
+  order_key: p.order,
+  template: p.template,
+  paper_color: p.paperColor ?? "white",
+  width: p.width,
+  height: p.height,
+  pdf_id: p.pdfId,
+  pdf_page: p.pdfPage,
+  strokes: p.strokes,
+  created_at: p.createdAt,
+  updated_at: p.updatedAt,
+});
+
+export const fromPageRow = (r: Row): NotebookPage =>
+  normalizePage({
+    id: r.id,
+    noteId: r.note_id,
+    order: typeof r.order_key === "string" ? Number(r.order_key) : r.order_key,
+    template: r.template,
+    paperColor: r.paper_color,
+    width: typeof r.width === "string" ? Number(r.width) : r.width,
+    height: typeof r.height === "string" ? Number(r.height) : r.height,
+    pdfId: r.pdf_id,
+    pdfPage: r.pdf_page,
+    strokes: r.strokes,
+    createdAt: iso(r.created_at),
+    updatedAt: iso(r.updated_at),
+  });
+
+export const toPdfRow = (a: PdfAsset): Row => ({
+  id: a.id,
+  note_id: a.noteId,
+  name: a.name.slice(0, 200),
+  size: a.size,
+  page_count: a.pageCount,
+  created_at: a.createdAt,
+});
+
+export const fromPdfRow = (r: Row): PdfAsset =>
+  normalizePdfAsset({
+    id: r.id,
+    noteId: r.note_id,
+    name: r.name,
+    size: typeof r.size === "string" ? Number(r.size) : r.size,
+    pageCount: r.page_count,
+    createdAt: iso(r.created_at),
+  });
 
 /** Postgres returns "+00:00" offsets; keep everything as JS ISO strings so comparisons are simple. */
 function iso(v: unknown) {
