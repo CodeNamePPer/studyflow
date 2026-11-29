@@ -63,6 +63,18 @@ function PdfLayer({ pdfId, pdfPage, k, store }: { pdfId: string; pdfPage: number
   const t = useT();
   const box = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<PdfStatus | "loading">("loading");
+  // a missing file may still be uploading from another device: look again now and then
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (status !== "missing") return;
+    const again = () => setAttempt((n) => n + 1);
+    const timer = setTimeout(again, 15_000);
+    window.addEventListener("online", again);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("online", again);
+    };
+  }, [status, attempt]);
   useEffect(() => {
     const el = box.current;
     if (!el) return;
@@ -81,7 +93,7 @@ function PdfLayer({ pdfId, pdfPage, k, store }: { pdfId: string; pdfPage: number
       // a finished render stays up until the next one replaces it
       if (!drawn) canvas.remove();
     };
-  }, [pdfId, pdfPage, k, store]);
+  }, [pdfId, pdfPage, k, store, attempt]);
   return (
     <>
       {/* canvases go in here by hand, so React never touches them */}
