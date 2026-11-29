@@ -238,8 +238,10 @@ export const dexieRepository: Repository = {
     const rows = await getDb().pdfAssets.where("noteId").equals(noteId).toArray();
     return rows.map((a) => normalizePdfAsset(a as unknown as Record<string, unknown>));
   },
-  async putPdf(asset, blob) {
+  async putPdf(asset, file) {
     const d = getDb();
+    // a copy of the bytes: Safari's IndexedDB can keep picked Files as references that read back empty
+    const blob = new Blob([await file.arrayBuffer()], { type: "application/pdf" });
     await d.transaction("rw", d.pdfAssets, d.pdfBlobs, async () => {
       await d.pdfBlobs.put({ id: asset.id, blob });
       await d.pdfAssets.put(asset);

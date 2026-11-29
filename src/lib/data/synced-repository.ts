@@ -344,6 +344,8 @@ export function createSyncedRepository(
           await db.pdfBlobs.bulkDelete(orphanPdfs);
         });
         useAuth.getState().set({ sync: "idle" });
+        // files this device imported but the server never got (any notebook, not just the open one)
+        void reuploadMissing((await db.pdfBlobs.toCollection().primaryKeys()) as string[]);
       } catch (e) {
         console.warn("Using cached data:", e);
         useAuth.getState().set({ sync: isNetworkError(e) ? "offline" : "error" });
@@ -653,8 +655,11 @@ export function createSyncedRepository(
       return rows.map((a) => normalizePdfAsset(a as unknown as Record<string, unknown>));
     },
     async putPdf(asset, file) {
+      // store a copy of the bytes, not the picked File: Safari keeps Files in IndexedDB as
+      // references that can read back empty later
+      const blob = new Blob([await file.arrayBuffer()], { type: "application/pdf" });
       await db.transaction("rw", db.pdfAssets, db.pdfBlobs, async () => {
-        await db.pdfBlobs.put({ id: asset.id, blob: file });
+        await db.pdfBlobs.put({ id: asset.id, blob });
         await db.pdfAssets.put(asset);
       });
       // the file first, so another device never sees a PDF it can't download yet
