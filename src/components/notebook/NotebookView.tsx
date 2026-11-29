@@ -16,6 +16,7 @@ import { type ToolState } from "./engine/InkEngine";
 import { NotebookDoc, type SaveState } from "./engine/NotebookDoc";
 import { NotebookCanvas, type CanvasApi } from "./NotebookCanvas";
 import { PageSorter } from "./PageSorter";
+import { PaperPickerDialog, PaperPreviewIcon, templateLabel } from "./PaperPicker";
 import { looksLikePdf, PdfStore, readPdfInfo } from "./pdf/pdfStore";
 import { Toolbar } from "./Toolbar";
 
@@ -120,6 +121,7 @@ function NotebookWorkspace({
 
   const [selection, setSelection] = useState<{ count: number } | null>(null);
   const [panel, setPanel] = useState<"pages" | "details" | null>(null);
+  const [editingPaperId, setEditingPaperId] = useState<string | null>(null);
   const [importing, setImporting] = useState<{ done: number; total: number } | null>(null);
 
   // Title: debounced 400 ms after typing stops, flushed on unmount
@@ -243,11 +245,13 @@ function NotebookWorkspace({
         : null;
 
   const backHref = space ? `/notes?space=${space.id}` : "/notes";
+  const currentPage = (currentPageId ? doc.page(currentPageId) : undefined) ?? doc.pages[0];
+  const editingPaperPage = editingPaperId ? doc.page(editingPaperId) : undefined;
 
   return (
     <div className="fixed inset-x-0 top-0 bottom-16 z-20 flex flex-col bg-desk lg:bottom-0 lg:left-[var(--sidebar-w)]">
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line bg-paper pl-14 pr-2 sm:pr-3">
-        <Link href={backHref} className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-sm text-muted hover:bg-ink/5 hover:text-ink">
+      <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-line bg-paper pl-14 pr-2 sm:gap-2 sm:pr-3">
+        <Link href={backHref} className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-sm text-muted hover:bg-ink/5 hover:text-ink sm:px-2">
           <ArrowLeft size={16} strokeWidth={2} />
           <span className="hidden sm:inline">{t("Notes")}</span>
         </Link>
@@ -271,7 +275,19 @@ function NotebookWorkspace({
         ) : (
           <SaveIndicator status={saveState} />
         )}
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+          {currentPage && !currentPage.pdfId && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setEditingPaperId(currentPage.id)}
+              title={t("Paper style")}
+              aria-label={t("Paper style")}
+            >
+              <PaperPreviewIcon template={currentPage.template} paperColor={currentPage.paperColor} />
+              <span className="hidden md:inline">{t(templateLabel(currentPage.template))}</span>
+            </Button>
+          )}
           <Button size="sm" variant="ghost" onClick={addBlankPage} title={t("Add page")} aria-label={t("Add page")}>
             <Plus size={16} strokeWidth={2} />
             <span className="hidden md:inline">{t("Add page")}</span>
@@ -349,19 +365,24 @@ function NotebookWorkspace({
           </div>
         </div>
 
+        {panel && <div aria-hidden onClick={() => setPanel(null)} className="absolute inset-0 z-20 bg-black/30 sm:hidden" />}
+
         {panel === "pages" && (
-          <PageSorter
-            doc={doc}
-            pages={doc.pages}
-            pdfStore={pdfStore}
-            currentId={currentPageId}
-            onGo={(id) => requestAnimationFrame(() => canvas.current?.scrollToPage(id))}
-            onClose={() => setPanel(null)}
-          />
+          <div className="absolute inset-y-0 right-0 z-30 flex shadow-ink-lg sm:static sm:z-auto sm:shadow-none">
+            <PageSorter
+              doc={doc}
+              pages={doc.pages}
+              pdfStore={pdfStore}
+              currentId={currentPageId}
+              onGo={(id) => requestAnimationFrame(() => canvas.current?.scrollToPage(id))}
+              onEditPaper={(id) => setEditingPaperId(id)}
+              onClose={() => setPanel(null)}
+            />
+          </div>
         )}
 
         {panel === "details" && (
-          <aside className="flex h-full w-72 max-w-[85vw] flex-col border-l border-line bg-paper" aria-label={t("Details")}>
+          <aside className="absolute inset-y-0 right-0 z-30 flex h-full w-72 max-w-[85vw] flex-col border-l border-line bg-paper shadow-ink-lg sm:static sm:z-auto sm:shadow-none" aria-label={t("Details")}>
             <div className="flex h-11 shrink-0 items-center justify-between border-b border-line pl-3 pr-1">
               <span className="text-[13px] font-semibold">{t("Details")}</span>
               <button
@@ -385,6 +406,15 @@ function NotebookWorkspace({
           </aside>
         )}
       </div>
+
+      <PaperPickerDialog
+        open={!!editingPaperPage && !editingPaperPage.pdfId}
+        template={editingPaperPage?.template ?? "lined"}
+        paperColor={editingPaperPage?.paperColor ?? "white"}
+        onSelect={(patch) => editingPaperPage && doc.setPaper(editingPaperPage.id, patch)}
+        onApplyAll={() => editingPaperPage && doc.setAllPagesPaper({ template: editingPaperPage.template, paperColor: editingPaperPage.paperColor ?? "white" })}
+        onClose={() => setEditingPaperId(null)}
+      />
     </div>
   );
 }

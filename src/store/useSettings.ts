@@ -60,7 +60,7 @@ export interface InkSettings {
   eraserSize: number;
 }
 
-export const PEN_COLORS = ["#0f172a", "#2563eb", "#dc2626", "#16a34a", "#9333ea", "#ea580c"];
+export const PEN_COLORS = ["#0f172a", "#ffffff", "#2563eb", "#dc2626", "#16a34a", "#9333ea", "#ea580c"];
 export const HIGHLIGHTER_COLORS = ["#facc15", "#4ade80", "#f472b6", "#60a5fa"];
 export const PEN_SIZES = [1.8, 2.8, 4.5];
 export const HIGHLIGHTER_SIZES = [10, 16, 24];

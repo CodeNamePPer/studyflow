@@ -12,6 +12,7 @@ create table public.note_pages (
   note_id    text not null references public.notes (id) on delete cascade,
   order_key  double precision not null default 0,
   template   text not null default 'blank' check (template in ('blank', 'lined', 'grid', 'dotted')),
+  paper_color text not null default 'white' check (paper_color in ('white', 'cream', 'yellow', 'sky', 'dark')),
   width      real not null default 595 check (width between 36 and 14400),     -- points
   height     real not null default 842 check (height between 36 and 14400),
   pdf_id     text,                                                            -- pdf_assets.id (no FK: the file may still be uploading)

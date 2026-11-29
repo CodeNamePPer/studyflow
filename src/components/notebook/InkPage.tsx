@@ -28,7 +28,7 @@ export const InkPage = memo(function InkPage({ page, rect, mounted, renderScale,
         top: rect.y * renderScale,
         width: rect.w * renderScale,
         height: rect.h * renderScale,
-        ...(page.pdfId ? { backgroundColor: "#fff" } : paperStyle(page.template, renderScale)),
+        ...(page.pdfId ? { backgroundColor: "#fff" } : paperStyle(page.template, renderScale, page.paperColor)),
       }}
     >
       {mounted && page.pdfId && page.pdfPage && <PdfLayer pdfId={page.pdfId} pdfPage={page.pdfPage} k={k} store={pdfStore} />}

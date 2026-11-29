@@ -6,7 +6,7 @@ import { decodeStrokes, encodeStrokes } from "@/lib/ink/encode";
 import { applyStrokeChange, History, pageChangeOps, type InkChange, type PageChange, type StrokeChange } from "@/lib/ink/history";
 import { inkId, type InkStroke } from "@/lib/ink/model";
 import { byOrder, needsRebalance, orderBetween, orderForMove, rebalance } from "@/lib/ink/order";
-import { A4, type NotebookPage, type PaperTemplate, type PdfAsset } from "@/lib/types";
+import { A4, type NotebookPage, type PaperColor, type PaperTemplate, type PdfAsset } from "@/lib/types";
 import { useUniverseStore } from "@/store/useUniverseStore";
 
 /*
@@ -191,13 +191,19 @@ export class NotebookDoc {
   }
 
   /** New blank page after `afterId` (or at the end). Returns its id. */
-  addPage(afterId: string | null, template: PaperTemplate, size?: { width: number; height: number }) {
+  addPage(afterId: string | null, template: PaperTemplate, size?: { width: number; height: number }, paperColor?: PaperColor) {
     this.maybeRebalance();
     const i = afterId ? this.pages.findIndex((p) => p.id === afterId) : this.pages.length - 1;
     const like = this.pages[i];
     const order = orderBetween(this.pages[i]?.order, this.pages[i + 1]?.order);
     // a blank page next to a PDF page takes its size, so it lines up
-    const page = newPage(this.noteId, order, template, size ?? (like ? { width: like.width, height: like.height } : A4));
+    const page = newPage(
+      this.noteId,
+      order,
+      template,
+      size ?? (like ? { width: like.width, height: like.height } : A4),
+      paperColor ?? like?.paperColor ?? "white",
+    );
     this.pageChange([], [page]);
     return page.id;
   }
@@ -224,9 +230,30 @@ export class NotebookDoc {
   }
 
   setTemplate(id: string, template: PaperTemplate) {
+    this.setPaper(id, { template });
+  }
+
+  setPaper(id: string, patch: { template?: PaperTemplate; paperColor?: PaperColor }) {
     const p = this.page(id);
-    if (!p || p.template === template) return;
-    this.pageChange([p], [{ ...this.snapshot(p), template }]);
+    if (!p) return;
+    const nextTemplate = patch.template ?? p.template;
+    const nextColor = patch.paperColor ?? p.paperColor ?? "white";
+    if (nextTemplate === p.template && nextColor === (p.paperColor ?? "white")) return;
+    this.pageChange([p], [{ ...this.snapshot(p), template: nextTemplate, paperColor: nextColor }]);
+  }
+
+  setAllPagesPaper(patch: { template?: PaperTemplate; paperColor?: PaperColor }) {
+    const removed: NotebookPage[] = [];
+    const added: NotebookPage[] = [];
+    for (const p of this.pages) {
+      if (p.pdfId) continue;
+      const nextTemplate = patch.template ?? p.template;
+      const nextColor = patch.paperColor ?? p.paperColor ?? "white";
+      if (nextTemplate === p.template && nextColor === (p.paperColor ?? "white")) continue;
+      removed.push(p);
+      added.push({ ...this.snapshot(p), template: nextTemplate, paperColor: nextColor });
+    }
+    if (added.length) this.pageChange(removed, added);
   }
 
   /** Pages for a freshly imported PDF, after `afterId` (or at the end). */
@@ -348,13 +375,14 @@ export class NotebookDoc {
   }
 }
 
-export function newPage(noteId: string, order: number, template: PaperTemplate, size = A4): NotebookPage {
+export function newPage(noteId: string, order: number, template: PaperTemplate, size = A4, paperColor: PaperColor = "white"): NotebookPage {
   const t = new Date().toISOString();
   return {
     id: inkId(),
     noteId,
     order,
     template,
+    paperColor,
     width: size.width,
     height: size.height,
     pdfId: null,

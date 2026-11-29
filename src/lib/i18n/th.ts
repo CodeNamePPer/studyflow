@@ -662,4 +662,13 @@ export const TH: Record<string, string> = {
   "New notebook": "สมุดใหม่",
   "Notebook": "สมุด",
   "Handwritten notebook": "สมุดเขียนมือ",
+  "White paper": "ขาว",
+  "Cream paper": "ครีม",
+  "Yellow paper": "เหลือง",
+  "Blue paper": "ฟ้า",
+  "Dark paper": "มืด",
+  "Paper style": "รูปแบบกระดาษและสี",
+  "Paper colour": "สีกระดาษ",
+  "Paper template": "ลายกระดาษ",
+  "Apply to all pages": "ใช้กับทุกหน้าในสมุด",
 };

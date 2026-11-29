@@ -1,4 +1,4 @@
-import { A4, type Note, type NotebookPage, type NoteTaskLink, type PaperTemplate, type PdfAsset, type Semester, type StudyEvent, type TaskNode, type TaskStatus, type Universe } from "@/lib/types";
+import { A4, type Note, type NotebookPage, type NoteTaskLink, type PaperColor, type PaperTemplate, type PdfAsset, type Semester, type StudyEvent, type TaskNode, type TaskStatus, type Universe } from "@/lib/types";
 import { toIconName } from "@/lib/icons";
 
 const LEGACY_STATUS: Record<string, TaskStatus> = {
@@ -132,6 +132,7 @@ export function normalizeNoteLink(raw: Record<string, unknown>): NoteTaskLink {
 }
 
 const TEMPLATES = new Set(["blank", "lined", "grid", "dotted"]);
+const PAPER_COLORS_SET = new Set(["white", "cream", "yellow", "sky", "dark"]);
 const num = (v: unknown, fallback: number) => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
 const size = (v: unknown, fallback: number) => Math.max(36, Math.min(14400, num(v, fallback)));
 
@@ -143,6 +144,7 @@ export function normalizePage(raw: Record<string, unknown>): NotebookPage {
     noteId: String(r.noteId),
     order: num(r.order, 0),
     template: TEMPLATES.has(String(r.template)) ? (r.template as PaperTemplate) : "blank",
+    paperColor: PAPER_COLORS_SET.has(String(r.paperColor)) ? (r.paperColor as PaperColor) : "white",
     width: size(r.width, A4.width),
     height: size(r.height, A4.height),
     pdfId,

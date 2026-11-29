@@ -3,13 +3,14 @@
 import { GripVertical, Plus, Trash2, X } from "lucide-react";
 import { memo, useEffect, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/useT";
-import { PAPER_TEMPLATES, type NotebookPage, type PaperTemplate } from "@/lib/types";
+import type { NotebookPage } from "@/lib/types";
 import { paintStrokes } from "./engine/InkEngine";
 import type { NotebookDoc } from "./engine/NotebookDoc";
 import { paperStyle } from "./paper";
+import { PaperPreviewIcon, templateLabel } from "./PaperPicker";
 import type { PdfStore } from "./pdf/pdfStore";
 
-const THUMB_W = 132;
+const THUMB_W = 148;
 
 interface Props {
   doc: NotebookDoc;
@@ -17,11 +18,12 @@ interface Props {
   pdfStore: PdfStore;
   currentId: string | null;
   onGo: (id: string) => void;
+  onEditPaper: (id: string) => void;
   onClose: () => void;
 }
 
 /** Page list: jump, reorder (drag the handle), paper, add and delete. */
-export function PageSorter({ doc, pages, pdfStore, currentId, onGo, onClose }: Props) {
+export function PageSorter({ doc, pages, pdfStore, currentId, onGo, onEditPaper, onClose }: Props) {
   const t = useT();
   const list = useRef<HTMLOListElement>(null);
   const [drag, setDrag] = useState<{ id: string; to: number } | null>(null);
@@ -56,7 +58,7 @@ export function PageSorter({ doc, pages, pdfStore, currentId, onGo, onClose }: P
   };
 
   return (
-    <aside className="flex h-full w-[184px] flex-col border-l border-line bg-paper" aria-label={t("Pages")}>
+    <aside className="flex h-full w-[228px] flex-col border-l border-line bg-paper sm:w-[216px]" aria-label={t("Pages")}>
       <div className="flex h-11 shrink-0 items-center justify-between border-b border-line pl-3 pr-1">
         <span className="text-[13px] font-semibold">
           {t("Pages")} <span className="tabular font-normal text-muted">{pages.length}</span>
@@ -69,41 +71,28 @@ export function PageSorter({ doc, pages, pdfStore, currentId, onGo, onClose }: P
         {pages.map((p, i) => (
           <li key={p.id} data-page={p.id} className="relative">
             {drag && drag.to === i && drag.id !== p.id && <span aria-hidden className="absolute -top-2 left-0 right-0 h-0.5 rounded bg-ink" />}
-            <div className={`rounded-md border p-1.5 ${p.id === currentId ? "border-ink" : "border-line"} ${drag?.id === p.id ? "opacity-50" : ""}`}>
+            <div className={`rounded-md border p-2 ${p.id === currentId ? "border-ink" : "border-line"} ${drag?.id === p.id ? "opacity-50" : ""}`}>
               <button type="button" onClick={() => onGo(p.id)} className="block w-full" aria-label={t("Go to page {n}", { n: i + 1 })}>
                 <Thumb doc={doc} page={p} pdfStore={pdfStore} />
               </button>
-              <div className="mt-1.5 flex items-center gap-0.5">
-                <span
-                  role="button"
-                  tabIndex={-1}
-                  aria-label={t("Drag to reorder")}
-                  title={t("Drag to reorder")}
-                  onPointerDown={(e) => startDrag(e, p.id)}
-                  onPointerMove={moveDrag}
-                  onPointerUp={endDrag}
-                  onPointerCancel={() => setDrag(null)}
-                  className="grid h-8 w-7 shrink-0 touch-none cursor-grab place-items-center rounded text-muted hover:bg-ink/5"
-                >
-                  <GripVertical size={15} strokeWidth={2} />
-                </span>
-                <span className="tabular w-5 text-[12px] text-muted">{i + 1}</span>
-                {!p.pdfId ? (
-                  <select
-                    aria-label={t("Paper")}
-                    value={p.template}
-                    onChange={(e) => doc.setTemplate(p.id, e.target.value as PaperTemplate)}
-                    className="h-8 min-w-0 flex-1 rounded border border-line bg-paper px-1 text-[12px] outline-none"
+              <div className="mt-1.5 flex items-center justify-between gap-1">
+                <div className="flex items-center gap-1">
+                  <span
+                    role="button"
+                    tabIndex={-1}
+                    aria-label={t("Drag to reorder")}
+                    title={t("Drag to reorder")}
+                    onPointerDown={(e) => startDrag(e, p.id)}
+                    onPointerMove={moveDrag}
+                    onPointerUp={endDrag}
+                    onPointerCancel={() => setDrag(null)}
+                    className="grid h-8 w-7 shrink-0 touch-none cursor-grab place-items-center rounded text-muted hover:bg-ink/5"
                   >
-                    {PAPER_TEMPLATES.map((x) => (
-                      <option key={x.value} value={x.value}>
-                        {t(x.label)}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <span className="min-w-0 flex-1 truncate text-[12px] text-muted">PDF · {p.pdfPage}</span>
-                )}
+                    <GripVertical size={15} strokeWidth={2} />
+                  </span>
+                  <span className="tabular text-[12px] font-medium text-muted">{i + 1}</span>
+                </div>
+                {p.pdfId && <span className="truncate text-[11px] text-muted">PDF · {p.pdfPage}</span>}
                 <button
                   type="button"
                   aria-label={t("Delete page {n}", { n: i + 1 })}
@@ -114,10 +103,21 @@ export function PageSorter({ doc, pages, pdfStore, currentId, onGo, onClose }: P
                   <Trash2 size={14} strokeWidth={2} />
                 </button>
               </div>
+              {!p.pdfId && (
+                <button
+                  type="button"
+                  onClick={() => onEditPaper(p.id)}
+                  aria-label={t("Paper style")}
+                  className="mt-1 flex h-8 w-full items-center gap-2 rounded-md border border-line bg-sunken/50 px-2 text-left text-[12px] font-medium text-ink transition-colors hover:border-ink/40 hover:bg-sunken"
+                >
+                  <PaperPreviewIcon template={p.template} paperColor={p.paperColor} />
+                  <span className="min-w-0 flex-1 truncate">{t(templateLabel(p.template))}</span>
+                </button>
+              )}
             </div>
             <button
               type="button"
-              onClick={() => onGo(doc.addPage(p.id, p.pdfId ? "blank" : p.template))}
+              onClick={() => onGo(doc.addPage(p.id, p.pdfId ? "blank" : p.template, undefined, p.pdfId ? "white" : p.paperColor))}
               className="mt-1 flex h-7 w-full items-center justify-center gap-1 rounded text-[12px] text-muted hover:bg-ink/5 hover:text-ink"
             >
               <Plus size={13} strokeWidth={2} /> {t("Page after")}
@@ -192,7 +192,7 @@ const Thumb = memo(function Thumb({ doc, page, pdfStore }: { doc: NotebookDoc; p
 
   return (
     <div ref={box} className="relative mx-auto overflow-hidden rounded-sm shadow-[0_0_0_1px_rgba(15,23,42,0.1)]" style={{ width: THUMB_W, height: h }}>
-      <div className="absolute inset-0 origin-top-left" style={{ width: page.width, height: page.height, transform: `scale(${scale})`, ...(page.pdfId ? { backgroundColor: "#fff" } : paperStyle(page.template)) }} />
+      <div className="absolute inset-0 origin-top-left" style={{ width: page.width, height: page.height, transform: `scale(${scale})`, ...(page.pdfId ? { backgroundColor: "#fff" } : paperStyle(page.template, 1, page.paperColor)) }} />
       <div ref={pdfBox} className="absolute inset-0" />
       <canvas ref={ink} className="absolute inset-0 h-full w-full" />
     </div>

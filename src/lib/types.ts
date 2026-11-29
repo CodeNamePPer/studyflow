@@ -94,6 +94,16 @@ export const PAPER_TEMPLATES: { value: PaperTemplate; label: string }[] = [
   { value: "dotted", label: "Dotted" },
 ];
 
+export type PaperColor = "white" | "cream" | "yellow" | "sky" | "dark";
+
+export const PAPER_COLORS: { value: PaperColor; label: string; bg: string }[] = [
+  { value: "white", label: "White paper", bg: "#ffffff" },
+  { value: "cream", label: "Cream paper", bg: "#fbf6e8" },
+  { value: "yellow", label: "Yellow paper", bg: "#fef6c7" },
+  { value: "sky", label: "Blue paper", bg: "#eef5ff" },
+  { value: "dark", label: "Dark paper", bg: "#1c222d" },
+];
+
 /** A4 in PDF points (1/72 inch). Page sizes and ink coordinates use points. */
 export const A4 = { width: 595, height: 842 };
 
@@ -104,6 +114,7 @@ export interface NotebookPage {
   /** sort key; pages are shown by ascending order */
   order: number;
   template: PaperTemplate;
+  paperColor?: PaperColor;
   /** points */
   width: number;
   height: number;
