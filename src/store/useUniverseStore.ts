@@ -5,9 +5,11 @@ import { create } from "zustand";
 import { getRepository, repositoryReady } from "@/lib/data";
 import type { RemoteChange } from "@/lib/data/synced-repository";
 import { toIconName } from "@/lib/icons";
+import { withoutContent } from "@/lib/data/normalize";
+import { blocksToPlainText, noteLinkId } from "@/lib/notes";
 import { makeEdge, makeNode, makeSeed, makeUniverse, now } from "@/lib/seed";
 import { blockedSet, childIds, wouldCreateCycle } from "@/lib/task-logic";
-import type { BackupFile, Semester, StudyEvent, TaskEdge, TaskNode, TaskSource, Universe } from "@/lib/types";
+import type { BackupFile, Note, NoteTaskLink, Semester, StudyEvent, TaskEdge, TaskNode, TaskSource, Universe } from "@/lib/types";
 import { getSettings } from "./useSettings";
 import { toast } from "./useToast";
 import { tr } from "@/lib/i18n/useT";
@@ -33,6 +35,9 @@ interface State {
   edges: Record<string, TaskEdge>;
   semesters: Record<string, Semester>;
   events: Record<string, StudyEvent>;
+  /** notes without their content (open one with loadNote) */
+  notes: Record<string, Note>;
+  noteLinks: Record<string, NoteTaskLink>;
   burst: BurstEvent | null;
 
   init: () => Promise<void>;
@@ -79,6 +84,16 @@ interface State {
   saveEvent: (event: Omit<StudyEvent, "id" | "createdAt" | "updatedAt"> & { id?: string }) => Promise<string>;
   deleteEvent: (id: string) => Promise<void>;
 
+  /** New note; `taskId` also links it to that task. */
+  createNote: (input: Partial<Pick<Note, "spaceId" | "kind" | "title" | "content">> & { taskId?: string }) => Promise<string>;
+  /** The full note, content included (from the local cache, so it's fast and works offline). */
+  loadNote: (id: string) => Promise<Note | undefined>;
+  /** Saving content also refreshes the note's plain text. Writes to one note run in order. */
+  updateNote: (id: string, patch: Partial<Pick<Note, "spaceId" | "kind" | "title" | "content">>) => Promise<void>;
+  deleteNote: (id: string) => Promise<void>;
+  linkNote: (noteId: string, taskId: string) => Promise<void>;
+  unlinkNote: (noteId: string, taskId: string) => Promise<void>;
+
   exportAll: () => Promise<BackupFile>;
   importAll: (data: BackupFile, mode: "replace" | "merge") => Promise<void>;
 }
@@ -93,6 +108,18 @@ const fail = (err: unknown) => {
 };
 
 const toRecord = <T extends { id: string }>(items: T[]) => Object.fromEntries(items.map((i) => [i.id, i]));
+
+/** The store keeps notes light: everything but the content. */
+const meta = withoutContent;
+
+/** Per-note write chain, so a title change can't overwrite content typed a moment earlier (or the reverse). */
+const noteWrites = new Map<string, Promise<void>>();
+const queueNoteWrite = (id: string, job: () => Promise<void>) => {
+  const next = (noteWrites.get(id) ?? Promise.resolve()).then(job, job);
+  noteWrites.set(id, next);
+  void next.finally(() => noteWrites.get(id) === next && noteWrites.delete(id));
+  return next;
+};
 
 const SKILL_W = 224;
 /** Where the k-th child of a node goes: fan out left/right below it. */
@@ -154,6 +181,8 @@ export const useUniverseStore = create<State>((set, get) => {
     edges: {},
     semesters: {},
     events: {},
+    notes: {},
+    noteLinks: {},
     burst: null,
 
     init: () => {
@@ -165,7 +194,7 @@ export const useUniverseStore = create<State>((set, get) => {
           await repositoryReady;
           const r = repo();
           let [universes, nodes, edges] = await Promise.all([r.listUniverses(), r.listNodes(), r.listEdges()]);
-          const [semesters, events] = await Promise.all([r.listSemesters(), r.listEvents()]);
+          const [semesters, events, notes, noteLinks] = await Promise.all([r.listSemesters(), r.listEvents(), r.listNotes(), r.listNoteLinks()]);
           if (gen !== loadGen) return; // a newer load (sign-in/out) took over
           if (!universes.length && !localStorage.getItem(SEEDED_KEY)) {
             const seed = makeSeed();
@@ -185,6 +214,8 @@ export const useUniverseStore = create<State>((set, get) => {
             edges: toRecord(edges),
             semesters: toRecord(semesters),
             events: toRecord(events),
+            notes: toRecord(notes),
+            noteLinks: toRecord(noteLinks),
           });
         } catch (err) {
           console.error(err);
@@ -200,12 +231,14 @@ export const useUniverseStore = create<State>((set, get) => {
     reload: () => {
       loadGen++;
       loading = null;
-      set({ ready: false, universes: {}, nodes: {}, edges: {}, semesters: {}, events: {} });
+      set({ ready: false, universes: {}, nodes: {}, edges: {}, semesters: {}, events: {}, notes: {}, noteLinks: {} });
       return get().init();
     },
 
-    applyRemote: ({ universes = [], nodes = [], edges = [], semesters = [], events = [], deleted = {} }) => {
+    applyRemote: ({ universes = [], nodes = [], edges = [], semesters = [], events = [], notes = [], noteLinks = [], deleted = {} }) => {
       if (!get().ready) return;
+      const nt = { ...get().notes, ...toRecord(notes.map(meta)) };
+      const nl = { ...get().noteLinks, ...toRecord(noteLinks) };
       const u = { ...get().universes, ...toRecord(universes) };
       const n = { ...get().nodes, ...toRecord(nodes) };
       const e = { ...get().edges, ...toRecord(edges) };
@@ -216,6 +249,7 @@ export const useUniverseStore = create<State>((set, get) => {
         for (const [k, v] of Object.entries(n)) if (v.universeId === id) delete n[k];
         for (const [k, v] of Object.entries(e)) if (v.universeId === id) delete e[k];
         for (const [k, v] of Object.entries(ev)) if (v.spaceId === id) delete ev[k];
+        for (const [k, v] of Object.entries(nt)) if (v.spaceId === id) delete nt[k];
       }
       for (const id of deleted.semesters ?? []) {
         delete m[id];
@@ -227,7 +261,11 @@ export const useUniverseStore = create<State>((set, get) => {
         for (const [k, v] of Object.entries(e)) if (v.source === id || v.target === id) delete e[k];
       }
       for (const id of deleted.edges ?? []) delete e[id];
-      set({ universes: u, nodes: n, edges: e, semesters: m, events: ev });
+      for (const id of deleted.notes ?? []) delete nt[id];
+      for (const id of deleted.noteLinks ?? []) delete nl[id];
+      // links whose note or task is gone (a cascade on another device)
+      for (const [k, v] of Object.entries(nl)) if (!nt[v.noteId] || !n[v.taskId]) delete nl[k];
+      set({ universes: u, nodes: n, edges: e, semesters: m, events: ev, notes: nt, noteLinks: nl });
     },
 
     createUniverse: async (input) => {
@@ -265,7 +303,9 @@ export const useUniverseStore = create<State>((set, get) => {
       const nodes = Object.fromEntries(Object.entries(get().nodes).filter(([, n]) => n.universeId !== id));
       const edges = Object.fromEntries(Object.entries(get().edges).filter(([, e]) => e.universeId !== id));
       const events = Object.fromEntries(Object.entries(get().events).filter(([, e]) => e.spaceId !== id));
-      set({ universes, nodes, edges, events });
+      const notes = Object.fromEntries(Object.entries(get().notes).filter(([, n]) => n.spaceId !== id));
+      const noteLinks = Object.fromEntries(Object.entries(get().noteLinks).filter(([, l]) => notes[l.noteId] && nodes[l.taskId]));
+      set({ universes, nodes, edges, events, notes, noteLinks });
       await repo().deleteUniverse(id).catch(fail);
     },
 
@@ -354,7 +394,8 @@ export const useUniverseStore = create<State>((set, get) => {
       const edges = Object.fromEntries(
         Object.entries(get().edges).filter(([, e]) => !drop.has(e.source) && !drop.has(e.target)),
       );
-      set({ nodes, edges });
+      const noteLinks = Object.fromEntries(Object.entries(get().noteLinks).filter(([, l]) => !drop.has(l.taskId)));
+      set({ nodes, edges, noteLinks });
       await repo().deleteNodes(targets).catch(fail);
       touchUniverse(universeId);
     },
@@ -571,17 +612,97 @@ export const useUniverseStore = create<State>((set, get) => {
       await repo().deleteEvents([id]).catch(fail);
     },
 
+    createNote: async ({ taskId, ...input }) => {
+      const t = now();
+      const content = input.content ?? null;
+      const note: Note = {
+        id: nanoid(),
+        spaceId: input.spaceId ?? null,
+        kind: input.kind ?? "general",
+        title: (input.title ?? "").trim().slice(0, 200),
+        content,
+        plainText: blocksToPlainText(content),
+        createdAt: t,
+        updatedAt: t,
+      };
+      const link: NoteTaskLink | null = taskId ? { id: noteLinkId(note.id, taskId), noteId: note.id, taskId, createdAt: t } : null;
+      set({
+        notes: { ...get().notes, [note.id]: meta(note) },
+        noteLinks: link ? { ...get().noteLinks, [link.id]: link } : get().noteLinks,
+      });
+      await queueNoteWrite(note.id, async () => {
+        try {
+          await repo().putNotes([note]);
+          if (link) await repo().putNoteLinks([link]);
+        } catch (e) {
+          fail(e);
+        }
+      });
+      return note.id;
+    },
+
+    loadNote: async (id) => {
+      await noteWrites.get(id); // let a save that's still running land first
+      return repo().getNote(id);
+    },
+
+    updateNote: (id, patch) => {
+      const prev = get().notes[id];
+      if (!prev) return Promise.resolve();
+      const t = now();
+      const p = { ...patch, ...(patch.title !== undefined ? { title: patch.title.slice(0, 200) } : {}) };
+      const plain = patch.content !== undefined ? { plainText: blocksToPlainText(patch.content) } : {};
+      set({ notes: { ...get().notes, [id]: { ...prev, ...meta({ ...prev, ...p } as Note), ...plain, updatedAt: t } } });
+      return queueNoteWrite(id, async () => {
+        try {
+          const stored = await repo().getNote(id);
+          if (!stored) return; // deleted meanwhile
+          await repo().putNotes([{ ...stored, ...p, ...plain, id, updatedAt: t }]);
+        } catch (e) {
+          fail(e);
+        }
+      });
+    },
+
+    deleteNote: async (id) => {
+      const notes = { ...get().notes };
+      delete notes[id];
+      const noteLinks = Object.fromEntries(Object.entries(get().noteLinks).filter(([, l]) => l.noteId !== id));
+      set({ notes, noteLinks });
+      await queueNoteWrite(id, () => repo().deleteNotes([id]).catch(fail));
+    },
+
+    linkNote: async (noteId, taskId) => {
+      const id = noteLinkId(noteId, taskId);
+      if (get().noteLinks[id] || !get().notes[noteId] || !get().nodes[taskId]) return;
+      const link: NoteTaskLink = { id, noteId, taskId, createdAt: now() };
+      set({ noteLinks: { ...get().noteLinks, [id]: link } });
+      // after any pending write of the note, so the server already has it
+      await queueNoteWrite(noteId, () => repo().putNoteLinks([link]).catch(fail));
+    },
+
+    unlinkNote: async (noteId, taskId) => {
+      const id = noteLinkId(noteId, taskId);
+      if (!get().noteLinks[id]) return;
+      const noteLinks = { ...get().noteLinks };
+      delete noteLinks[id];
+      set({ noteLinks });
+      await repo().deleteNoteLinks([id]).catch(fail);
+    },
+
     exportAll: () => repo().exportAll(),
 
     importAll: async (data, mode) => {
       await repo().importAll(data, mode);
       const r = repo();
-      const [universes, nodes, edges, semesters, events] = await Promise.all([
+      const [universes, nodes, edges, semesters, events, notes, noteLinks] = await Promise.all([
         r.listUniverses(),
         r.listNodes(),
         r.listEdges(),
         r.listSemesters(),
         r.listEvents(),
+        r.listNotes(),
+        r.listNoteLinks(),
       ]);
       set({
         universes: toRecord(universes),
@@ -589,6 +710,8 @@ export const useUniverseStore = create<State>((set, get) => {
         edges: toRecord(edges),
         semesters: toRecord(semesters),
         events: toRecord(events),
+        notes: toRecord(notes),
+        noteLinks: toRecord(noteLinks),
       });
     },
   };

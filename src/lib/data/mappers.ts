@@ -1,5 +1,5 @@
-import type { Semester, StudyEvent, TaskEdge, TaskNode, Universe } from "@/lib/types";
-import { normalizeEvent, normalizeNode, normalizeSemester, normalizeUniverse } from "./normalize";
+import type { Note, NoteTaskLink, Semester, StudyEvent, TaskEdge, TaskNode, Universe } from "@/lib/types";
+import { normalizeEvent, normalizeNode, normalizeNote, normalizeNoteLink, normalizeSemester, normalizeUniverse } from "./normalize";
 
 /** App objects <-> Supabase rows (supabase/migrations/*_phase0_core.sql). user_id is filled by the DB default. */
 
@@ -157,6 +157,40 @@ export const fromLinkRow = (r: Row): TaskEdge => ({
   kind: r.kind === "group" ? "group" : "flow",
   createdAt: iso(r.created_at),
 });
+
+/** A note row always carries its content: notes are only written whole. */
+export const toNoteRow = (n: Note): Row => ({
+  id: n.id,
+  space_id: n.spaceId,
+  kind: n.kind,
+  title: n.title.slice(0, 200),
+  content: n.content ?? null,
+  plain_text: n.plainText,
+  created_at: n.createdAt,
+  updated_at: n.updatedAt,
+});
+
+export const fromNoteRow = (r: Row): Note =>
+  normalizeNote({
+    id: r.id,
+    spaceId: r.space_id ?? null,
+    kind: r.kind,
+    title: r.title,
+    content: r.content ?? null,
+    plainText: r.plain_text,
+    createdAt: iso(r.created_at),
+    updatedAt: iso(r.updated_at),
+  });
+
+export const toNoteLinkRow = (l: NoteTaskLink): Row => ({
+  id: l.id,
+  note_id: l.noteId,
+  task_id: l.taskId,
+  created_at: l.createdAt,
+});
+
+export const fromNoteLinkRow = (r: Row): NoteTaskLink =>
+  normalizeNoteLink({ id: r.id, noteId: r.note_id, taskId: r.task_id, createdAt: iso(r.created_at) });
 
 /** Postgres returns "+00:00" offsets; keep everything as JS ISO strings so comparisons are simple. */
 function iso(v: unknown) {

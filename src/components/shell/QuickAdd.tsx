@@ -1,8 +1,8 @@
 "use client";
 
-import { CalendarDays, Clock, Flag, Inbox, X } from "lucide-react";
+import { CalendarDays, Clock, Flag, Inbox, NotebookPen, X } from "lucide-react";
 import { PRIORITIES } from "@/lib/types";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
@@ -32,8 +32,10 @@ export function QuickAdd() {
 function QuickAddForm({ onDone }: { onDone: () => void }) {
   const t = useT();
   const pathname = usePathname();
+  const router = useRouter();
   const universes = useUniverseStore((s) => s.universes);
   const createNode = useUniverseStore((s) => s.createNode);
+  const createNote = useUniverseStore((s) => s.createNote);
   const use24h = useSettings((s) => s.use24h);
   const projects = useMemo(() => Object.values(universes).sort((a, b) => a.name.localeCompare(b.name)), [universes]);
 
@@ -43,9 +45,16 @@ function QuickAddForm({ onDone }: { onDone: () => void }) {
   const [skip, setSkip] = useState<ChipKind[]>([]);
   const [chosen, setChosen] = useState<string | null | undefined>(undefined); // undefined = follow the text
 
+  // starting with ">" saves a note instead of a task; a note only takes the #subject from the text
+  const asNote = text.trimStart().startsWith(">");
+  const body = asNote ? text.trimStart().slice(1) : text;
   const parsed = useMemo(
-    () => parseCapture(text, { projects: projects.map((p) => ({ id: p.id, name: p.name, code: p.type === "subject" ? p.code : "" })), skip }),
-    [text, projects, skip],
+    () =>
+      parseCapture(body, {
+        projects: projects.map((p) => ({ id: p.id, name: p.name, code: p.type === "subject" ? p.code : "" })),
+        skip: asNote ? [...skip, "date", "time", "priority"] : skip,
+      }),
+    [body, asNote, projects, skip],
   );
   const projectId = chosen !== undefined ? chosen : (parsed.projectId ?? (pageProject && universes[pageProject] ? pageProject : null));
   const project = projectId ? universes[projectId] : undefined;
@@ -53,8 +62,15 @@ function QuickAddForm({ onDone }: { onDone: () => void }) {
   const off = (k: ChipKind) => setSkip((s) => [...s, k]);
 
   const save = async () => {
-    const title = parsed.title || text.trim();
+    const title = parsed.title || body.trim();
     if (!title) return;
+    if (asNote) {
+      const id = await createNote({ spaceId: projectId, title, kind: project?.type === "subject" ? "lecture" : "general" });
+      toast(project ? t("Note added to {name}", { name: project.name }) : t("Note saved"), "success");
+      onDone();
+      router.push(`/notes/${id}`);
+      return;
+    }
     await createNode(projectId, {
       patch: { title, date: parsed.date, startTime: parsed.startTime, endTime: parsed.endTime, priority: parsed.priority },
     });
@@ -121,9 +137,14 @@ function QuickAddForm({ onDone }: { onDone: () => void }) {
             {parsedProject.name}
           </Chip>
         )}
+        {asNote && (
+          <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-sunken px-2.5 text-[13px] font-medium">
+            <NotebookPen size={14} strokeWidth={2} aria-hidden /> {t("Saves as a note")}
+          </span>
+        )}
         {!text && (
           <p id="qa-hint" className="text-xs text-muted">
-            {t("Try “ศุกร์หน้า บ่าย 2”, “tomorrow 9am”, #project or !1 for urgent. You can sort it later.")}
+            {t("Try “ศุกร์หน้า บ่าย 2”, “tomorrow 9am”, #project or !1 for urgent. Start with > to save a note. You can sort it later.")}
           </p>
         )}
       </div>
@@ -152,7 +173,7 @@ function QuickAddForm({ onDone }: { onDone: () => void }) {
       <div className="pb-safe flex items-center justify-between gap-2 pt-1">
         <span className="hidden text-xs text-muted sm:inline">{t("Enter to add, Esc to close")}</span>
         <Button type="submit" variant="primary" disabled={!text.trim()} className="ml-auto">
-          {t("Add task")}
+          {asNote ? t("Add note") : t("Add task")}
         </Button>
       </div>
     </form>

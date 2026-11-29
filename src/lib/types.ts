@@ -56,6 +56,38 @@ export interface StudyEvent {
   updatedAt: string;
 }
 
+export type NoteKind = "lecture" | "assignment" | "exam" | "general";
+
+export const NOTE_KINDS: { value: NoteKind; label: string }[] = [
+  { value: "lecture", label: "Lecture" },
+  { value: "assignment", label: "Assignment" },
+  { value: "exam", label: "Exam prep" },
+  { value: "general", label: "General" },
+];
+
+/** A note of its own (not a task's page), optionally inside a subject or project. */
+export interface Note {
+  id: string;
+  /** subject or project; null = not filed yet */
+  spaceId: string | null;
+  kind: NoteKind;
+  title: string;
+  /** BlockNote document JSON. Lists in the store leave it out (undefined); open the note to load it. */
+  content?: unknown[] | null;
+  /** text of the content, for previews and search */
+  plainText: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A note attached to a task. id = `${noteId}_${taskId}`, so the same pair is always one link. */
+export interface NoteTaskLink {
+  id: string;
+  noteId: string;
+  taskId: string;
+  createdAt: string;
+}
+
 export interface TaskLink {
   id: string;
   url: string;
@@ -141,6 +173,9 @@ export interface BackupFile {
   /** added in week 5; older backups don't have them */
   semesters?: Semester[];
   events?: StudyEvent[];
+  /** added in week 6 */
+  notes?: Note[];
+  noteLinks?: NoteTaskLink[];
 }
 
 export const STATUS_LABEL: Record<TaskStatus, string> = {

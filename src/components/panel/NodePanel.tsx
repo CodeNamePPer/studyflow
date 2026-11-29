@@ -25,6 +25,7 @@ import type { TaskNode, TaskStatus, Universe } from "@/lib/types";
 import { useSettings } from "@/store/useSettings";
 import { toast } from "@/store/useToast";
 import { useUniverseStore } from "@/store/useUniverseStore";
+import { LinkedNotes } from "@/components/notes/LinkedNotes";
 import { Attachments } from "./Attachments";
 import { AssignmentToggle, Checklist, PriorityEstimate } from "./TaskDetails";
 import { subjectLabel } from "@/lib/study";
@@ -308,6 +309,7 @@ export function NodePanel({
         )}
 
         <Attachments node={node} />
+        {!isMain && <LinkedNotes node={node} />}
 
         {parents.length > 0 && !isMain && (
           <div className="mb-5">

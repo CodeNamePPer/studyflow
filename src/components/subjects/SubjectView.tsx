@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { AnimatePresence } from "motion/react";
-import { ArrowLeft, GraduationCap, ListChecks, MapPin, MoreHorizontal, Network, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, GraduationCap, ListChecks, MapPin, MoreHorizontal, Network, NotebookPen, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { NoteRow } from "@/components/notes/parts";
 import { NodePanel } from "@/components/panel/NodePanel";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useNow } from "@/lib/hooks";
+import { byRecent, lectureTitle } from "@/lib/notes";
 import { nanoid } from "nanoid";
 import { SUBMISSION_STEPS, upcomingExams, WEEKDAYS } from "@/lib/study";
 import { describeWhen, toDateStr } from "@/lib/time";
@@ -19,7 +21,7 @@ import { useUniverseStore } from "@/store/useUniverseStore";
 import { ExamDialog } from "./ExamDialog";
 import { ExamLine, timeRange } from "./parts";
 import { SubjectDialog } from "./SubjectDialog";
-import { useT } from "@/lib/i18n/useT";
+import { dateLocale, useT } from "@/lib/i18n/useT";
 
 const byDue = (a: TaskNode, b: TaskNode) =>
   `${a.date ?? "9999"}${a.startTime ?? "99:99"}`.localeCompare(`${b.date ?? "9999"}${b.startTime ?? "99:99"}`) ||
@@ -34,7 +36,8 @@ export function SubjectView() {
   const semesters = useUniverseStore((s) => s.semesters);
   const events = useUniverseStore((s) => s.events);
   const nodes = useUniverseStore((s) => s.nodes);
-  const { createNode, updateNode, deleteNodes, deleteUniverse } = useUniverseStore.getState();
+  const allNotes = useUniverseStore((s) => s.notes);
+  const { createNode, updateNode, deleteNodes, deleteUniverse, createNote } = useUniverseStore.getState();
   const use24h = useSettings((s) => s.use24h);
   const now = useNow();
   const today = now ? toDateStr(new Date(now)) : null;
@@ -72,6 +75,7 @@ export function SubjectView() {
   const open = tasks.filter((n) => n.status !== "done").sort(byDue);
   const done = tasks.filter((n) => n.status === "done").sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const opened = openId ? nodes[openId] : undefined;
+  const notes = useMemo(() => Object.values(allNotes).filter((n) => n.spaceId === id).sort(byRecent), [allNotes, id]);
 
   if (ready && (!subject || subject.type !== "subject")) {
     return (
@@ -201,6 +205,38 @@ export function SubjectView() {
         </section>
 
         <div className="space-y-8">
+          {/* notes */}
+          <section aria-labelledby="notes">
+            <div className="mb-2 flex items-center justify-between">
+              <h2 id="notes" className="text-[15px] font-semibold">
+                {t("Notes")}
+              </h2>
+              {notes.length > 0 && (
+                <Link href={`/notes?space=${subject.id}`} className="text-sm text-muted hover:text-ink">
+                  {t("See all {n}", { n: notes.length })}
+                </Link>
+              )}
+            </div>
+            <Button
+              className="mb-2 w-full justify-center"
+              onClick={async () => {
+                const noteId = await createNote({ spaceId: subject.id, kind: "lecture", title: lectureTitle(t("Lecture"), new Date(), dateLocale()) });
+                router.push(`/notes/${noteId}`);
+              }}
+            >
+              <NotebookPen size={15} strokeWidth={2} /> {t("Take lecture notes")}
+            </Button>
+            {notes.length > 0 ? (
+              <ul className="divide-y divide-line overflow-hidden rounded-[10px] border border-line bg-paper">
+                {notes.slice(0, 5).map((n) => (
+                  <NoteRow key={n.id} note={n} today={today} />
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted">{t("Lecture notes for this subject show up here.")}</p>
+            )}
+          </section>
+
           {/* class schedule */}
           <section aria-labelledby="classes">
             <div className="mb-2 flex items-center justify-between">

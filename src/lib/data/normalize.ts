@@ -1,4 +1,4 @@
-import type { Semester, StudyEvent, TaskNode, TaskStatus, Universe } from "@/lib/types";
+import type { Note, NoteTaskLink, Semester, StudyEvent, TaskNode, TaskStatus, Universe } from "@/lib/types";
 import { toIconName } from "@/lib/icons";
 
 const LEGACY_STATUS: Record<string, TaskStatus> = {
@@ -98,4 +98,34 @@ export function normalizeEvent(raw: Record<string, unknown>): StudyEvent {
     createdAt: stamp(r.createdAt),
     updatedAt: stamp(r.updatedAt),
   };
+}
+
+const NOTE_KIND = new Set(["lecture", "assignment", "exam", "general"]);
+
+/** A copy of the note without its content (what lists and the store keep). */
+export function withoutContent(note: Note): Note {
+  const copy = { ...note };
+  delete copy.content;
+  return copy;
+}
+
+/** `content` stays undefined when the stored row has no such key (list rows without the body). */
+export function normalizeNote(raw: Record<string, unknown>): Note {
+  const r = raw as Partial<Note>;
+  const note: Note = {
+    id: String(r.id),
+    spaceId: typeof r.spaceId === "string" && r.spaceId ? r.spaceId : null,
+    kind: NOTE_KIND.has(String(r.kind)) ? (r.kind as Note["kind"]) : "general",
+    title: str(r.title),
+    plainText: str(r.plainText),
+    createdAt: stamp(r.createdAt),
+    updatedAt: stamp(r.updatedAt),
+  };
+  if ("content" in raw) note.content = Array.isArray(r.content) ? r.content : null;
+  return note;
+}
+
+export function normalizeNoteLink(raw: Record<string, unknown>): NoteTaskLink {
+  const r = raw as Partial<NoteTaskLink>;
+  return { id: String(r.id), noteId: String(r.noteId), taskId: String(r.taskId), createdAt: stamp(r.createdAt) };
 }

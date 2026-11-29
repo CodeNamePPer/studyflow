@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { motion } from "motion/react";
-import { ArrowLeft, CalendarDays, Filter, ListChecks, Maximize, Network, PanelLeft, PanelLeftOpen, Plus, Search, Settings2, X } from "lucide-react";
+import { ArrowLeft, CalendarDays, Filter, ListChecks, Maximize, Network, NotebookPen, PanelLeft, PanelLeftOpen, Plus, Search, Settings2, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import type { TaskStatus, Universe } from "@/lib/types";
@@ -182,6 +182,15 @@ export function TopBar(props: ToolbarProps) {
       </button>
 
       <div className="ml-auto flex items-center gap-2">
+        <Link
+          href={`/notes?space=${universe.id}`}
+          title={t("Notes")}
+          aria-label={t("Notes of {name}", { name: universe.name })}
+          className="flex h-9 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-muted hover:bg-ink/5 hover:text-ink"
+        >
+          <NotebookPen size={17} strokeWidth={2} />
+          <span className="hidden xl:inline">{t("Notes")}</span>
+        </Link>
         <ViewTabs {...props} />
         <div className="hidden items-center gap-2 lg:flex">
           {view !== "calendar" && <SearchBox {...props} />}
