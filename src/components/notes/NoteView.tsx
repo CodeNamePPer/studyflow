@@ -6,6 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import { AnimatePresence } from "motion/react";
 import { ArrowLeft, Link2, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { NotebookView } from "@/components/notebook/NotebookView";
 import { NodePanel } from "@/components/panel/NodePanel";
 import type { SaveStatus } from "@/components/panel/NoteEditor";
 import { Button } from "@/components/ui/Button";
@@ -32,17 +33,18 @@ export function NoteView() {
   const universes = useUniverseStore((s) => s.universes);
   const { loadNote, updateNote, deleteNote } = useUniverseStore.getState();
 
-  // the content lives outside the store: load it once per note
+  // the content lives outside the store: load it once per text note
   const [loaded, setLoaded] = useState<{ id: string; content: unknown[] | null } | null>(null);
   const exists = !!note;
+  const isNotebook = note?.format === "notebook";
   useEffect(() => {
-    if (!ready || !exists) return;
+    if (!ready || !exists || isNotebook) return;
     let live = true;
     void loadNote(id).then((full) => live && setLoaded({ id, content: full?.content ?? null }));
     return () => {
       live = false;
     };
-  }, [ready, exists, id, loadNote]);
+  }, [ready, exists, isNotebook, id, loadNote]);
 
   const [status, setStatus] = useState<SaveStatus | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -104,6 +106,85 @@ export function NoteView() {
 
   const space = note.spaceId ? universes[note.spaceId] : undefined;
 
+  const overlays = (
+    <>
+      <div className="pointer-events-none fixed inset-y-0 right-0 z-40 flex lg:z-30">
+        <AnimatePresence>
+          {opened && (
+            <NodePanel
+              node={opened}
+              universe={opened.universeId ? universes[opened.universeId] : undefined}
+              blocked={false}
+              autoFocusTitle={false}
+              onClose={() => setOpenTask(null)}
+              onOpen={setOpenTask}
+              onDelete={() => setConfirmTask(opened.id)}
+            />
+          )}
+        </AnimatePresence>
+      </div>
+
+      <ConfirmDialog
+        open={!!confirmTask}
+        title={t("Delete task?")}
+        message={t("Deleted tasks can’t be brought back.")}
+        confirmLabel={t("Delete")}
+        onClose={() => setConfirmTask(null)}
+        onConfirm={async () => {
+          if (!confirmTask) return;
+          setOpenTask(null);
+          await useUniverseStore.getState().deleteNodes([confirmTask]);
+          toast(t("Task deleted"));
+        }}
+      />
+      <ConfirmDialog
+        open={confirmDelete}
+        title={isNotebook ? t("Delete notebook?") : t("Delete note?")}
+        message={t("“{title}” will be deleted. This can’t be undone.", {
+          title: note.title || (isNotebook ? t("Untitled notebook") : t("Untitled note")),
+        })}
+        confirmLabel={t("Delete")}
+        onClose={() => setConfirmDelete(false)}
+        onConfirm={async () => {
+          router.push(space ? `/notes?space=${space.id}` : "/notes");
+          await deleteNote(id);
+          toast(isNotebook ? t("Notebook deleted") : t("Note deleted"));
+        }}
+      />
+    </>
+  );
+
+  if (isNotebook) {
+    return (
+      <>
+        <NotebookView
+          note={note}
+          space={space}
+          details={
+            <>
+              <div className="space-y-2">
+                <KindSelect value={note.kind} onChange={(kind) => void updateNote(id, { kind })} />
+                <SpaceSelect
+                  value={note.spaceId ?? ""}
+                  onChange={(v) => void updateNote(id, { spaceId: v || null })}
+                  ariaLabel={t("Subject or project")}
+                  className="w-full"
+                />
+              </div>
+              <LinkedTasks noteId={id} spaceId={note.spaceId} onOpen={setOpenTask} />
+              <div className="border-t border-line pt-4">
+                <Button size="sm" variant="ghost" className="text-danger" onClick={() => setConfirmDelete(true)}>
+                  <Trash2 size={15} strokeWidth={2} /> {t("Delete notebook")}
+                </Button>
+              </div>
+            </>
+          }
+        />
+        {overlays}
+      </>
+    );
+  }
+
   return (
     <div className="mx-auto w-full max-w-[1080px] px-5 pb-24 pt-12 sm:px-8 lg:pt-10">
       <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -162,47 +243,7 @@ export function NoteView() {
         </aside>
       </div>
 
-      <div className="pointer-events-none fixed inset-y-0 right-0 z-40 flex lg:z-30">
-        <AnimatePresence>
-          {opened && (
-            <NodePanel
-              node={opened}
-              universe={opened.universeId ? universes[opened.universeId] : undefined}
-              blocked={false}
-              autoFocusTitle={false}
-              onClose={() => setOpenTask(null)}
-              onOpen={setOpenTask}
-              onDelete={() => setConfirmTask(opened.id)}
-            />
-          )}
-        </AnimatePresence>
-      </div>
-
-      <ConfirmDialog
-        open={!!confirmTask}
-        title={t("Delete task?")}
-        message={t("Deleted tasks can’t be brought back.")}
-        confirmLabel={t("Delete")}
-        onClose={() => setConfirmTask(null)}
-        onConfirm={async () => {
-          if (!confirmTask) return;
-          setOpenTask(null);
-          await useUniverseStore.getState().deleteNodes([confirmTask]);
-          toast(t("Task deleted"));
-        }}
-      />
-      <ConfirmDialog
-        open={confirmDelete}
-        title={t("Delete note?")}
-        message={t("“{title}” will be deleted. This can’t be undone.", { title: note.title || t("Untitled note") })}
-        confirmLabel={t("Delete")}
-        onClose={() => setConfirmDelete(false)}
-        onConfirm={async () => {
-          router.push(space ? `/notes?space=${space.id}` : "/notes");
-          await deleteNote(id);
-          toast(t("Note deleted"));
-        }}
-      />
+      {overlays}
     </div>
   );
 }

@@ -1,13 +1,16 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { NotebookPen, Plus, Search, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { FileUp, NotebookPen, PenLine, Plus, Search, X } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { queuePdfImport } from "@/components/notebook/NotebookView";
+import { looksLikePdf } from "@/components/notebook/pdf/pdfStore";
 import { Button } from "@/components/ui/Button";
 import { useNow } from "@/lib/hooks";
 import { byRecent, lectureTitle, noteMatches } from "@/lib/notes";
 import { toDateStr } from "@/lib/time";
-import { NOTE_KINDS, type NoteKind } from "@/lib/types";
+import { NOTE_KINDS, type NoteFormat, type NoteKind } from "@/lib/types";
+import { toast } from "@/store/useToast";
 import { useUniverseStore } from "@/store/useUniverseStore";
 import { dateLocale, useT } from "@/lib/i18n/useT";
 import { kindLabel, NoteCard, SpaceSelect } from "./parts";
@@ -30,6 +33,7 @@ export function NotesView() {
   const space = spaceParam === "none" ? "" : spaceParam && universes[spaceParam] ? spaceParam : "all";
   const [kind, setKind] = useState<KindFilter>("all");
   const [q, setQ] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
 
   const setSpace = (v: string) => router.replace(v === "all" ? "/notes" : `/notes?space=${v || "none"}`, { scroll: false });
 
@@ -46,14 +50,32 @@ export function NotesView() {
   const filtered = space !== "all" || kind !== "all" || q.trim() !== "";
   const current = space && space !== "all" ? universes[space] : undefined;
 
-  const newNote = async () => {
+  const newNote = async (format: NoteFormat = "text") => {
     const spaceId = space === "all" ? null : space || null;
     const lecture = kind === "lecture" || (kind === "all" && universes[spaceId ?? ""]?.type === "subject");
     const id = await createNote({
+      format,
       spaceId,
       kind: kind === "all" ? (lecture ? "lecture" : "general") : kind,
       title: lecture ? lectureTitle(t("Lecture"), new Date(), dateLocale()) : "",
     });
+    router.push(`/notes/${id}`);
+  };
+
+  const importPdf = async (file: File) => {
+    if (!(await looksLikePdf(file))) {
+      toast(t("That file isn’t a PDF."), "error");
+      return;
+    }
+    const spaceId = space === "all" ? null : space || null;
+    const lecture = kind === "lecture" || (kind === "all" && universes[spaceId ?? ""]?.type === "subject");
+    const id = await createNote({
+      format: "notebook",
+      spaceId,
+      kind: kind === "all" ? (lecture ? "lecture" : "general") : kind,
+      title: file.name.replace(/\.pdf$/i, "").slice(0, 200),
+    });
+    queuePdfImport(id, file);
     router.push(`/notes/${id}`);
   };
 
@@ -64,9 +86,28 @@ export function NotesView() {
           <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em]">{current ? t("Notes · {name}", { name: current.name }) : t("Notes")}</h1>
           <p className="mt-1 text-[15px] text-muted">{t("Lecture notes and everything else you write down, filed by subject or project.")}</p>
         </div>
-        <Button variant="primary" onClick={() => void newNote()}>
-          <Plus size={16} strokeWidth={2} /> {t("New note")}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button onClick={() => fileRef.current?.click()}>
+            <FileUp size={16} strokeWidth={2} /> {t("Import PDF")}
+          </Button>
+          <Button onClick={() => void newNote("notebook")}>
+            <PenLine size={16} strokeWidth={2} /> {t("New notebook")}
+          </Button>
+          <Button variant="primary" onClick={() => void newNote("text")}>
+            <Plus size={16} strokeWidth={2} /> {t("New note")}
+          </Button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/pdf,.pdf"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void importPdf(f);
+              e.target.value = "";
+            }}
+          />
+        </div>
       </header>
 
       <div className="mb-5 flex flex-wrap items-center gap-2">

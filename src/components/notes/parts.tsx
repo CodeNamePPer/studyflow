@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Check, Loader2, Plus, Search, X } from "lucide-react";
+import { Check, Loader2, PenLine, Plus, Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { excerpt } from "@/lib/notes";
 import { subjectLabel } from "@/lib/study";
@@ -30,6 +30,7 @@ export function editedLabel(iso: string, today: string | null, use24h: boolean, 
 export function NoteCard({ note, space, today }: { note: Note; space?: Universe; today: string | null }) {
   const t = useT();
   const use24h = useSettings((s) => s.use24h);
+  const isNotebook = note.format === "notebook";
   const preview = excerpt(note.plainText, 180);
   return (
     <Link
@@ -37,12 +38,24 @@ export function NoteCard({ note, space, today }: { note: Note; space?: Universe;
       className="flex h-full flex-col rounded-[10px] border border-line bg-paper p-4 transition-colors hover:border-ink/30"
     >
       <span className="mb-1 flex items-center gap-2 text-xs text-muted">
+        {isNotebook && (
+          <>
+            <span className="inline-flex items-center gap-1 font-medium text-ink">
+              <PenLine size={12} strokeWidth={2} aria-hidden /> {t("Notebook")}
+            </span>
+            <span aria-hidden>·</span>
+          </>
+        )}
         <span>{kindLabel(note.kind, t)}</span>
         <span aria-hidden>·</span>
         <span className="tabular">{editedLabel(note.updatedAt, today, use24h, t)}</span>
       </span>
-      <span className="line-clamp-2 text-[15px] font-semibold leading-snug">{note.title || t("Untitled note")}</span>
-      <span className="mt-1 line-clamp-2 min-h-[2lh] text-sm text-muted">{preview || t("Empty note")}</span>
+      <span className="line-clamp-2 text-[15px] font-semibold leading-snug">
+        {note.title || (isNotebook ? t("Untitled notebook") : t("Untitled note"))}
+      </span>
+      <span className="mt-1 line-clamp-2 min-h-[2lh] text-sm text-muted">
+        {preview || (isNotebook ? t("Handwritten notebook") : t("Empty note"))}
+      </span>
       <span className="mt-3 flex min-w-0 items-center gap-1.5 text-xs text-muted">
         {space ? (
           <>
@@ -61,11 +74,15 @@ export function NoteCard({ note, space, today }: { note: Note; space?: Universe;
 export function NoteRow({ note, today }: { note: Note; today: string | null }) {
   const t = useT();
   const use24h = useSettings((s) => s.use24h);
+  const isNotebook = note.format === "notebook";
   return (
     <li>
       <Link href={`/notes/${note.id}`} className="flex items-baseline gap-3 px-3 py-2.5 hover:bg-sunken/60">
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[15px]">{note.title || t("Untitled note")}</span>
+          <span className="flex items-center gap-1.5 text-[15px]">
+            {isNotebook && <PenLine size={13} strokeWidth={2} className="shrink-0 text-muted" aria-hidden />}
+            <span className="truncate">{note.title || (isNotebook ? t("Untitled notebook") : t("Untitled note"))}</span>
+          </span>
           {note.plainText && <span className="block truncate text-xs text-muted">{excerpt(note.plainText, 120)}</span>}
         </span>
         <span className="tabular shrink-0 text-xs text-muted">{editedLabel(note.updatedAt, today, use24h, t)}</span>
