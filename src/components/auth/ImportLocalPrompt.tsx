@@ -8,11 +8,13 @@ import type { BackupFile } from "@/lib/types";
 import { useAuth } from "@/store/useAuth";
 import { toast } from "@/store/useToast";
 import { useUniverseStore } from "@/store/useUniverseStore";
+import { useT } from "@/lib/i18n/useT";
 
 const dismissKey = (uid: string) => `studyflow:import-dismissed:${uid}`;
 
 /** After the first sign-in on a device, offer to bring that browser's projects into the account. */
 export function ImportLocalPrompt() {
+  const t = useT();
   const { status, userId } = useAuth();
   const ready = useUniverseStore((s) => s.ready);
   const universes = useUniverseStore((s) => s.universes);
@@ -45,11 +47,11 @@ export function ImportLocalPrompt() {
     <Dialog
       open
       onClose={close}
-      title="Bring your tasks into your account?"
+      title={t("Bring your tasks into your account?")}
       footer={
         <>
           <Button variant="ghost" onClick={close} disabled={busy}>
-            Not now
+            {t("Not now")}
           </Button>
           <Button
             variant="primary"
@@ -58,26 +60,27 @@ export function ImportLocalPrompt() {
               setBusy(true);
               try {
                 await copyIntoAccount(pending);
-                toast(`Copied ${describeLocal(pending)} to your account`, "success");
+                toast(t("Copied {items} to your account", { items: describeLocal(pending) }), "success");
                 close();
               } catch (e) {
                 console.error(e);
-                toast("Couldn’t copy your projects. Nothing was lost; try again from Account.", "error");
+                toast(t("Couldn’t copy your projects. Nothing was lost; try again from Account."), "error");
               } finally {
                 setBusy(false);
               }
             }}
           >
-            {busy ? "Copying…" : "Copy to my account"}
+            {busy ? t("Copying…") : t("Copy to my account")}
           </Button>
         </>
       }
     >
       <p className="text-[15px] leading-relaxed">
-        This browser has {describeLocal(pending)} saved from before you signed in. Copy them into your account to see
-        them on your other devices.
+        {t("This browser has {items} saved from before you signed in. Copy them into your account to see them on your other devices.", {
+          items: describeLocal(pending),
+        })}
       </p>
-      <p className="mt-2 text-sm text-muted">The copy in this browser stays as a backup.</p>
+      <p className="mt-2 text-sm text-muted">{t("The copy in this browser stays as a backup.")}</p>
     </Dialog>
   );
 }

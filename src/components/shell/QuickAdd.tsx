@@ -12,22 +12,25 @@ import { useSettings } from "@/store/useSettings";
 import { toast } from "@/store/useToast";
 import { useUI } from "@/store/useUI";
 import { useUniverseStore } from "@/store/useUniverseStore";
+import { useT } from "@/lib/i18n/useT";
 
 /**
  * Capture from anywhere. Type naturally in Thai or English; what StudyFlow understood
  * shows as chips you can switch off. Nothing is required except the text.
  */
 export function QuickAdd() {
+  const t = useT();
   const open = useUI((s) => s.quickAddOpen);
   const setOpen = useUI((s) => s.setQuickAdd);
   return (
-    <Dialog open={open} onClose={() => setOpen(false)} title="Add task">
+    <Dialog open={open} onClose={() => setOpen(false)} title={t("Add task")}>
       {open && <QuickAddForm onDone={() => setOpen(false)} />}
     </Dialog>
   );
 }
 
 function QuickAddForm({ onDone }: { onDone: () => void }) {
+  const t = useT();
   const pathname = usePathname();
   const universes = useUniverseStore((s) => s.universes);
   const createNode = useUniverseStore((s) => s.createNode);
@@ -55,13 +58,13 @@ function QuickAddForm({ onDone }: { onDone: () => void }) {
     await createNode(projectId, {
       patch: { title, date: parsed.date, startTime: parsed.startTime, endTime: parsed.endTime, priority: parsed.priority },
     });
-    toast(project ? `Added to ${project.name}` : "Added to Inbox", "success");
+    toast(project ? t("Added to {name}", { name: project.name }) : t("Added to Inbox"), "success");
     onDone();
   };
 
   const dateLabel = parsed.date
     ? parsed.date === todayStr()
-      ? "Today"
+      ? t("Today")
       : formatDate(parsed.date, { weekday: "short", day: "numeric", month: "short" })
     : null;
   const timeLabel = parsed.startTime
@@ -86,47 +89,47 @@ function QuickAddForm({ onDone }: { onDone: () => void }) {
           setText(e.target.value);
           if (!e.target.value) setSkip([]);
         }}
-        placeholder="พรุ่งนี้ 9 โมง ส่งงาน #SE"
-        aria-label="Task"
+        placeholder={t("พรุ่งนี้ 9 โมง ส่งงาน #SE")}
+        aria-label={t("Task")}
         aria-describedby="qa-hint"
         className="h-11 w-full border-b border-line bg-transparent text-lg outline-none placeholder:text-muted/70 focus:border-ink"
       />
 
       <div className="flex min-h-8 flex-wrap items-center gap-1.5" aria-live="polite">
         {dateLabel && (
-          <Chip icon={<CalendarDays size={14} strokeWidth={2} />} onRemove={() => off("date")} label="date">
+          <Chip icon={<CalendarDays size={14} strokeWidth={2} />} onRemove={() => off("date")} label={t("date")}>
             {dateLabel}
-            {parsed.dateInferred && <span className="text-muted"> (from the time)</span>}
+            {parsed.dateInferred && <span className="text-muted"> {t("(from the time)")}</span>}
           </Chip>
         )}
         {timeLabel && (
-          <Chip icon={<Clock size={14} strokeWidth={2} />} onRemove={() => off("time")} label="time">
+          <Chip icon={<Clock size={14} strokeWidth={2} />} onRemove={() => off("time")} label={t("time")}>
             {timeLabel}
           </Chip>
         )}
         {parsed.priority > 0 && (
-          <Chip icon={<Flag size={14} strokeWidth={2} />} onRemove={() => off("priority")} label="priority">
-            {PRIORITIES.find((p) => p.value === parsed.priority)?.label}
+          <Chip icon={<Flag size={14} strokeWidth={2} />} onRemove={() => off("priority")} label={t("priority")}>
+            {t(PRIORITIES.find((p) => p.value === parsed.priority)?.label ?? "")}
           </Chip>
         )}
         {parsedProject && (
           <Chip
             icon={<span className="h-2 w-2 rounded-full" style={{ background: parsedProject.color }} />}
             onRemove={() => off("project")}
-            label="project"
+            label={t("project")}
           >
             {parsedProject.name}
           </Chip>
         )}
         {!text && (
           <p id="qa-hint" className="text-xs text-muted">
-            Try “ศุกร์หน้า บ่าย 2”, “tomorrow 9am”, #project or !1 for urgent. You can sort it later.
+            {t("Try “ศุกร์หน้า บ่าย 2”, “tomorrow 9am”, #project or !1 for urgent. You can sort it later.")}
           </p>
         )}
       </div>
 
       <label className="flex items-center gap-2 text-sm">
-        <span className="text-muted">Save to</span>
+        <span className="text-muted">{t("Save to")}</span>
         {project ? (
           <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: project.color }} />
         ) : (
@@ -137,7 +140,7 @@ function QuickAddForm({ onDone }: { onDone: () => void }) {
           onChange={(e) => setChosen(e.target.value || null)}
           className="h-9 min-w-0 flex-1 rounded-md border border-line bg-paper px-2 text-sm outline-none focus:border-ink"
         >
-          <option value="">Inbox</option>
+          <option value="">{t("Inbox")}</option>
           {projects.map((p) => (
             <option key={p.id} value={p.id}>
               {p.type === "subject" && p.code ? `${p.code} · ${p.name}` : p.name}
@@ -147,9 +150,9 @@ function QuickAddForm({ onDone }: { onDone: () => void }) {
       </label>
 
       <div className="pb-safe flex items-center justify-between gap-2 pt-1">
-        <span className="hidden text-xs text-muted sm:inline">Enter to add, Esc to close</span>
+        <span className="hidden text-xs text-muted sm:inline">{t("Enter to add, Esc to close")}</span>
         <Button type="submit" variant="primary" disabled={!text.trim()} className="ml-auto">
-          Add task
+          {t("Add task")}
         </Button>
       </div>
     </form>
@@ -167,14 +170,15 @@ function Chip({
   onRemove: () => void;
   label: string;
 }) {
+  const t = useT();
   return (
     <span className="anim-pop inline-flex h-8 items-center gap-1.5 rounded-full bg-sunken pl-2.5 pr-1 text-[13px]">
       <span className="text-muted">{icon}</span>
       <span>{children}</span>
       <button
         type="button"
-        aria-label={`Don’t use this ${label}`}
-        title="Keep these words in the title instead"
+        aria-label={t("Don’t use this {label}", { label })}
+        title={t("Keep these words in the title instead")}
         onClick={onRemove}
         className="grid h-6 w-6 place-items-center rounded-full text-muted hover:bg-paper hover:text-ink"
       >

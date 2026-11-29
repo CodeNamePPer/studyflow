@@ -2,6 +2,7 @@
 
 import { Dialog } from "./Dialog";
 import { Button } from "./Button";
+import { useT } from "@/lib/i18n/useT";
 
 export function ConfirmDialog({
   open,
@@ -18,6 +19,7 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onClose: () => void;
 }) {
+  const t = useT();
   return (
     <Dialog
       open={open}
@@ -27,7 +29,7 @@ export function ConfirmDialog({
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button
             variant="primary"

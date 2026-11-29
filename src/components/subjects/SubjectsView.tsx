@@ -16,10 +16,12 @@ import { useUniverseStore } from "@/store/useUniverseStore";
 import { Countdown, timeRange } from "./parts";
 import { SemesterDialog } from "./SemesterDialog";
 import { SubjectDialog } from "./SubjectDialog";
+import { plural, useT } from "@/lib/i18n/useT";
 
 const NONE = "__none";
 
 export function SubjectsView() {
+  const t = useT();
   const router = useRouter();
   const ready = useUniverseStore((s) => s.ready);
   const universes = useUniverseStore((s) => s.universes);
@@ -49,15 +51,15 @@ export function SubjectsView() {
     <div className="mx-auto w-full max-w-[880px] px-5 pb-16 pt-10 sm:px-8 lg:pt-14">
       <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em]">Subjects</h1>
-          <p className="mt-1 text-[15px] text-muted">Classes, assignments and exams for each subject this semester.</p>
+          <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em]">{t("Subjects")}</h1>
+          <p className="mt-1 text-[15px] text-muted">{t("Classes, assignments and exams for each subject this semester.")}</p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <Link href="/projects" className="flex h-9 items-center gap-1.5 rounded-md px-3 text-sm text-muted hover:bg-ink/5 hover:text-ink lg:hidden">
-            <FolderKanban size={16} strokeWidth={2} /> Projects
+            <FolderKanban size={16} strokeWidth={2} /> {t("Projects")}
           </Link>
           <Button variant="primary" onClick={() => setNewSubject(true)}>
-            <Plus size={16} strokeWidth={2} /> New subject
+            <Plus size={16} strokeWidth={2} /> {t("New subject")}
           </Button>
         </div>
       </header>
@@ -69,7 +71,7 @@ export function SubjectsView() {
           {semesterList.length > 0 ? (
             <>
               <label className="sr-only" htmlFor="semester">
-                Semester
+                {t("Semester")}
               </label>
               <select
                 id="semester"
@@ -80,10 +82,13 @@ export function SubjectsView() {
                 {semesterList.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name}
-                    {m.id === current?.id ? " (current)" : ""}
+                    {m.id === current?.id ? t(" (current)") : ""}
                   </option>
                 ))}
-                <option value={NONE}>Not in a semester{unassigned.length ? ` (${unassigned.length})` : ""}</option>
+                <option value={NONE}>
+                  {t("Not in a semester")}
+                  {unassigned.length ? ` (${unassigned.length})` : ""}
+                </option>
               </select>
               {semester && (
                 <>
@@ -91,20 +96,20 @@ export function SubjectsView() {
                     {formatDate(semester.startsOn, { day: "numeric", month: "short" })} –{" "}
                     {formatDate(semester.endsOn, { day: "numeric", month: "short", year: "numeric" })}
                   </span>
-                  <Button size="sm" variant="ghost" onClick={() => setSemesterDialog(semester)} aria-label={`Edit ${semester.name}`}>
-                    <Pencil size={14} strokeWidth={2} /> Edit
+                  <Button size="sm" variant="ghost" onClick={() => setSemesterDialog(semester)} aria-label={t("Edit {name}", { name: semester.name })}>
+                    <Pencil size={14} strokeWidth={2} /> {t("Edit")}
                   </Button>
                 </>
               )}
               <Button size="sm" variant="ghost" onClick={() => setSemesterDialog("new")}>
-                <Plus size={14} strokeWidth={2} /> Semester
+                <Plus size={14} strokeWidth={2} /> {t("Semester")}
               </Button>
             </>
           ) : (
             <span className="flex flex-wrap items-center gap-2 text-sm text-muted">
-              No semester yet. Add one so weekly classes stop when the term ends.
+              {t("No semester yet. Add one so weekly classes stop when the term ends.")}
               <Button size="sm" onClick={() => setSemesterDialog("new")}>
-                <Plus size={14} strokeWidth={2} /> Add semester
+                <Plus size={14} strokeWidth={2} /> {t("Add semester")}
               </Button>
             </span>
           )}
@@ -122,10 +127,10 @@ export function SubjectsView() {
       {ready && shown.length === 0 && (
         <div className="rounded-[10px] border border-dashed border-line px-5 py-10 text-center">
           <GraduationCap size={28} strokeWidth={1.75} className="mx-auto text-muted" aria-hidden />
-          <p className="mt-3 text-[15px]">{semester ? `No subjects in ${semester.name} yet.` : "No subjects here."}</p>
-          <p className="mt-1 text-sm text-muted">Add one with its weekly classes. Exams and assignments go on its page.</p>
+          <p className="mt-3 text-[15px]">{semester ? t("No subjects in {name} yet.", { name: semester.name }) : t("No subjects here.")}</p>
+          <p className="mt-1 text-sm text-muted">{t("Add one with its weekly classes. Exams and assignments go on its page.")}</p>
           <Button variant="primary" className="mt-4" onClick={() => setNewSubject(true)}>
-            <Plus size={16} strokeWidth={2} /> New subject
+            <Plus size={16} strokeWidth={2} /> {t("New subject")}
           </Button>
         </div>
       )}
@@ -148,15 +153,17 @@ export function SubjectsView() {
       />
       <ConfirmDialog
         open={!!confirmDelete}
-        title="Delete semester?"
-        message={`Subjects in “${confirmDelete?.name}” stay, with their tasks and exams. They just won’t belong to a semester, so their classes repeat every week.`}
-        confirmLabel="Delete semester"
+        title={t("Delete semester?")}
+        message={t("Subjects in “{name}” stay, with their tasks and exams. They just won’t belong to a semester, so their classes repeat every week.", {
+          name: confirmDelete?.name ?? "",
+        })}
+        confirmLabel={t("Delete semester")}
         onClose={() => setConfirmDelete(null)}
         onConfirm={async () => {
           if (!confirmDelete) return;
           await deleteSemester(confirmDelete.id);
           setPicked(null);
-          toast("Semester deleted");
+          toast(t("Semester deleted"));
         }}
       />
     </div>
@@ -164,6 +171,7 @@ export function SubjectsView() {
 }
 
 function SubjectCard({ subject, today, now }: { subject: Universe; today: string | null; now: number | null }) {
+  const t = useT();
   const events = useUniverseStore((s) => s.events);
   const universes = useUniverseStore((s) => s.universes);
   const semesters = useUniverseStore((s) => s.semesters);
@@ -197,17 +205,17 @@ function SubjectCard({ subject, today, now }: { subject: Universe; today: string
             <Clock size={14} strokeWidth={2} aria-hidden className="shrink-0" />
             {next ? (
               <span className="truncate">
-                {next.date === today ? "Today" : WEEKDAYS_SHORT[next.event.weekday ?? 0]} {timeRange(next.event.startTime, next.event.endTime, use24h)}
+                {next.date === today ? t("Today") : t(WEEKDAYS_SHORT[next.event.weekday ?? 0])} {timeRange(next.event.startTime, next.event.endTime, use24h)}
                 {next.event.location || subject.room ? ` · ${next.event.location || subject.room}` : ""}
               </span>
             ) : (
-              <span>No upcoming classes</span>
+              <span>{t("No upcoming classes")}</span>
             )}
           </span>
           <span className="flex items-center gap-2">
             <span className="tabular text-muted">
-              {open.length} open task{open.length === 1 ? "" : "s"}
-              {dueSoon > 0 && <span className="text-danger"> · {dueSoon} due</span>}
+              {plural(t, open.length, "{n} open task", "{n} open tasks")}
+              {dueSoon > 0 && <span className="text-danger"> · {t("{n} due", { n: dueSoon })}</span>}
             </span>
             {exam && today && (
               <span className="ml-auto flex min-w-0 items-center gap-1.5">

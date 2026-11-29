@@ -22,12 +22,15 @@ export function addDaysStr(date: string, n: number) {
 
 export const weekdayOf = (date: string) => at(date).getDay();
 
+type Tr = (key: string, vars?: Record<string, string | number>) => string;
+const defaultTr: Tr = (k, v) => (v ? k.replace(/\{(\w+)\}/g, (m, x: string) => (x in v ? String(v[x]) : m)) : k);
+
 /** "Today", "Tomorrow", "In 5 days", "3 days ago" */
-export function countdownLabel(days: number) {
-  if (days === 0) return "Today";
-  if (days === 1) return "Tomorrow";
-  if (days === -1) return "Yesterday";
-  return days > 0 ? `In ${days} days` : `${-days} days ago`;
+export function countdownLabel(days: number, t: Tr = defaultTr) {
+  if (days === 0) return t("Today");
+  if (days === 1) return t("Tomorrow");
+  if (days === -1) return t("Yesterday");
+  return days > 0 ? t("In {days} days", { days }) : t("{days} days ago", { days: -days });
 }
 
 /** The semester that contains `today`; otherwise the next one to start; otherwise the one that ended last. */

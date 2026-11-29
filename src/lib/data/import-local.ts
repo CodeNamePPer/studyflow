@@ -1,5 +1,6 @@
 "use client";
 
+import { tr } from "@/lib/i18n/useT";
 import type { BackupFile } from "@/lib/types";
 import { useUniverseStore } from "@/store/useUniverseStore";
 import { getRepository, localRepository } from "./index";
@@ -26,12 +27,15 @@ export const countLocal = (d: BackupFile) => ({
   tasks: d.nodes.filter((n) => n.kind === "task").length,
 });
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
 /** "2 projects and 3 Inbox items" */
 export function describeLocal(d: BackupFile) {
   const c = countLocal(d);
-  return [c.projects && plural(c.projects, "project"), c.inbox && plural(c.inbox, "Inbox item")].filter(Boolean).join(" and ");
+  return [
+    c.projects && tr(c.projects === 1 ? "{n} project" : "{n} projects", { n: c.projects }),
+    c.inbox && tr(c.inbox === 1 ? "{n} Inbox item" : "{n} Inbox items", { n: c.inbox }),
+  ]
+    .filter(Boolean)
+    .join(tr(" and "));
 }
 
 /** Copy them into the signed-in account. The browser copy stays untouched as a backup. */

@@ -15,6 +15,8 @@ import { useSettings, type CanvasBg, type MotionLevel } from "@/store/useSetting
 import { toast } from "@/store/useToast";
 import { useUI, type SettingsTab } from "@/store/useUI";
 import { useUniverseStore } from "@/store/useUniverseStore";
+import { LANGS, type Lang } from "@/lib/i18n";
+import { useT } from "@/lib/i18n/useT";
 
 const TABS: { id: SettingsTab; label: string }[] = [
   { id: "look", label: "Appearance" },
@@ -37,27 +39,28 @@ function Row({ title, hint, children }: { title: string; hint?: string; children
 
 /** Mounted once in the root layout; opened from any gear button. */
 export function SettingsHost() {
+  const t = useT();
   const { settingsOpen, settingsTab, closeSettings, openSettings } = useUI();
   return (
-    <Dialog open={settingsOpen} onClose={closeSettings} title="Settings" size="lg">
+    <Dialog open={settingsOpen} onClose={closeSettings} title={t("Settings")} size="lg">
       <div
         role="tablist"
-        aria-label="Settings sections"
+        aria-label={t("Settings sections")}
         className="-mx-5 -mt-4 sticky -top-4 z-10 mb-3 flex gap-1 overflow-x-auto border-b border-line bg-paper px-5 py-2.5"
       >
-        {TABS.map((t) => (
+        {TABS.map((tab) => (
           <button
-            key={t.id}
+            key={tab.id}
             type="button"
             role="tab"
-            aria-selected={settingsTab === t.id}
-            onClick={() => openSettings(t.id)}
+            aria-selected={settingsTab === tab.id}
+            onClick={() => openSettings(tab.id)}
             className="relative shrink-0 rounded-md px-3 py-1.5 text-sm font-medium transition-colors hover:text-ink"
           >
-            {settingsTab === t.id && (
+            {settingsTab === tab.id && (
               <motion.span layoutId="settings-tab" className="absolute inset-0 rounded-md bg-ink" transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }} />
             )}
-            <span className={`relative ${settingsTab === t.id ? "text-paper" : "text-muted hover:text-ink"}`}>{t.label}</span>
+            <span className={`relative ${settingsTab === tab.id ? "text-paper" : "text-muted hover:text-ink"}`}>{t(tab.label)}</span>
           </button>
         ))}
       </div>
@@ -75,20 +78,29 @@ export function SettingsHost() {
 }
 
 function LookTab() {
+  const t = useT();
   const s = useSettings();
   const isDark = resolveMode(normalizeTheme(s.theme)) === "dark";
   return (
     <div>
-      <Row title="Mode">
-        <Segmented<ThemeId>
-          label="Mode"
-          value={s.theme}
-          onChange={(theme) => s.set({ theme })}
-          options={THEMES.map((t) => ({ id: t.id, label: t.name }))}
+      <Row title={t("Language")}>
+        <Segmented<Lang>
+          label={t("Language")}
+          value={s.language}
+          onChange={(language) => s.set({ language })}
+          options={LANGS.map((l) => ({ id: l.id, label: l.label }))}
         />
       </Row>
-      <Row title="Highlighter" hint="Marks what needs you now: today, the current time and the task to do first.">
-        <div role="radiogroup" aria-label="Highlighter color" className="flex flex-wrap gap-2">
+      <Row title={t("Mode")}>
+        <Segmented<ThemeId>
+          label={t("Mode")}
+          value={s.theme}
+          onChange={(theme) => s.set({ theme })}
+          options={THEMES.map((theme) => ({ id: theme.id, label: t(theme.name) }))}
+        />
+      </Row>
+      <Row title={t("Highlighter")} hint={t("Marks what needs you now: today, the current time and the task to do first.")}>
+        <div role="radiogroup" aria-label={t("Highlighter color")} className="flex flex-wrap gap-2">
           {HIGHLIGHTERS.map((h) => (
             <button
               key={h.id}
@@ -102,41 +114,41 @@ function LookTab() {
             >
               <span className="relative z-0 px-0.5">
                 <span aria-hidden className="absolute inset-x-0 bottom-0.5 -z-10 h-2 rounded-sm" style={{ background: isDark ? h.dark : h.light }} />
-                {h.name}
+                {t(h.name)}
               </span>
             </button>
           ))}
         </div>
       </Row>
-      <Row title="Card shape" hint="How tasks look on the Plan view. You can still change a single task.">
+      <Row title={t("Card shape")} hint={t("How tasks look on the Plan view. You can still change a single task.")}>
         <ShapePicker value={s.defaultShape} onChange={(v) => v && s.set({ defaultShape: v })} />
       </Row>
-      <Row title="Plan background">
+      <Row title={t("Plan background")}>
         <Segmented<CanvasBg>
-          label="Plan background"
+          label={t("Plan background")}
           value={s.canvasBg}
           onChange={(canvasBg) => s.set({ canvasBg })}
           options={[
-            { id: "dots", label: "Dots" },
-            { id: "grid", label: "Grid" },
-            { id: "plain", label: "Plain" },
+            { id: "dots", label: t("Dots") },
+            { id: "grid", label: t("Grid") },
+            { id: "plain", label: t("Plain") },
           ]}
         />
       </Row>
-      <Row title="Motion" hint="Off removes all animation. Your device’s reduce-motion setting is always respected.">
+      <Row title={t("Motion")} hint={t("Off removes all animation. Your device’s reduce-motion setting is always respected.")}>
         <Segmented<MotionLevel>
-          label="Motion"
+          label={t("Motion")}
           value={s.motion === "off" ? "off" : "subtle"}
           onChange={(motion) => s.set({ motion })}
           options={[
-            { id: "subtle", label: "On" },
-            { id: "off", label: "Off" },
+            { id: "subtle", label: t("On") },
+            { id: "off", label: t("Off") },
           ]}
         />
       </Row>
       <div className="pt-2">
         <Button size="sm" variant="ghost" onClick={() => s.reset()}>
-          <RotateCcw size={15} /> Reset appearance and task settings
+          <RotateCcw size={15} /> {t("Reset appearance and task settings")}
         </Button>
       </div>
     </div>
@@ -144,35 +156,36 @@ function LookTab() {
 }
 
 function TasksTab() {
+  const t = useT();
   const s = useSettings();
   return (
     <div>
-      <Row title="Student mode">
+      <Row title={t("Student mode")}>
         <Toggle
           checked={s.studentMode}
           onChange={(studentMode) => s.set({ studentMode })}
-          label="Show subjects, classes and exams"
-          hint="Turn off if you only use projects. Your subjects stay saved and show up as projects."
+          label={t("Show subjects, classes and exams")}
+          hint={t("Turn off if you only use projects. Your subjects stay saved and show up as projects.")}
         />
       </Row>
-      <Row title="Task order">
+      <Row title={t("Task order")}>
         <Toggle
           checked={s.lockFlow}
           onChange={(lockFlow) => s.set({ lockFlow })}
-          label="Lock tasks until the ones before them are done"
-          hint="Linked tasks show a lock and can’t be started early."
+          label={t("Lock tasks until the ones before them are done")}
+          hint={t("Linked tasks show a lock and can’t be started early.")}
         />
       </Row>
-      <Row title="Working hours" hint="Shown as the open area in the Calendar view. Times outside are shaded.">
+      <Row title={t("Working hours")} hint={t("Shown as the open area in the Calendar view. Times outside are shaded.")}>
         <div className="flex items-center gap-2">
-          <input type="time" value={s.dayStart} onChange={(e) => e.target.value && s.set({ dayStart: e.target.value })} className={`${inputClass} w-32`} aria-label="Work starts" />
-          <span className="text-sm font-medium">to</span>
-          <input type="time" value={s.dayEnd} onChange={(e) => e.target.value && s.set({ dayEnd: e.target.value })} className={`${inputClass} w-32`} aria-label="Work ends" />
+          <input type="time" value={s.dayStart} onChange={(e) => e.target.value && s.set({ dayStart: e.target.value })} className={`${inputClass} w-32`} aria-label={t("Work starts")} />
+          <span className="text-sm font-medium">{t("to")}</span>
+          <input type="time" value={s.dayEnd} onChange={(e) => e.target.value && s.set({ dayEnd: e.target.value })} className={`${inputClass} w-32`} aria-label={t("Work ends")} />
         </div>
       </Row>
-      <Row title="Default task length" hint="Used when you pick a start time or click the calendar.">
+      <Row title={t("Default task length")} hint={t("Used when you pick a start time or click the calendar.")}>
         <Segmented<string>
-          label="Default task length"
+          label={t("Default task length")}
           value={String(s.defaultDuration)}
           onChange={(v) => s.set({ defaultDuration: Number(v) })}
           options={[
@@ -184,24 +197,24 @@ function TasksTab() {
           ]}
         />
       </Row>
-      <Row title="Calendar">
+      <Row title={t("Calendar")}>
         <div className="flex flex-wrap gap-3">
           <Segmented<string>
-            label="Week starts on"
+            label={t("Week starts on")}
             value={String(s.weekStartsOn)}
             onChange={(v) => s.set({ weekStartsOn: Number(v) as 0 | 1 })}
             options={[
-              { id: "1", label: "Monday" },
-              { id: "0", label: "Sunday" },
+              { id: "1", label: t("Monday") },
+              { id: "0", label: t("Sunday") },
             ]}
           />
           <Segmented<string>
-            label="Clock"
+            label={t("Clock")}
             value={s.use24h ? "24" : "12"}
             onChange={(v) => s.set({ use24h: v === "24" })}
             options={[
-              { id: "24", label: "24-hour" },
-              { id: "12", label: "12-hour" },
+              { id: "24", label: t("24-hour") },
+              { id: "12", label: t("12-hour") },
             ]}
           />
         </div>
@@ -211,6 +224,7 @@ function TasksTab() {
 }
 
 function DataTab() {
+  const t = useT();
   const { exportAll, importAll } = useUniverseStore.getState();
   const fileRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<BackupFile | null>(null);
@@ -223,7 +237,7 @@ function DataTab() {
     a.download = `todo-universe-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
-    toast("Backup saved", "success");
+    toast(t("Backup saved"), "success");
   };
 
   const onFile = async (file: File) => {
@@ -232,19 +246,19 @@ function DataTab() {
       if (data.app !== "todo-universe" || !Array.isArray(data.universes)) throw new Error("bad file");
       setPending(data);
     } catch {
-      toast("That file isn’t a TODO UNIVERSE backup.", "error");
+      toast(t("That file isn’t a TODO UNIVERSE backup."), "error");
     }
   };
 
   return (
     <div>
-      <Row title="Back up" hint="Everything is saved in this browser. Download a copy to keep it safe or move it to another device.">
+      <Row title={t("Back up")} hint={t("Everything is saved in this browser. Download a copy to keep it safe or move it to another device.")}>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" onClick={doExport}>
-            <Download size={16} /> Download backup
+            <Download size={16} /> {t("Download backup")}
           </Button>
           <Button size="sm" onClick={() => fileRef.current?.click()}>
-            <Upload size={16} /> Restore from file
+            <Upload size={16} /> {t("Restore from file")}
           </Button>
           <input
             ref={fileRef}
@@ -261,14 +275,14 @@ function DataTab() {
       </Row>
       <ConfirmDialog
         open={!!pending}
-        title="Restore backup?"
-        message={`This replaces everything here with the ${pending?.universes.length ?? 0} project(s) from the backup.`}
-        confirmLabel="Replace and restore"
+        title={t("Restore backup?")}
+        message={t("This replaces everything here with the {n} project(s) from the backup.", { n: pending?.universes.length ?? 0 })}
+        confirmLabel={t("Replace and restore")}
         onClose={() => setPending(null)}
         onConfirm={async () => {
           if (!pending) return;
           await importAll(pending, "replace");
-          toast("Backup restored", "success");
+          toast(t("Backup restored"), "success");
         }}
       />
     </div>

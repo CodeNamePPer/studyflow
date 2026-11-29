@@ -1,12 +1,14 @@
 "use client";
 
 import { MapPin } from "lucide-react";
+import { useT } from "@/lib/i18n/useT";
 import { countdownLabel, daysBetween } from "@/lib/study";
 import { formatDate, formatTime } from "@/lib/time";
 import type { StudyEvent, Universe } from "@/lib/types";
 
 /** Exam countdown pill. Within a week it gets the highlighter, since that's what needs attention now. */
 export function Countdown({ date, today, className = "" }: { date: string; today: string; className?: string }) {
+  const t = useT();
   const days = daysBetween(today, date);
   const soon = days <= 7;
   return (
@@ -15,7 +17,7 @@ export function Countdown({ date, today, className = "" }: { date: string; today
         soon ? "highlight text-ink" : "bg-sunken text-muted"
       } ${className}`}
     >
-      {countdownLabel(days)}
+      {countdownLabel(days, t)}
     </span>
   );
 }

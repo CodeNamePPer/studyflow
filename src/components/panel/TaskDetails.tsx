@@ -7,6 +7,7 @@ import { useState } from "react";
 import { PRIORITIES, type ChecklistItem, type Priority, type TaskNode } from "@/lib/types";
 import { SUBMISSION_STEPS } from "@/lib/study";
 import { useUniverseStore } from "@/store/useUniverseStore";
+import { useT } from "@/lib/i18n/useT";
 
 /** Priority color: only the top two get a color, the rest stay quiet. */
 export const priorityTone = (p: Priority) => (p === 1 ? "text-danger" : p === 2 ? "text-warning" : "text-muted");
@@ -17,36 +18,37 @@ export const formatEstimate = (min: number) =>
 
 /** Priority and time estimate, side by side. Both optional. */
 export function PriorityEstimate({ node }: { node: TaskNode }) {
+  const t = useT();
   const updateNode = useUniverseStore((s) => s.updateNode);
   return (
     <div className="grid grid-cols-2 gap-2">
       <label className="space-y-1">
         <span className="flex items-center gap-1 text-[11px] font-medium text-muted">
-          <Flag size={12} strokeWidth={2} /> Priority
+          <Flag size={12} strokeWidth={2} /> {t("Priority")}
         </span>
         <select
           value={node.priority}
           onChange={(e) => updateNode(node.id, { priority: Number(e.target.value) as Priority })}
           className={`h-9 w-full rounded-md border border-line bg-paper px-2 text-sm outline-none focus:border-ink ${priorityTone(node.priority)}`}
         >
-          <option value={0}>None</option>
+          <option value={0}>{t("None")}</option>
           {PRIORITIES.map((p) => (
             <option key={p.value} value={p.value}>
-              {p.label}
+              {t(p.label)}
             </option>
           ))}
         </select>
       </label>
       <label className="space-y-1">
         <span className="flex items-center gap-1 text-[11px] font-medium text-muted">
-          <Timer size={12} strokeWidth={2} /> Takes about
+          <Timer size={12} strokeWidth={2} /> {t("Takes about")}
         </span>
         <select
           value={node.estimateMin ?? ""}
           onChange={(e) => updateNode(node.id, { estimateMin: e.target.value ? Number(e.target.value) : null })}
           className="h-9 w-full rounded-md border border-line bg-paper px-2 text-sm outline-none focus:border-ink"
         >
-          <option value="">Not sure</option>
+          <option value="">{t("Not sure")}</option>
           {[...new Set([...ESTIMATES, ...(node.estimateMin ? [node.estimateMin] : [])])]
             .sort((a, b) => a - b)
             .map((m) => (
@@ -62,9 +64,10 @@ export function PriorityEstimate({ node }: { node: TaskNode }) {
 
 /** Marks a task as something to hand in, and offers ready-made hand-in steps. */
 export function AssignmentToggle({ node }: { node: TaskNode }) {
+  const t = useT();
   const updateNode = useUniverseStore((s) => s.updateNode);
   const on = node.taskType === "assignment";
-  const missing = SUBMISSION_STEPS.filter((t) => !node.checklist.some((c) => c.text === t));
+  const missing = SUBMISSION_STEPS.filter((step) => !node.checklist.some((c) => c.text === step || c.text === t(step)));
   return (
     <div className="flex flex-wrap items-center gap-2">
       <label className="flex cursor-pointer items-center gap-2 text-sm">
@@ -75,17 +78,17 @@ export function AssignmentToggle({ node }: { node: TaskNode }) {
           className="h-4 w-4 cursor-pointer accent-[var(--ink)]"
         />
         <GraduationCap size={15} strokeWidth={2} className="text-muted" aria-hidden />
-        Assignment (something to hand in)
+        {t("Assignment (something to hand in)")}
       </label>
       {on && missing.length > 0 && (
         <button
           type="button"
           onClick={() =>
-            updateNode(node.id, { checklist: [...node.checklist, ...missing.map((text) => ({ id: nanoid(10), text, done: false }))] })
+            updateNode(node.id, { checklist: [...node.checklist, ...missing.map((text) => ({ id: nanoid(10), text: t(text), done: false }))] })
           }
           className="ml-auto flex items-center gap-1 rounded-full border border-line px-2.5 py-0.5 text-xs font-medium hover:bg-ink/5"
         >
-          <ListPlus size={13} strokeWidth={2} /> Add hand-in steps
+          <ListPlus size={13} strokeWidth={2} /> {t("Add hand-in steps")}
         </button>
       )}
     </div>
@@ -94,6 +97,7 @@ export function AssignmentToggle({ node }: { node: TaskNode }) {
 
 /** Small steps inside a task. Enter adds the next one; Backspace on an empty step removes it. */
 export function Checklist({ node }: { node: TaskNode }) {
+  const t = useT();
   const updateNode = useUniverseStore((s) => s.updateNode);
   const [draft, setDraft] = useState("");
   const items = node.checklist;
@@ -110,7 +114,7 @@ export function Checklist({ node }: { node: TaskNode }) {
   return (
     <section className="space-y-1.5">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold">Checklist</span>
+        <span className="text-xs font-semibold">{t("Checklist")}</span>
         {items.length > 0 && (
           <span className="tabular text-xs text-muted">
             {done}/{items.length}
@@ -138,13 +142,13 @@ export function Checklist({ node }: { node: TaskNode }) {
               <input
                 type="checkbox"
                 checked={item.done}
-                aria-label={item.done ? `Mark “${item.text}” not done` : `Mark “${item.text}” done`}
+                aria-label={item.done ? t("Mark “{text}” not done", { text: item.text }) : t("Mark “{text}” done", { text: item.text })}
                 onChange={() => save(items.map((i) => (i.id === item.id ? { ...i, done: !i.done } : i)))}
                 className="h-4 w-4 shrink-0 cursor-pointer accent-[var(--success)]"
               />
               <input
                 value={item.text}
-                aria-label="Step"
+                aria-label={t("Step")}
                 onChange={(e) => save(items.map((i) => (i.id === item.id ? { ...i, text: e.target.value } : i)))}
                 onKeyDown={(e) => {
                   if (e.key === "Backspace" && !item.text) {
@@ -156,7 +160,7 @@ export function Checklist({ node }: { node: TaskNode }) {
               />
               <button
                 type="button"
-                aria-label={`Remove “${item.text}”`}
+                aria-label={t("Remove “{text}”", { text: item.text })}
                 onClick={() => save(items.filter((i) => i.id !== item.id))}
                 className="grid h-7 w-7 shrink-0 place-items-center rounded text-muted opacity-0 hover:bg-paper hover:text-ink focus:opacity-100 group-hover:opacity-100"
               >
@@ -177,8 +181,8 @@ export function Checklist({ node }: { node: TaskNode }) {
         <input
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder={items.length ? "Add another step" : "Break it into steps"}
-          aria-label="New step"
+          placeholder={items.length ? t("Add another step") : t("Break it into steps")}
+          aria-label={t("New step")}
           className="h-8 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
         />
       </form>

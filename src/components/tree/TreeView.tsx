@@ -22,6 +22,7 @@ import { ContextMenu, type MenuItem } from "./ContextMenu";
 import { edgeTypes, type EdgeState, type InkFlowEdge } from "./InkEdge";
 import { nodeTypes, TASK_W, type TaskFlowNode } from "./nodes";
 import type { WorkspaceApi } from "./Workspace";
+import { useT } from "@/lib/i18n/useT";
 
 const isTyping = (el: EventTarget | null) =>
   el instanceof HTMLElement && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
@@ -29,6 +30,7 @@ const isTyping = (el: EventTarget | null) =>
 type Menu = { x: number; y: number; kind: "node" | "edge"; id: string } | null;
 
 export function TreeView({ api }: { api: WorkspaceApi }) {
+  const t = useT();
   const { universe, nodes: uNodes, edges: uEdges, blocked, matches, selectedId, open, addTask, requestDelete } = api;
   const rf = useReactFlow<TaskFlowNode, InkFlowEdge>();
   const isDesktop = useIsDesktop();
@@ -71,15 +73,15 @@ export function TreeView({ api }: { api: WorkspaceApi }) {
         .filter((e) => !hidden.has(e.source) && !hidden.has(e.target))
         .map((e) => {
           const s = byId.get(e.source);
-          const t = byId.get(e.target);
+          const tgt = byId.get(e.target);
           const state: EdgeState =
             e.kind === "group"
               ? "group"
-              : t && blocked.has(t.id)
+              : tgt && blocked.has(tgt.id)
                 ? "blocked"
-                : t?.status === "done"
+                : tgt?.status === "done"
                   ? "done"
-                  : t?.status === "doing"
+                  : tgt?.status === "doing"
                     ? "doing"
                     : "open";
           return {
@@ -88,7 +90,7 @@ export function TreeView({ api }: { api: WorkspaceApi }) {
             target: e.target,
             type: "ink",
             deletable: false,
-            data: { state, dimmed: !!(s && t) && (!matches(s) || !matches(t)) },
+            data: { state, dimmed: !!(s && tgt) && (!matches(s) || !matches(tgt)) },
           };
         }),
     [uEdges, hidden, byId, matches, blocked],
@@ -157,12 +159,12 @@ export function TreeView({ api }: { api: WorkspaceApi }) {
       if (selNodes.length) requestDelete(selNodes);
       else if (selEdges.length) {
         deleteEdges(selEdges);
-        toast(selEdges.length > 1 ? "Links removed" : "Link removed");
+        toast(selEdges.length > 1 ? t("Links removed") : t("Link removed"));
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [nodes, edges, requestDelete, deleteEdges]);
+  }, [nodes, edges, requestDelete, deleteEdges, t]);
 
   const actions = useMemo<CanvasActions>(() => ({ addChild, open }), [addChild, open]);
 
@@ -171,12 +173,12 @@ export function TreeView({ api }: { api: WorkspaceApi }) {
     if (menu.kind === "edge")
       return [
         {
-          label: "Remove link",
+          label: t("Remove link"),
           icon: <Unlink size={16} />,
           danger: true,
           onSelect: () => {
             deleteEdges([menu.id]);
-            toast("Link removed");
+            toast(t("Link removed"));
           },
         },
       ];
@@ -184,19 +186,19 @@ export function TreeView({ api }: { api: WorkspaceApi }) {
     if (!n) return [];
     const hasKids = childIds(n.id, uEdges).length > 0;
     const items: MenuItem[] = [
-      { label: "Open page", icon: <FileText size={16} />, onSelect: () => open(n.id) },
-      { label: "Add next task", icon: <Plus size={16} />, onSelect: () => addChild(n.id) },
+      { label: t("Open page"), icon: <FileText size={16} />, onSelect: () => open(n.id) },
+      { label: t("Add next task"), icon: <Plus size={16} />, onSelect: () => addChild(n.id) },
     ];
     if (hasKids)
       items.push({
-        label: n.collapsed ? "Expand branch" : "Collapse branch",
+        label: n.collapsed ? t("Expand branch") : t("Collapse branch"),
         icon: n.collapsed ? <ChevronsUpDown size={16} /> : <ChevronsDownUp size={16} />,
         onSelect: () => updateNode(n.id, { collapsed: !n.collapsed }),
       });
     if (n.kind !== "main")
-      items.push({ label: "Delete task", icon: <Trash2 size={16} />, danger: true, onSelect: () => requestDelete([n.id]) });
+      items.push({ label: t("Delete task"), icon: <Trash2 size={16} />, danger: true, onSelect: () => requestDelete([n.id]) });
     return items;
-  }, [menu, byId, uEdges, deleteEdges, open, addChild, updateNode, requestDelete]);
+  }, [menu, byId, uEdges, deleteEdges, open, addChild, updateNode, requestDelete, t]);
 
   return (
     <CanvasActionsContext.Provider value={actions}>
@@ -269,8 +271,8 @@ export function TreeView({ api }: { api: WorkspaceApi }) {
 
         {uNodes.length <= 1 && (
           <p className="pointer-events-none absolute inset-x-0 top-6 mx-auto w-fit max-w-[90%] rounded-2xl border border-line bg-paper px-4 py-2 text-center text-sm font-medium text-ink shadow-ink">
-            Press + on the Main node to add your first task
-            <span className="hidden lg:inline">, or double-click anywhere to start a new branch</span>.
+            {t("Press + on the Main node to add your first task")}
+            <span className="hidden lg:inline">{t(", or double-click anywhere to start a new branch")}</span>.
           </p>
         )}
       </div>

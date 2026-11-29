@@ -14,6 +14,7 @@ import { isOverdue, toDateStr } from "@/lib/time";
 import { useUI } from "@/store/useUI";
 import { useUniverseStore } from "@/store/useUniverseStore";
 import { AccountStatus } from "./AccountStatus";
+import { useT } from "@/lib/i18n/useT";
 
 function NavLink({ href, active, children }: { href: string; active: boolean; children: React.ReactNode }) {
   return (
@@ -50,6 +51,7 @@ function SpaceLink({ space, href, pathname, due }: { space: Universe; href: stri
 }
 
 export function Sidebar() {
+  const t = useT();
   const pathname = usePathname();
   const router = useRouter();
   const universes = useUniverseStore((s) => s.universes);
@@ -59,6 +61,8 @@ export function Sidebar() {
   const openSettings = useUI((s) => s.openSettings);
   const semesters = useUniverseStore((s) => s.semesters);
   const studentMode = useSettings((s) => s.studentMode);
+  const language = useSettings((s) => s.language);
+  const setSettings = useSettings((s) => s.set);
   const [creating, setCreating] = useState(false);
   const [creatingSubject, setCreatingSubject] = useState(false);
   const now = useNow();
@@ -94,6 +98,15 @@ export function Sidebar() {
     <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-line bg-sunken px-3 py-4 lg:flex">
       <div className="mb-5 flex items-center justify-between px-2.5">
         <span className="text-[15px] font-semibold">StudyFlow</span>
+        <button
+          type="button"
+          onClick={() => setSettings({ language: language === "th" ? "en" : "th" })}
+          aria-label={t("Switch language")}
+          title={t("Switch language")}
+          className="rounded border border-line bg-paper px-1.5 py-0.5 text-[11px] font-semibold text-muted transition-colors hover:border-ink/40 hover:text-ink"
+        >
+          {language === "th" ? "TH" : "EN"}
+        </button>
       </div>
 
       <button
@@ -102,29 +115,29 @@ export function Sidebar() {
         className="mb-4 flex h-9 items-center gap-2 rounded-md bg-ink px-3 text-sm font-medium text-paper transition-colors hover:bg-ink/85"
       >
         <Plus size={16} strokeWidth={2} />
-        Add task
+        {t("Add task")}
         <kbd className="ml-auto rounded border border-paper/25 px-1.5 text-[11px] font-normal text-paper/70">Q</kbd>
       </button>
 
-      <nav aria-label="Main" className="space-y-0.5">
+      <nav aria-label={t("Main")} className="space-y-0.5">
         <NavLink href="/" active={pathname === "/"}>
           <CalendarCheck2 size={16} strokeWidth={2} />
-          Today
+          {t("Today")}
         </NavLink>
         <NavLink href="/inbox" active={pathname === "/inbox"}>
           <Inbox size={16} strokeWidth={2} />
-          Inbox
+          {t("Inbox")}
           {inboxCount > 0 && <span className="tabular ml-auto text-xs text-muted">{inboxCount}</span>}
         </NavLink>
         {studentMode && (
           <NavLink href="/subjects" active={pathname === "/subjects"}>
             <GraduationCap size={16} strokeWidth={2} />
-            Subjects
+            {t("Subjects")}
           </NavLink>
         )}
         <NavLink href="/projects" active={pathname === "/projects"}>
           <FolderKanban size={16} strokeWidth={2} />
-          Projects
+          {t("Projects")}
         </NavLink>
       </nav>
 
@@ -132,11 +145,11 @@ export function Sidebar() {
         {studentMode && (
           <>
             <div className="mb-1 flex items-center justify-between px-2.5">
-              <span className="text-xs text-muted">{current ? current.name : "Your subjects"}</span>
+              <span className="text-xs text-muted">{current ? current.name : t("Your subjects")}</span>
               <button
                 type="button"
-                aria-label="New subject"
-                title="New subject"
+                aria-label={t("New subject")}
+                title={t("New subject")}
                 onClick={() => setCreatingSubject(true)}
                 className="grid h-6 w-6 place-items-center rounded text-muted hover:bg-paper hover:text-ink"
               >
@@ -147,16 +160,16 @@ export function Sidebar() {
               {subjects.map((s) => (
                 <SpaceLink key={s.id} space={s} href={`/subjects/${s.id}`} pathname={pathname} due={dueCount.get(s.id) ?? 0} />
               ))}
-              {subjects.length === 0 && <li className="px-2.5 text-xs text-muted">No subjects yet.</li>}
+              {subjects.length === 0 && <li className="px-2.5 text-xs text-muted">{t("No subjects yet.")}</li>}
             </ul>
           </>
         )}
         <div className="mb-1 flex items-center justify-between px-2.5">
-          <span className="text-xs text-muted">Your projects</span>
+          <span className="text-xs text-muted">{t("Your projects")}</span>
           <button
             type="button"
-            aria-label="New project"
-            title="New project"
+            aria-label={t("New project")}
+            title={t("New project")}
             onClick={() => setCreating(true)}
             className="grid h-6 w-6 place-items-center rounded text-muted hover:bg-paper hover:text-ink"
           >
@@ -167,7 +180,7 @@ export function Sidebar() {
           {projects.map((p) => (
             <SpaceLink key={p.id} space={p} href={`/projects/${p.id}`} pathname={pathname} due={dueCount.get(p.id) ?? 0} />
           ))}
-          {projects.length === 0 && <li className="px-2.5 text-xs text-muted">No projects yet.</li>}
+          {projects.length === 0 && <li className="px-2.5 text-xs text-muted">{t("No projects yet.")}</li>}
         </ul>
       </div>
 
@@ -179,7 +192,7 @@ export function Sidebar() {
           className="flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-sm text-muted hover:bg-paper/60 hover:text-ink"
         >
           <Settings2 size={16} strokeWidth={2} />
-          Settings
+          {t("Settings")}
         </button>
       </div>
 

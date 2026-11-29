@@ -12,27 +12,29 @@ import { useAuth } from "@/store/useAuth";
 import { toast } from "@/store/useToast";
 import { useUI } from "@/store/useUI";
 import { useUniverseStore } from "@/store/useUniverseStore";
+import { plural, useT } from "@/lib/i18n/useT";
 
 export function AccountView() {
+  const t = useT();
   const status = useAuth((s) => s.status);
   const openSettings = useUI((s) => s.openSettings);
   return (
     <div className="mx-auto w-full max-w-[560px] px-5 pb-16 pt-10 sm:px-8 lg:pt-14">
-      <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em]">Account</h1>
+      <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em]">{t("Account")}</h1>
       {!syncConfigured ? (
         <p className="mt-3 text-[15px] text-muted">
-          Sync isn’t set up for this copy of StudyFlow. Your tasks are saved in this browser. To turn sync on, add the
-          Clerk and Supabase settings to <code className="rounded bg-sunken px-1">.env.local</code>.
+          {t("Sync isn’t set up for this copy of StudyFlow. Your tasks are saved in this browser. To turn sync on, add the Clerk and Supabase settings to")}{" "}
+          <code className="rounded bg-sunken px-1">.env.local</code>.
         </p>
       ) : status === "loading" ? (
-        <p className="mt-3 text-sm text-muted">Checking your sign-in…</p>
+        <p className="mt-3 text-sm text-muted">{t("Checking your sign-in…")}</p>
       ) : status === "signed-in" ? (
         <SignedIn />
       ) : (
         <SignIn />
       )}
       <Button variant="ghost" className="mt-8 lg:hidden" onClick={() => openSettings()}>
-        <Settings2 size={16} strokeWidth={2} /> Settings
+        <Settings2 size={16} strokeWidth={2} /> {t("Settings")}
       </Button>
     </div>
   );
@@ -41,11 +43,12 @@ export function AccountView() {
 type Provider = "oauth_google" | "oauth_github";
 
 function SignIn() {
+  const t = useT();
   const params = useSearchParams();
   const { signIn, fetchStatus } = useSignIn();
   const [busy, setBusy] = useState<Provider | null>(null);
   const [error, setError] = useState(
-    params.get("error") === "sso" ? "Sign-in didn’t finish. Try again, or pick the other account type." : "",
+    params.get("error") === "sso" ? t("Sign-in didn’t finish. Try again, or pick the other account type.") : "",
   );
 
   const start = async (strategy: Provider) => {
@@ -59,7 +62,7 @@ function SignIn() {
     // On success the browser is already leaving for Google or GitHub.
     if (error) {
       setBusy(null);
-      setError(`Couldn’t start sign-in: ${error.longMessage ?? error.message}`);
+      setError(t("Couldn’t start sign-in: {msg}", { msg: error.longMessage ?? error.message }));
     }
   };
 
@@ -68,18 +71,18 @@ function SignIn() {
   return (
     <>
       <p className="mt-3 text-[15px] text-muted">
-        Sign in to keep your tasks in sync between your phone and computer. Right now they’re saved only in this browser.
+        {t("Sign in to keep your tasks in sync between your phone and computer. Right now they’re saved only in this browser.")}
       </p>
       <div className="mt-6 space-y-2.5">
         <Button className="h-11 w-full justify-center text-[15px]" disabled={disabled} onClick={() => void start("oauth_google")}>
-          <GoogleMark /> {busy === "oauth_google" ? "Opening Google…" : "Continue with Google"}
+          <GoogleMark /> {busy === "oauth_google" ? t("Opening Google…") : t("Continue with Google")}
         </Button>
         <Button className="h-11 w-full justify-center text-[15px]" disabled={disabled} onClick={() => void start("oauth_github")}>
-          <GitHubMark /> {busy === "oauth_github" ? "Opening GitHub…" : "Continue with GitHub"}
+          <GitHubMark /> {busy === "oauth_github" ? t("Opening GitHub…") : t("Continue with GitHub")}
         </Button>
         {error && <p className="pt-1 text-sm text-danger">{error}</p>}
         <p className="pt-1 text-xs text-muted">
-          No new password. Use your Gmail or GitHub account; a new account is created the first time you sign in.
+          {t("No new password. Use your Gmail or GitHub account; a new account is created the first time you sign in.")}
         </p>
       </div>
     </>
@@ -106,6 +109,7 @@ function GitHubMark() {
 }
 
 function SignedIn() {
+  const t = useT();
   const { email, sync, pending } = useAuth();
   const { signOut } = useClerk();
   const universes = useUniverseStore((s) => s.universes);
@@ -128,18 +132,20 @@ function SignedIn() {
 
   const syncLabel =
     sync === "offline"
-      ? `You’re offline. ${pending || "No"} change${pending === 1 ? "" : "s"} will sync when you’re back online.`
+      ? pending === 0
+        ? t("You’re offline. No changes will sync when you’re back online.")
+        : plural(t, pending, "You’re offline. {n} change will sync when you’re back online.", "You’re offline. {n} changes will sync when you’re back online.")
       : sync === "error"
-        ? "Some changes couldn’t sync. StudyFlow keeps retrying."
+        ? t("Some changes couldn’t sync. StudyFlow keeps retrying.")
         : pending || sync === "syncing"
-          ? "Saving your latest changes…"
-          : "Everything is saved to your account.";
+          ? t("Saving your latest changes…")
+          : t("Everything is saved to your account.");
   const SyncIcon = sync === "offline" || sync === "error" ? CloudOff : pending || sync === "syncing" ? RefreshCw : CloudUpload;
 
   return (
     <div className="mt-6 space-y-4">
       <section className="rounded-[10px] border border-line bg-paper p-5">
-        <p className="text-sm text-muted">Signed in as</p>
+        <p className="text-sm text-muted">{t("Signed in as")}</p>
         <p className="mt-0.5 text-[15px] font-medium">{email}</p>
         <p className="mt-4 flex items-start gap-2 text-sm">
           <SyncIcon size={16} strokeWidth={2} className={`mt-0.5 shrink-0 ${sync === "error" ? "text-danger" : "text-muted"}`} />
@@ -149,10 +155,11 @@ function SignedIn() {
 
       {local && (
         <section className="rounded-[10px] border border-line bg-paper p-5">
-          <p className="text-[15px] font-medium">Tasks saved in this browser</p>
+          <p className="text-[15px] font-medium">{t("Tasks saved in this browser")}</p>
           <p className="mt-1 text-sm text-muted">
-            {describeLocal(local)} from before you signed in {countLocal(local).projects + countLocal(local).inbox === 1 ? "isn’t" : "aren’t"} in
-            your account yet.
+            {countLocal(local).projects + countLocal(local).inbox === 1
+              ? t("{items} from before you signed in isn’t in your account yet.", { items: describeLocal(local) })
+              : t("{items} from before you signed in aren’t in your account yet.", { items: describeLocal(local) })}
           </p>
           <Button
             className="mt-4"
@@ -161,16 +168,16 @@ function SignedIn() {
               setBusy(true);
               try {
                 await copyIntoAccount(local);
-                toast("Copied to your account", "success");
+                toast(t("Copied to your account"), "success");
               } catch (e) {
                 console.error(e);
-                toast("Couldn’t copy your projects. Nothing was lost; try again.", "error");
+                toast(t("Couldn’t copy your projects. Nothing was lost; try again."), "error");
               } finally {
                 setBusy(false);
               }
             }}
           >
-            <Upload size={16} strokeWidth={2} /> {busy ? "Copying…" : "Copy to my account"}
+            <Upload size={16} strokeWidth={2} /> {busy ? t("Copying…") : t("Copy to my account")}
           </Button>
         </section>
       )}
@@ -179,10 +186,10 @@ function SignedIn() {
         variant="ghost"
         onClick={async () => {
           await signOut({ redirectUrl: "/login" });
-          toast("Signed out. Tasks from this browser are shown again.");
+          toast(t("Signed out. Tasks from this browser are shown again."));
         }}
       >
-        <LogOut size={16} strokeWidth={2} /> Sign out
+        <LogOut size={16} strokeWidth={2} /> {t("Sign out")}
       </Button>
     </div>
   );

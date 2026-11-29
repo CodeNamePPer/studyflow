@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { X } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
+import { useT } from "@/lib/i18n/useT";
 
 export function Dialog({
   open,
@@ -21,6 +22,7 @@ export function Dialog({
   size?: "md" | "lg";
   zIndex?: string;
 }) {
+  const t = useT();
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -55,7 +57,7 @@ export function Dialog({
               <h2 className="font-sfx text-lg">{title}</h2>
               <button
                 type="button"
-                aria-label="Close"
+                aria-label={t("Close")}
                 onClick={onClose}
                 className="grid h-9 w-9 place-items-center rounded-md hover:bg-ink/5"
               >

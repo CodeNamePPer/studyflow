@@ -9,6 +9,7 @@ import { todayStr } from "@/lib/time";
 import type { Semester } from "@/lib/types";
 import { toast } from "@/store/useToast";
 import { useUniverseStore } from "@/store/useUniverseStore";
+import { useT } from "@/lib/i18n/useT";
 
 /** Create or edit a semester: a name and the days it runs. */
 export function SemesterDialog({
@@ -24,8 +25,9 @@ export function SemesterDialog({
   onSaved?: (id: string) => void;
   onDelete?: () => void;
 }) {
+  const t = useT();
   return (
-    <Dialog open={open} onClose={onClose} title={initial ? "Edit semester" : "New semester"}>
+    <Dialog open={open} onClose={onClose} title={initial ? t("Edit semester") : t("New semester")}>
       <SemesterForm key={initial?.id ?? "new"} initial={initial} onClose={onClose} onSaved={onSaved} onDelete={onDelete} />
     </Dialog>
   );
@@ -42,6 +44,7 @@ function SemesterForm({
   onSaved?: (id: string) => void;
   onDelete?: () => void;
 }) {
+  const t = useT();
   const { createSemester, updateSemester } = useUniverseStore.getState();
   const [name, setName] = useState(initial?.name ?? "");
   const [startsOn, setStartsOn] = useState(() => initial?.startsOn ?? todayStr());
@@ -59,26 +62,26 @@ function SemesterForm({
         let id = initial?.id;
         if (initial) await updateSemester(initial.id, fields);
         else id = await createSemester(fields);
-        toast(initial ? "Semester saved" : `Semester ${fields.name} added`, "success");
+        toast(initial ? t("Semester saved") : t("Semester {name} added", { name: fields.name }), "success");
         onClose();
         onSaved?.(id!);
       }}
     >
-      <Field label="Name">
+      <Field label={t("Name")}>
         <input
           autoFocus
           className={inputClass}
-          placeholder="e.g. 2/2569 or Spring 2027"
+          placeholder={t("e.g. 2/2569 or Spring 2027")}
           maxLength={60}
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
       </Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="First day">
+        <Field label={t("First day")}>
           <input type="date" className={inputClass} value={startsOn} onChange={(e) => setStartsOn(e.target.value)} />
         </Field>
-        <Field label="Last day">
+        <Field label={t("Last day")}>
           <input
             type="date"
             className={`${inputClass} ${datesOk ? "" : "border-danger"}`}
@@ -88,20 +91,20 @@ function SemesterForm({
           />
         </Field>
       </div>
-      {!datesOk && <p className="text-xs text-danger">The last day has to be on or after the first day.</p>}
-      <p className="text-xs text-muted">Weekly classes show up between these two days, exam weeks included.</p>
+      {!datesOk && <p className="text-xs text-danger">{t("The last day has to be on or after the first day.")}</p>}
+      <p className="text-xs text-muted">{t("Weekly classes show up between these two days, exam weeks included.")}</p>
       <div className="pb-safe flex items-center gap-2 pt-2">
         {initial && onDelete && (
           <Button variant="ghost" className="text-danger" onClick={onDelete}>
-            Delete semester
+            {t("Delete semester")}
           </Button>
         )}
         <span className="flex-1" />
         <Button variant="ghost" onClick={onClose}>
-          Cancel
+          {t("Cancel")}
         </Button>
         <Button type="submit" variant="primary" disabled={!valid}>
-          {initial ? "Save changes" : "Add semester"}
+          {initial ? t("Save changes") : t("Add semester")}
         </Button>
       </div>
     </form>
