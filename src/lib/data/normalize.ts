@@ -118,6 +118,7 @@ export function normalizeNote(raw: Record<string, unknown>): Note {
     kind: NOTE_KIND.has(String(r.kind)) ? (r.kind as Note["kind"]) : "general",
     title: str(r.title),
     plainText: str(r.plainText),
+    cover: typeof r.cover === "string" && r.cover ? r.cover.slice(0, 250_000) : null,
     createdAt: stamp(r.createdAt),
     updatedAt: stamp(r.updatedAt),
   };

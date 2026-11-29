@@ -175,6 +175,7 @@ export const toNoteRow = (n: Note): Row => ({
   title: n.title.slice(0, 200),
   content: n.content ?? null,
   plain_text: n.plainText,
+  ...(n.cover !== undefined ? { cover: n.cover } : {}),
   // only sent for notebooks, so text notes keep syncing with a database that predates the column
   ...(n.format === "notebook" ? { format: "notebook" } : {}),
   created_at: n.createdAt,
@@ -190,6 +191,7 @@ export const fromNoteRow = (r: Row): Note =>
     title: r.title,
     content: r.content ?? null,
     plainText: r.plain_text,
+    cover: r.cover ?? null,
     createdAt: iso(r.created_at),
     updatedAt: iso(r.updated_at),
   });

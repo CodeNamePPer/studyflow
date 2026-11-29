@@ -4,6 +4,8 @@
 -- ---------- notes: text or notebook ----------
 alter table public.notes
   add column format text not null default 'text' check (format in ('text', 'notebook'));
+alter table public.notes
+  add column if not exists cover text check (cover is null or char_length(cover) <= 250000);
 
 -- ---------- notebook pages ----------
 create table public.note_pages (
