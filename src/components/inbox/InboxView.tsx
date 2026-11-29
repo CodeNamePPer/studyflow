@@ -75,7 +75,7 @@ export function InboxView() {
   const addDraft = async () => {
     const text = draft.trim();
     if (!text) return;
-    const p = parseCapture(text, { projects: projects.map((u) => ({ id: u.id, name: u.name })) });
+    const p = parseCapture(text, { projects: projects.map((u) => ({ id: u.id, name: u.name, code: u.type === "subject" ? u.code : "" })) });
     await createNode(p.projectId, {
       patch: { title: p.title || text, date: p.date, startTime: p.startTime, endTime: p.endTime, priority: p.priority },
     });

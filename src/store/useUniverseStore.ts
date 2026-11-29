@@ -1,12 +1,13 @@
 "use client";
 
+import { nanoid } from "nanoid";
 import { create } from "zustand";
 import { getRepository, repositoryReady } from "@/lib/data";
 import type { RemoteChange } from "@/lib/data/synced-repository";
 import { toIconName } from "@/lib/icons";
 import { makeEdge, makeNode, makeSeed, makeUniverse, now } from "@/lib/seed";
 import { blockedSet, childIds, wouldCreateCycle } from "@/lib/task-logic";
-import type { BackupFile, TaskEdge, TaskNode, TaskSource, Universe } from "@/lib/types";
+import type { BackupFile, Semester, StudyEvent, TaskEdge, TaskNode, TaskSource, Universe } from "@/lib/types";
 import { getSettings } from "./useSettings";
 import { toast } from "./useToast";
 
@@ -29,6 +30,8 @@ interface State {
   universes: Record<string, Universe>;
   nodes: Record<string, TaskNode>;
   edges: Record<string, TaskEdge>;
+  semesters: Record<string, Semester>;
+  events: Record<string, StudyEvent>;
   burst: BurstEvent | null;
 
   init: () => Promise<void>;
@@ -37,7 +40,10 @@ interface State {
   /** Merge changes that arrived from another device. */
   applyRemote: (change: RemoteChange) => void;
 
-  createUniverse: (input: Pick<Universe, "name" | "description" | "icon" | "color">) => Promise<string>;
+  createUniverse: (
+    input: Pick<Universe, "name" | "description" | "icon" | "color"> &
+      Partial<Pick<Universe, "type" | "code" | "teacher" | "room" | "semesterId">>,
+  ) => Promise<string>;
   updateUniverse: (id: string, patch: Partial<Universe>) => Promise<void>;
   deleteUniverse: (id: string) => Promise<void>;
 
@@ -62,6 +68,15 @@ interface State {
     group: { key: string; title: string; icon: string; type: TaskSource["type"] },
     tasks: ImportedTask[],
   ) => Promise<{ added: number; updated: number }>;
+
+  createSemester: (input: Pick<Semester, "name" | "startsOn" | "endsOn">) => Promise<string>;
+  updateSemester: (id: string, patch: Partial<Pick<Semester, "name" | "startsOn" | "endsOn">>) => Promise<void>;
+  deleteSemester: (id: string) => Promise<void>;
+
+  /** Replace a subject's weekly classes with this list (add, edit and remove in one go). */
+  setClasses: (spaceId: string, classes: Pick<StudyEvent, "id" | "weekday" | "startTime" | "endTime" | "location" | "title">[]) => Promise<void>;
+  saveEvent: (event: Omit<StudyEvent, "id" | "createdAt" | "updatedAt"> & { id?: string }) => Promise<string>;
+  deleteEvent: (id: string) => Promise<void>;
 
   exportAll: () => Promise<BackupFile>;
   importAll: (data: BackupFile, mode: "replace" | "merge") => Promise<void>;
@@ -136,6 +151,8 @@ export const useUniverseStore = create<State>((set, get) => {
     universes: {},
     nodes: {},
     edges: {},
+    semesters: {},
+    events: {},
     burst: null,
 
     init: () => {
@@ -147,6 +164,7 @@ export const useUniverseStore = create<State>((set, get) => {
           await repositoryReady;
           const r = repo();
           let [universes, nodes, edges] = await Promise.all([r.listUniverses(), r.listNodes(), r.listEdges()]);
+          const [semesters, events] = await Promise.all([r.listSemesters(), r.listEvents()]);
           if (gen !== loadGen) return; // a newer load (sign-in/out) took over
           if (!universes.length && !localStorage.getItem(SEEDED_KEY)) {
             const seed = makeSeed();
@@ -159,7 +177,14 @@ export const useUniverseStore = create<State>((set, get) => {
           }
           localStorage.setItem(SEEDED_KEY, "1");
           universes = universes.map((u) => ({ ...u, icon: toIconName(u.icon) }));
-          set({ ready: true, universes: toRecord(universes), nodes: toRecord(nodes), edges: toRecord(edges) });
+          set({
+            ready: true,
+            universes: toRecord(universes),
+            nodes: toRecord(nodes),
+            edges: toRecord(edges),
+            semesters: toRecord(semesters),
+            events: toRecord(events),
+          });
         } catch (err) {
           console.error(err);
           if (gen === loadGen) set({ ready: true });
@@ -174,26 +199,34 @@ export const useUniverseStore = create<State>((set, get) => {
     reload: () => {
       loadGen++;
       loading = null;
-      set({ ready: false, universes: {}, nodes: {}, edges: {} });
+      set({ ready: false, universes: {}, nodes: {}, edges: {}, semesters: {}, events: {} });
       return get().init();
     },
 
-    applyRemote: ({ universes = [], nodes = [], edges = [], deleted = {} }) => {
+    applyRemote: ({ universes = [], nodes = [], edges = [], semesters = [], events = [], deleted = {} }) => {
       if (!get().ready) return;
       const u = { ...get().universes, ...toRecord(universes) };
       const n = { ...get().nodes, ...toRecord(nodes) };
       const e = { ...get().edges, ...toRecord(edges) };
+      const m = { ...get().semesters, ...toRecord(semesters) };
+      const ev = { ...get().events, ...toRecord(events) };
       for (const id of deleted.universes ?? []) {
         delete u[id];
         for (const [k, v] of Object.entries(n)) if (v.universeId === id) delete n[k];
         for (const [k, v] of Object.entries(e)) if (v.universeId === id) delete e[k];
+        for (const [k, v] of Object.entries(ev)) if (v.spaceId === id) delete ev[k];
       }
+      for (const id of deleted.semesters ?? []) {
+        delete m[id];
+        for (const [k, v] of Object.entries(u)) if (v.semesterId === id) u[k] = { ...v, semesterId: null };
+      }
+      for (const id of deleted.events ?? []) delete ev[id];
       for (const id of deleted.nodes ?? []) {
         delete n[id];
         for (const [k, v] of Object.entries(e)) if (v.source === id || v.target === id) delete e[k];
       }
       for (const id of deleted.edges ?? []) delete e[id];
-      set({ universes: u, nodes: n, edges: e });
+      set({ universes: u, nodes: n, edges: e, semesters: m, events: ev });
     },
 
     createUniverse: async (input) => {
@@ -230,7 +263,8 @@ export const useUniverseStore = create<State>((set, get) => {
       delete universes[id];
       const nodes = Object.fromEntries(Object.entries(get().nodes).filter(([, n]) => n.universeId !== id));
       const edges = Object.fromEntries(Object.entries(get().edges).filter(([, e]) => e.universeId !== id));
-      set({ universes, nodes, edges });
+      const events = Object.fromEntries(Object.entries(get().events).filter(([, e]) => e.spaceId !== id));
+      set({ universes, nodes, edges, events });
       await repo().deleteUniverse(id).catch(fail);
     },
 
@@ -455,13 +489,106 @@ export const useUniverseStore = create<State>((set, get) => {
       return { added, updated };
     },
 
+    createSemester: async (input) => {
+      const t = now();
+      const semester: Semester = { id: nanoid(), ...input, name: input.name.trim() || "Semester", createdAt: t, updatedAt: t };
+      set({ semesters: { ...get().semesters, [semester.id]: semester } });
+      await repo().putSemester(semester).catch(fail);
+      return semester.id;
+    },
+
+    updateSemester: async (id, patch) => {
+      const m = get().semesters[id];
+      if (!m) return;
+      const next = { ...m, ...patch, id, updatedAt: now() };
+      set({ semesters: { ...get().semesters, [id]: next } });
+      await repo().putSemester(next).catch(fail);
+    },
+
+    deleteSemester: async (id) => {
+      const semesters = { ...get().semesters };
+      delete semesters[id];
+      const universes = Object.fromEntries(
+        Object.entries(get().universes).map(([k, u]) => [k, u.semesterId === id ? { ...u, semesterId: null } : u]),
+      );
+      set({ semesters, universes });
+      await repo().deleteSemester(id).catch(fail);
+    },
+
+    setClasses: async (spaceId, classes) => {
+      const t = now();
+      const existing = Object.values(get().events).filter((e) => e.spaceId === spaceId && e.kind === "class");
+      const keep = new Set(classes.map((c) => c.id));
+      const removed = existing.filter((e) => !keep.has(e.id)).map((e) => e.id);
+      const changed: StudyEvent[] = [];
+      const saved = classes.map((c): StudyEvent => {
+        const prev = existing.find((e) => e.id === c.id);
+        const same =
+          prev &&
+          prev.weekday === c.weekday &&
+          prev.startTime === c.startTime &&
+          prev.endTime === c.endTime &&
+          prev.location === c.location &&
+          prev.title === c.title;
+        if (same) return prev;
+        const next: StudyEvent = {
+          spaceId,
+          kind: "class",
+          date: null,
+          notes: "",
+          createdAt: prev?.createdAt ?? t,
+          ...c,
+          updatedAt: t,
+        };
+        changed.push(next);
+        return next;
+      });
+      const events = { ...get().events, ...toRecord(saved) };
+      removed.forEach((id) => delete events[id]);
+      set({ events });
+      try {
+        await repo().deleteEvents(removed);
+        await repo().putEvents(changed);
+      } catch (e) {
+        fail(e);
+      }
+    },
+
+    saveEvent: async ({ id, ...input }) => {
+      const t = now();
+      const prev = id ? get().events[id] : undefined;
+      const event: StudyEvent = { ...input, id: id ?? nanoid(), createdAt: prev?.createdAt ?? t, updatedAt: t };
+      set({ events: { ...get().events, [event.id]: event } });
+      await repo().putEvents([event]).catch(fail);
+      return event.id;
+    },
+
+    deleteEvent: async (id) => {
+      const events = { ...get().events };
+      delete events[id];
+      set({ events });
+      await repo().deleteEvents([id]).catch(fail);
+    },
+
     exportAll: () => repo().exportAll(),
 
     importAll: async (data, mode) => {
       await repo().importAll(data, mode);
       const r = repo();
-      const [universes, nodes, edges] = await Promise.all([r.listUniverses(), r.listNodes(), r.listEdges()]);
-      set({ universes: toRecord(universes), nodes: toRecord(nodes), edges: toRecord(edges) });
+      const [universes, nodes, edges, semesters, events] = await Promise.all([
+        r.listUniverses(),
+        r.listNodes(),
+        r.listEdges(),
+        r.listSemesters(),
+        r.listEvents(),
+      ]);
+      set({
+        universes: toRecord(universes),
+        nodes: toRecord(nodes),
+        edges: toRecord(edges),
+        semesters: toRecord(semesters),
+        events: toRecord(events),
+      });
     },
   };
 });

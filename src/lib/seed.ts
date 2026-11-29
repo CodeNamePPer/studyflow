@@ -10,7 +10,20 @@ export const now = () => new Date().toISOString();
 
 export function makeUniverse(input: Partial<Universe> & { name: string }): Universe {
   const t = now();
-  return { id: nanoid(), description: "", icon: "sparkles", color: UNIVERSE_COLORS[0], createdAt: t, updatedAt: t, ...input };
+  return {
+    id: nanoid(),
+    type: "project",
+    description: "",
+    icon: "sparkles",
+    color: UNIVERSE_COLORS[0],
+    code: "",
+    teacher: "",
+    room: "",
+    semesterId: null,
+    createdAt: t,
+    updatedAt: t,
+    ...input,
+  };
 }
 
 export function makeNode(input: Partial<TaskNode> & { universeId: string | null }): TaskNode {
@@ -18,6 +31,7 @@ export function makeNode(input: Partial<TaskNode> & { universeId: string | null 
   return {
     id: nanoid(),
     kind: "task",
+    taskType: "task",
     title: "New task",
     icon: "list-todo",
     color: "",

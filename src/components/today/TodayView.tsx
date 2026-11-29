@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Flag, Inbox, ListChecks, Lock, Plus, Settings2, Timer } from "lucide-react";
 import { useMemo, useState } from "react";
 import { NodePanel } from "@/components/panel/NodePanel";
+import { TodayStudy } from "@/components/subjects/TodayStudy";
 import { CheckButton } from "@/components/tree/nodes";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -210,6 +211,8 @@ export function TodayView() {
             </button>
           </section>
         )}
+
+        {ready && today && <TodayStudy today={today} nowTime={new Date(now!).toTimeString().slice(0, 5)} />}
 
         {ready && overdue.length > 0 && <Section title="Overdue" tone="danger">{overdue.map(row)}</Section>}
         {ready && todayList.length > 0 && <Section title="Today">{todayList.map(row)}</Section>}

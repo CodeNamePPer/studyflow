@@ -11,6 +11,7 @@ import { Icon } from "@/lib/icons";
 import { progressOf } from "@/lib/task-logic";
 import { isOverdue, todayStr } from "@/lib/time";
 import type { TaskNode, Universe } from "@/lib/types";
+import { useSettings } from "@/store/useSettings";
 import { toast } from "@/store/useToast";
 import { useUI } from "@/store/useUI";
 import { useUniverseStore } from "@/store/useUniverseStore";
@@ -23,7 +24,15 @@ export function ProjectsView() {
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<Universe | null>(null);
 
-  const list = useMemo(() => Object.values(universes).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), [universes]);
+  const studentMode = useSettings((s) => s.studentMode);
+  // in student mode subjects live on their own page; otherwise they're just projects
+  const list = useMemo(
+    () =>
+      Object.values(universes)
+        .filter((u) => !studentMode || u.type !== "subject")
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    [universes, studentMode],
+  );
   const byProject = useMemo(() => {
     const m = new Map<string, TaskNode[]>();
     for (const n of Object.values(nodes)) if (n.universeId) m.set(n.universeId, [...(m.get(n.universeId) ?? []), n]);

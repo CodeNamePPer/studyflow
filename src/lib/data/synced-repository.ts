@@ -2,20 +2,24 @@
 
 import Dexie, { type EntityTable } from "dexie";
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
-import type { BackupFile, TaskEdge, TaskNode, Universe } from "@/lib/types";
+import type { BackupFile, Semester, StudyEvent, TaskEdge, TaskNode, Universe } from "@/lib/types";
 import { useAuth } from "@/store/useAuth";
 import { toast } from "@/store/useToast";
 import {
+  fromEventRow,
   fromLinkRow,
+  fromSemesterRow,
   fromSpaceRow,
   fromTaskRow,
   isNewerOrSame,
+  toEventRow,
   toLinkRow,
+  toSemesterRow,
   toSpaceRow,
   toTaskRow,
   type Row,
 } from "./mappers";
-import { normalizeNode } from "./normalize";
+import { normalizeEvent, normalizeNode, normalizeSemester, normalizeUniverse } from "./normalize";
 import type { Repository } from "./repository";
 
 /*
@@ -25,7 +29,7 @@ import type { Repository } from "./repository";
   - realtime brings in changes from other devices; newer updatedAt wins
 */
 
-type Table = "spaces" | "tasks" | "task_links";
+type Table = "spaces" | "tasks" | "task_links" | "semesters" | "events";
 interface OutboxOp {
   seq?: number;
   table: Table;
@@ -38,6 +42,8 @@ class CacheDB extends Dexie {
   universes!: EntityTable<Universe, "id">;
   nodes!: EntityTable<TaskNode, "id">;
   edges!: EntityTable<TaskEdge, "id">;
+  semesters!: EntityTable<Semester, "id">;
+  events!: EntityTable<StudyEvent, "id">;
   outbox!: EntityTable<OutboxOp, "seq">;
   constructor(name: string) {
     super(name);
@@ -47,6 +53,14 @@ class CacheDB extends Dexie {
       edges: "id, universeId, source, target",
       outbox: "++seq",
     });
+    this.version(2).stores({
+      universes: "id, updatedAt",
+      nodes: "id, universeId",
+      edges: "id, universeId, source, target",
+      semesters: "id",
+      events: "id, spaceId",
+      outbox: "++seq",
+    });
   }
 }
 
@@ -54,7 +68,9 @@ export interface RemoteChange {
   universes?: Universe[];
   nodes?: TaskNode[];
   edges?: TaskEdge[];
-  deleted?: { universes?: string[]; nodes?: string[]; edges?: string[] };
+  semesters?: Semester[];
+  events?: StudyEvent[];
+  deleted?: { universes?: string[]; nodes?: string[]; edges?: string[]; semesters?: string[]; events?: string[] };
 }
 
 export interface SyncedRepository extends Repository {
@@ -161,12 +177,20 @@ export function createSyncedRepository(
         await flush();
         if ((await db.outbox.count()) > 0) return; // still offline: keep using the cache
         useAuth.getState().set({ sync: "syncing" });
-        const [spaces, tasks, links] = await Promise.all([fetchAll("spaces"), fetchAll("tasks"), fetchAll("task_links")]);
-        await db.transaction("rw", db.universes, db.nodes, db.edges, async () => {
-          await Promise.all([db.universes.clear(), db.nodes.clear(), db.edges.clear()]);
+        const [spaces, tasks, links, semesters, events] = await Promise.all([
+          fetchAll("spaces"),
+          fetchAll("tasks"),
+          fetchAll("task_links"),
+          fetchAll("semesters"),
+          fetchAll("events"),
+        ]);
+        await db.transaction("rw", [db.universes, db.nodes, db.edges, db.semesters, db.events], async () => {
+          await Promise.all([db.universes.clear(), db.nodes.clear(), db.edges.clear(), db.semesters.clear(), db.events.clear()]);
           await db.universes.bulkPut(spaces.map(fromSpaceRow));
           await db.nodes.bulkPut(tasks.map(fromTaskRow));
           await db.edges.bulkPut(links.map(fromLinkRow));
+          await db.semesters.bulkPut(semesters.map(fromSemesterRow));
+          await db.events.bulkPut(events.map(fromEventRow));
         });
         useAuth.getState().set({ sync: "idle" });
       } catch (e) {
@@ -194,6 +218,12 @@ export function createSyncedRepository(
       .on("postgres_changes", { event: "*", schema: "public", table: "task_links", filter }, (p) =>
         void handle("task_links", p.eventType, p.new as Row, p.old as Row),
       )
+      .on("postgres_changes", { event: "*", schema: "public", table: "semesters", filter }, (p) =>
+        void handle("semesters", p.eventType, p.new as Row, p.old as Row),
+      )
+      .on("postgres_changes", { event: "*", schema: "public", table: "events", filter }, (p) =>
+        void handle("events", p.eventType, p.new as Row, p.old as Row),
+      )
       .subscribe();
   };
 
@@ -207,6 +237,12 @@ export function createSyncedRepository(
       } else if (table === "tasks") {
         await db.nodes.delete(id);
         onRemote({ deleted: { nodes: [id] } });
+      } else if (table === "semesters") {
+        await db.semesters.delete(id);
+        onRemote({ deleted: { semesters: [id] } });
+      } else if (table === "events") {
+        await db.events.delete(id);
+        onRemote({ deleted: { events: [id] } });
       } else {
         await db.edges.delete(id);
         onRemote({ deleted: { edges: [id] } });
@@ -223,6 +259,16 @@ export function createSyncedRepository(
       if (!isNewerOrSame(n.updatedAt, (await db.nodes.get(n.id))?.updatedAt)) return;
       await db.nodes.put(n);
       onRemote({ nodes: [n] });
+    } else if (table === "semesters") {
+      const m = fromSemesterRow(row);
+      if (!isNewerOrSame(m.updatedAt, (await db.semesters.get(m.id))?.updatedAt)) return;
+      await db.semesters.put(m);
+      onRemote({ semesters: [m] });
+    } else if (table === "events") {
+      const e = fromEventRow(row);
+      if (!isNewerOrSame(e.updatedAt, (await db.events.get(e.id))?.updatedAt)) return;
+      await db.events.put(e);
+      onRemote({ events: [e] });
     } else {
       const e = fromLinkRow(row);
       await db.edges.put(e);
@@ -235,22 +281,25 @@ export function createSyncedRepository(
   const repo: SyncedRepository = {
     async listUniverses() {
       await initialSync();
-      return db.universes.orderBy("updatedAt").reverse().toArray();
+      const rows = await db.universes.orderBy("updatedAt").reverse().toArray();
+      return rows.map((u) => normalizeUniverse(u as unknown as Record<string, unknown>));
     },
     async getUniverse(id) {
-      return db.universes.get(id);
+      const u = await db.universes.get(id);
+      return u && normalizeUniverse(u as unknown as Record<string, unknown>);
     },
     async putUniverse(u) {
       await db.universes.put(u);
       await enqueue({ table: "spaces", op: "upsert", rows: [toSpaceRow(u)] });
     },
     async deleteUniverse(id) {
-      await db.transaction("rw", db.universes, db.nodes, db.edges, async () => {
+      await db.transaction("rw", [db.universes, db.nodes, db.edges, db.events], async () => {
         await db.nodes.where("universeId").equals(id).delete();
         await db.edges.where("universeId").equals(id).delete();
+        await db.events.where("spaceId").equals(id).delete();
         await db.universes.delete(id);
       });
-      await enqueue({ table: "spaces", op: "delete", ids: [id] }); // tasks + links cascade on the server
+      await enqueue({ table: "spaces", op: "delete", ids: [id] }); // tasks, links + events cascade on the server
     },
 
     async listNodes(universeId) {
@@ -288,16 +337,55 @@ export function createSyncedRepository(
       await enqueue({ table: "task_links", op: "delete", ids });
     },
 
+    async listSemesters() {
+      await initialSync();
+      const rows = await db.semesters.toArray();
+      return rows.map((m) => normalizeSemester(m as unknown as Record<string, unknown>));
+    },
+    async putSemester(m) {
+      await db.semesters.put(m);
+      await enqueue({ table: "semesters", op: "upsert", rows: [toSemesterRow(m)] });
+    },
+    async deleteSemester(id) {
+      await db.transaction("rw", db.universes, db.semesters, async () => {
+        await db.universes.filter((u) => u.semesterId === id).modify({ semesterId: null });
+        await db.semesters.delete(id);
+      });
+      await enqueue({ table: "semesters", op: "delete", ids: [id] }); // spaces.semester_id is set null on the server
+    },
+
+    async listEvents() {
+      await initialSync();
+      const rows = await db.events.toArray();
+      return rows.map((e) => normalizeEvent(e as unknown as Record<string, unknown>));
+    },
+    async putEvents(events) {
+      if (!events.length) return;
+      await db.events.bulkPut(events);
+      await enqueue({ table: "events", op: "upsert", rows: events.map(toEventRow) });
+    },
+    async deleteEvents(ids) {
+      if (!ids.length) return;
+      await db.events.bulkDelete(ids);
+      await enqueue({ table: "events", op: "delete", ids });
+    },
+
     async exportAll() {
-      const [universes, nodes, edges] = await Promise.all([db.universes.toArray(), db.nodes.toArray(), db.edges.toArray()]);
-      return { app: "todo-universe", version: 2, exportedAt: new Date().toISOString(), universes, nodes, edges };
+      const [universes, nodes, edges, semesters, events] = await Promise.all([
+        repo.listUniverses(),
+        db.nodes.toArray(),
+        db.edges.toArray(),
+        repo.listSemesters(),
+        repo.listEvents(),
+      ]);
+      return { app: "todo-universe", version: 2, exportedAt: new Date().toISOString(), universes, nodes, edges, semesters, events };
     },
 
     async importAll(data: BackupFile, mode) {
       if (mode === "replace") {
         const existing = await db.universes.toCollection().primaryKeys();
-        await db.transaction("rw", db.universes, db.nodes, db.edges, async () => {
-          await Promise.all([db.universes.clear(), db.nodes.clear(), db.edges.clear()]);
+        await db.transaction("rw", [db.universes, db.nodes, db.edges, db.semesters, db.events], async () => {
+          await Promise.all([db.universes.clear(), db.nodes.clear(), db.edges.clear(), db.semesters.clear(), db.events.clear()]);
         });
         if (existing.length) await enqueue({ table: "spaces", op: "delete", ids: existing as string[] });
       }
@@ -306,9 +394,17 @@ export function createSyncedRepository(
       // tasks of the imported projects, plus Inbox tasks (no project)
       const nodeIds = new Set(nodes.filter((n) => n.universeId === null || spaceIds.has(n.universeId)).map((n) => n.id));
       // parents before children so foreign keys are satisfied on the server
-      for (const u of data.universes) await repo.putUniverse(u);
+      const semesterIds = new Set((data.semesters ?? []).map((m) => m.id));
+      for (const m of data.semesters ?? []) await repo.putSemester(m);
+      for (const u of data.universes) {
+        const n = normalizeUniverse(u as unknown as Record<string, unknown>);
+        // a semester that isn't part of this import may not exist in the account
+        const known = !n.semesterId || semesterIds.has(n.semesterId) || !!(await db.semesters.get(n.semesterId));
+        await repo.putUniverse(known ? n : { ...n, semesterId: null });
+      }
       await repo.putNodes(nodes.filter((n) => nodeIds.has(n.id)));
       await repo.putEdges(data.edges.filter((e) => nodeIds.has(e.source) && nodeIds.has(e.target)));
+      await repo.putEvents((data.events ?? []).filter((e) => spaceIds.has(e.spaceId)));
       await flush();
     },
 

@@ -8,6 +8,7 @@ const now = new Date(2026, 10, 25, 10, 0);
 const projects = [
   { id: "se", name: "Software Engineering" },
   { id: "stat", name: "Statistics" },
+  { id: "db", name: "Database Systems", code: "CS204" },
 ];
 const p = (text: string, opts: ParseOptions = {}) => parseCapture(text, { now, projects, ...opts });
 
@@ -143,5 +144,17 @@ describe("safety", () => {
   it("switched-off chips keep their words", () => {
     check("พรุ่งนี้ ส่งงาน", { date: null, title: "พรุ่งนี้ ส่งงาน" }, { skip: ["date"] });
     check("ส่งการบ้าน #SE", { projectId: null, title: "ส่งการบ้าน #SE" }, { skip: ["project"] });
+  });
+});
+
+describe("subject codes", () => {
+  it("#code picks the subject and leaves the title clean", () => {
+    check("ส่ง lab 3 #cs204 ศุกร์", { projectId: "db", title: "ส่ง lab 3" });
+  });
+  it("a code written as a word is suggested but kept", () => {
+    check("พรุ่งนี้ 9 โมง ส่งงาน CS204", { projectId: "db", title: "ส่งงาน CS204", date: "2026-11-26", startTime: "09:00" });
+  });
+  it("part of a longer word doesn't count", () => {
+    check("อ่าน CS2045 notes", { projectId: null });
   });
 });

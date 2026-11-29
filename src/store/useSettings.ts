@@ -27,6 +27,8 @@ export interface Settings {
   view: ViewId;
   google: { clientId: string; calendarId: string; autoSync: boolean };
   notionToken: string;
+  /** shows Subjects, semesters, classes and exams; off = projects only */
+  studentMode: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -44,6 +46,7 @@ export const DEFAULT_SETTINGS: Settings = {
   view: "list",
   google: { clientId: "", calendarId: "primary", autoSync: true },
   notionToken: "",
+  studentMode: true,
 };
 
 export const SETTINGS_KEY = "todo-universe:settings";

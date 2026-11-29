@@ -35,13 +35,13 @@ function QuickAddForm({ onDone }: { onDone: () => void }) {
   const projects = useMemo(() => Object.values(universes).sort((a, b) => a.name.localeCompare(b.name)), [universes]);
 
   // inside a project page, that project is the natural default; elsewhere it's the Inbox
-  const pageProject = pathname.startsWith("/projects/") ? pathname.split("/")[2] : null;
+  const pageProject = /^\/(projects|subjects)\/[^/]+/.test(pathname) ? pathname.split("/")[2] : null;
   const [text, setText] = useState("");
   const [skip, setSkip] = useState<ChipKind[]>([]);
   const [chosen, setChosen] = useState<string | null | undefined>(undefined); // undefined = follow the text
 
   const parsed = useMemo(
-    () => parseCapture(text, { projects: projects.map((p) => ({ id: p.id, name: p.name })), skip }),
+    () => parseCapture(text, { projects: projects.map((p) => ({ id: p.id, name: p.name, code: p.type === "subject" ? p.code : "" })), skip }),
     [text, projects, skip],
   );
   const projectId = chosen !== undefined ? chosen : (parsed.projectId ?? (pageProject && universes[pageProject] ? pageProject : null));
@@ -140,7 +140,7 @@ function QuickAddForm({ onDone }: { onDone: () => void }) {
           <option value="">Inbox</option>
           {projects.map((p) => (
             <option key={p.id} value={p.id}>
-              {p.name}
+              {p.type === "subject" && p.code ? `${p.code} · ${p.name}` : p.name}
             </option>
           ))}
         </select>

@@ -1,4 +1,4 @@
-import type { TaskNode, TaskStatus } from "@/lib/types";
+import type { Semester, StudyEvent, TaskNode, TaskStatus, Universe } from "@/lib/types";
 import { toIconName } from "@/lib/icons";
 
 const LEGACY_STATUS: Record<string, TaskStatus> = {
@@ -21,6 +21,7 @@ export function normalizeNode(raw: Record<string, unknown>): TaskNode {
     id: String(r.id),
     universeId: r.universeId == null || r.universeId === "" ? null : String(r.universeId),
     kind: r.kind === "main" ? "main" : "task",
+    taskType: r.taskType === "assignment" ? "assignment" : "task",
     title: typeof r.title === "string" ? r.title : "Untitled",
     icon: toIconName(typeof r.icon === "string" ? r.icon : null),
     color: typeof r.color === "string" ? r.color : "",
@@ -42,5 +43,59 @@ export function normalizeNode(raw: Record<string, unknown>): TaskNode {
     source: (r.source as TaskNode["source"]) ?? null,
     createdAt: typeof r.createdAt === "string" ? r.createdAt : new Date().toISOString(),
     updatedAt: typeof r.updatedAt === "string" ? r.updatedAt : new Date().toISOString(),
+  };
+}
+
+const str = (v: unknown, fallback = "") => (typeof v === "string" ? v : fallback);
+const stamp = (v: unknown) => (typeof v === "string" ? v : new Date().toISOString());
+const timeOrNull = (v: unknown) => (typeof v === "string" && /^\d{2}:\d{2}$/.test(v) ? v : null);
+
+/** Projects saved before week 5 have no type or subject fields. */
+export function normalizeUniverse(raw: Record<string, unknown>): Universe {
+  const r = raw as Partial<Universe>;
+  return {
+    id: String(r.id),
+    type: r.type === "subject" ? "subject" : "project",
+    name: str(r.name, "Untitled"),
+    description: str(r.description),
+    icon: toIconName(typeof r.icon === "string" ? r.icon : null),
+    color: str(r.color, "#3e63dd"),
+    code: str(r.code),
+    teacher: str(r.teacher),
+    room: str(r.room),
+    semesterId: typeof r.semesterId === "string" && r.semesterId ? r.semesterId : null,
+    createdAt: stamp(r.createdAt),
+    updatedAt: stamp(r.updatedAt),
+  };
+}
+
+export function normalizeSemester(raw: Record<string, unknown>): Semester {
+  const r = raw as Partial<Semester>;
+  return {
+    id: String(r.id),
+    name: str(r.name, "Semester"),
+    startsOn: str(r.startsOn).slice(0, 10),
+    endsOn: str(r.endsOn).slice(0, 10),
+    createdAt: stamp(r.createdAt),
+    updatedAt: stamp(r.updatedAt),
+  };
+}
+
+export function normalizeEvent(raw: Record<string, unknown>): StudyEvent {
+  const r = raw as Partial<StudyEvent>;
+  const weekday = Number(r.weekday);
+  return {
+    id: String(r.id),
+    spaceId: String(r.spaceId),
+    kind: r.kind === "exam" ? "exam" : "class",
+    title: str(r.title),
+    weekday: r.weekday != null && weekday >= 0 && weekday <= 6 ? weekday : null,
+    date: typeof r.date === "string" && r.date ? r.date.slice(0, 10) : null,
+    startTime: timeOrNull(r.startTime),
+    endTime: timeOrNull(r.endTime),
+    location: str(r.location),
+    notes: str(r.notes),
+    createdAt: stamp(r.createdAt),
+    updatedAt: stamp(r.updatedAt),
   };
 }
