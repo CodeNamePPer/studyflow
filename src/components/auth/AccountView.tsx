@@ -19,7 +19,7 @@ export function AccountView() {
   const status = useAuth((s) => s.status);
   const openSettings = useUI((s) => s.openSettings);
   return (
-    <div className="mx-auto w-full max-w-[560px] px-5 pb-16 pt-10 sm:px-8 lg:pt-14">
+    <div className="mx-auto w-full max-w-[560px] px-5 pb-16 pt-12 sm:px-8 lg:pt-14">
       <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em]">{t("Account")}</h1>
       {!syncConfigured ? (
         <p className="mt-3 text-[15px] text-muted">

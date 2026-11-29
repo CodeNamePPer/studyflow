@@ -152,7 +152,7 @@ export function TodayView() {
 
   return (
     <div className="flex min-h-dvh">
-      <div className="mx-auto w-full max-w-[760px] px-5 pb-16 pt-10 sm:px-8 lg:pt-14">
+      <div className="mx-auto w-full max-w-[760px] px-5 pb-16 pt-12 sm:px-8 lg:pt-14">
         <header className="mb-10 flex items-start justify-between gap-4">
           <div>
             <p className="min-h-5 text-sm text-muted">{weekday}</p>

@@ -90,7 +90,7 @@ export function SubjectView() {
   const examEditing = examDialog && examDialog !== "new" ? events[examDialog] : null;
 
   return (
-    <div className="mx-auto w-full max-w-[980px] px-5 pb-16 pt-6 sm:px-8 lg:pt-10">
+    <div className="mx-auto w-full max-w-[980px] px-5 pb-16 pt-12 sm:px-8 lg:pt-10">
       <Link href="/subjects" className="mb-5 inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
         <ArrowLeft size={16} strokeWidth={2} /> {t("Subjects")}
       </Link>

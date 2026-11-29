@@ -12,6 +12,7 @@ export function Dialog({
   children,
   footer,
   size = "md",
+  fixedHeight = false,
   zIndex = "z-50",
 }: {
   open: boolean;
@@ -20,6 +21,8 @@ export function Dialog({
   children: ReactNode;
   footer?: ReactNode;
   size?: "md" | "lg";
+  /** keeps the dialog height constant across tab switches so only the inner content scrolls */
+  fixedHeight?: boolean;
   zIndex?: string;
 }) {
   const t = useT();
@@ -47,7 +50,7 @@ export function Dialog({
             aria-label={title}
             className={`relative flex max-h-[92dvh] w-full flex-col rounded-t-xl border border-line bg-paper text-ink shadow-ink-lg sm:rounded-xl ${
               size === "lg" ? "sm:max-w-2xl" : "sm:max-w-md"
-            }`}
+            } ${fixedHeight ? "h-[85dvh] sm:h-[580px]" : ""}`}
             initial={{ y: 8, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 6, opacity: 0 }}

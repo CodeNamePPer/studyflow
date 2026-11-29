@@ -21,27 +21,36 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const init = useUniverseStore((s) => s.init);
   const setQuickAdd = useUI((s) => s.setQuickAdd);
+  const sidebarMode = useUI((s) => s.sidebarMode);
+  const cycleSidebar = useUI((s) => s.cycleSidebar);
   const inProject = pathname.startsWith("/projects/");
 
   useEffect(() => {
     init();
   }, [init]);
 
-  // Q opens Quick Add from anywhere (Todoist-style single key, ignored while typing)
+  // Q opens Quick Add from anywhere; Ctrl+\ (or Cmd+\) cycles the sidebar (open → rail → closed)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // autofill and IME can fire keydown events without a key name
-      if (typeof e.key !== "string" || e.key.toLowerCase() !== "q" || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (typeof e.key !== "string") return;
+      if ((e.ctrlKey || e.metaKey) && e.key === "\\") {
+        e.preventDefault();
+        cycleSidebar();
+        return;
+      }
+      if (e.key.toLowerCase() !== "q" || e.metaKey || e.ctrlKey || e.altKey) return;
       if (isTyping(e.target) || document.querySelector("[role=dialog]")) return;
       e.preventDefault();
       setQuickAdd(true);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [setQuickAdd]);
+  }, [setQuickAdd, cycleSidebar]);
+
+  const sidebarW = sidebarMode === "open" ? "15rem" : sidebarMode === "rail" ? "4rem" : "0rem";
 
   return (
-    <div className="flex min-h-dvh bg-desk text-ink">
+    <div className="flex min-h-dvh bg-desk text-ink" style={{ "--sidebar-w": sidebarW } as React.CSSProperties}>
       <Sidebar />
       <main className={`min-w-0 flex-1 ${inProject ? "" : "pb-24 lg:pb-0"}`}>{children}</main>
       {!inProject && <BottomNav />}

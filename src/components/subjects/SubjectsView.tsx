@@ -48,7 +48,7 @@ export function SubjectsView() {
   const [confirmDelete, setConfirmDelete] = useState<Semester | null>(null);
 
   return (
-    <div className="mx-auto w-full max-w-[880px] px-5 pb-16 pt-10 sm:px-8 lg:pt-14">
+    <div className="mx-auto w-full max-w-[880px] px-5 pb-16 pt-12 sm:px-8 lg:pt-14">
       <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em]">{t("Subjects")}</h1>

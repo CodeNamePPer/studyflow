@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { motion } from "motion/react";
-import { ArrowLeft, CalendarDays, Filter, ListChecks, Maximize, Network, Plus, Search, Settings2, X } from "lucide-react";
+import { ArrowLeft, CalendarDays, Filter, ListChecks, Maximize, Network, PanelLeft, PanelLeftOpen, Plus, Search, Settings2, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import type { TaskStatus, Universe } from "@/lib/types";
 import { STATUS_LABEL } from "@/lib/types";
 import type { ViewId } from "@/store/useSettings";
+import { useUI } from "@/store/useUI";
 import { Icon } from "@/lib/icons";
 import { useT, type T } from "@/lib/i18n/useT";
 
@@ -141,8 +142,31 @@ function FilterSelect({ filter, onFilter }: Pick<ToolbarProps, "filter" | "onFil
 export function TopBar(props: ToolbarProps) {
   const t = useT();
   const { universe, view, onAdd, onFit, onEditUniverse, onSettings, progress } = props;
+  const sidebarMode = useUI((s) => s.sidebarMode);
+  const setSidebarMode = useUI((s) => s.setSidebarMode);
+  const setMobileSidebar = useUI((s) => s.setMobileSidebar);
   return (
-    <header className="relative z-20 flex h-14 shrink-0 items-center gap-2 border-b border-line bg-paper px-2 text-ink sm:gap-3 sm:px-4">
+    <header className="relative z-20 flex h-14 shrink-0 items-center gap-1.5 border-b border-line bg-paper px-2 text-ink sm:gap-3 sm:px-4">
+      <button
+        type="button"
+        onClick={() => setMobileSidebar(true)}
+        aria-label={t("Open sidebar")}
+        title={t("Open sidebar")}
+        className="grid h-9 w-9 shrink-0 place-items-center rounded-md text-muted hover:bg-ink/5 hover:text-ink lg:hidden"
+      >
+        <PanelLeft size={19} strokeWidth={2} />
+      </button>
+      {sidebarMode === "closed" && (
+        <button
+          type="button"
+          onClick={() => setSidebarMode("open")}
+          aria-label={t("Open sidebar")}
+          title={t("Open sidebar")}
+          className="hidden h-9 w-9 shrink-0 place-items-center rounded-md text-muted hover:bg-ink/5 hover:text-ink lg:grid"
+        >
+          <PanelLeftOpen size={19} strokeWidth={2} />
+        </button>
+      )}
       <Link href="/projects" aria-label={t("Back to projects")} className="grid h-9 w-9 shrink-0 place-items-center rounded-md hover:bg-ink/5 lg:hidden">
         <ArrowLeft size={20} strokeWidth={2} />
       </Link>

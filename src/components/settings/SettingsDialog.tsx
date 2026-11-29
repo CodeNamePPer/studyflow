@@ -42,7 +42,7 @@ export function SettingsHost() {
   const t = useT();
   const { settingsOpen, settingsTab, closeSettings, openSettings } = useUI();
   return (
-    <Dialog open={settingsOpen} onClose={closeSettings} title={t("Settings")} size="lg">
+    <Dialog open={settingsOpen} onClose={closeSettings} title={t("Settings")} size="lg" fixedHeight>
       <div
         role="tablist"
         aria-label={t("Settings sections")}
