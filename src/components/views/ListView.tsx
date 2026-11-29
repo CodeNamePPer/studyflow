@@ -175,7 +175,10 @@ export function ListView({ api }: { api: WorkspaceApi }) {
                               </span>
                             )}
                             {n.links.length > 0 && (
-                              <span className="flex shrink-0 items-center gap-0.5 text-xs font-medium text-ink/60">
+                              <span
+                                className="flex shrink-0 items-center gap-0.5 text-xs font-medium text-ink/60"
+                                title={t("{n} attachment(s)", { n: n.links.length })}
+                              >
                                 <Paperclip size={12} strokeWidth={2} />
                                 {n.links.length}
                               </span>
