@@ -1,3 +1,4 @@
+import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Sans_Thai } from "next/font/google";
 import { AuthProvider } from "@/components/auth/AuthProvider";
@@ -5,6 +6,7 @@ import { GoogleAutoSync } from "@/components/integrations/GoogleAutoSync";
 import { SettingsHost } from "@/components/settings/SettingsDialog";
 import { ThemeApplier, themeBootScript } from "@/components/ThemeApplier";
 import { Toaster } from "@/components/ui/Toaster";
+import { clerkConfigured } from "@/lib/supabase/config";
 import "./globals.css";
 
 // One family for Thai and Latin, so both scripts share the same rhythm.
@@ -28,18 +30,29 @@ export const viewport: Viewport = {
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
+  const body = (
+    <>
+      {children}
+      <AuthProvider />
+      <ThemeApplier />
+      <GoogleAutoSync />
+      <SettingsHost />
+      <Toaster />
+    </>
+  );
   return (
     <html lang="th" className={`${plex.variable} h-full`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
       </head>
       <body className="min-h-dvh">
-        {children}
-        <AuthProvider />
-        <ThemeApplier />
-        <GoogleAutoSync />
-        <SettingsHost />
-        <Toaster />
+        {clerkConfigured ? (
+          <ClerkProvider signInUrl="/login" signUpUrl="/login" afterSignOutUrl="/login">
+            {body}
+          </ClerkProvider>
+        ) : (
+          body
+        )}
       </body>
     </html>
   );

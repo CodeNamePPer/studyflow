@@ -16,7 +16,7 @@ const NONE = "";
 
 function NotionMark() {
   return (
-    <span className="grid h-10 w-10 place-items-center rounded-lg border border-line bg-white text-black">
+    <span className="grid h-10 w-10 place-items-center rounded-lg border border-line bg-paper text-ink">
       <NotebookText size={20} strokeWidth={2} />
     </span>
   );

@@ -35,8 +35,8 @@ export function ContextMenu({
   }, [onClose]);
 
   // keep the menu on screen
-  const left = typeof window !== "undefined" ? Math.min(x, window.innerWidth - 200) : x;
-  const top = typeof window !== "undefined" ? Math.min(y, window.innerHeight - items.length * 44 - 16) : y;
+  const left = typeof window !== "undefined" ? Math.max(8, Math.min(x, window.innerWidth - 200)) : x;
+  const top = typeof window !== "undefined" ? Math.max(8, Math.min(y, window.innerHeight - items.length * 44 - 16)) : y;
 
   return (
     <div

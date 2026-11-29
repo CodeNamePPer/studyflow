@@ -9,7 +9,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import { inputClass, Segmented, ShapePicker, Toggle } from "@/components/ui/Pickers";
-import { HIGHLIGHTERS, THEMES, type ThemeId } from "@/lib/themes";
+import { HIGHLIGHTERS, THEMES, normalizeTheme, resolveMode, type ThemeId } from "@/lib/themes";
 import type { BackupFile } from "@/lib/types";
 import { useSettings, type CanvasBg, type MotionLevel } from "@/store/useSettings";
 import { toast } from "@/store/useToast";
@@ -40,7 +40,11 @@ export function SettingsHost() {
   const { settingsOpen, settingsTab, closeSettings, openSettings } = useUI();
   return (
     <Dialog open={settingsOpen} onClose={closeSettings} title="Settings" size="lg">
-      <div role="tablist" aria-label="Settings sections" className="mb-2 flex gap-1 overflow-x-auto border-b border-line pb-2">
+      <div
+        role="tablist"
+        aria-label="Settings sections"
+        className="-mx-5 -mt-4 sticky -top-4 z-10 mb-3 flex gap-1 overflow-x-auto border-b border-line bg-paper px-5 py-2.5"
+      >
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -48,12 +52,12 @@ export function SettingsHost() {
             role="tab"
             aria-selected={settingsTab === t.id}
             onClick={() => openSettings(t.id)}
-            className="relative shrink-0 rounded-md px-3 py-1.5 text-sm font-medium"
+            className="relative shrink-0 rounded-md px-3 py-1.5 text-sm font-medium transition-colors hover:text-ink"
           >
             {settingsTab === t.id && (
-              <motion.span layoutId="settings-tab" className="absolute inset-0 rounded-md bg-ink" transition={{ type: "spring", stiffness: 500, damping: 35 }} />
+              <motion.span layoutId="settings-tab" className="absolute inset-0 rounded-md bg-ink" transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }} />
             )}
-            <span className={`relative ${settingsTab === t.id ? "text-paper" : ""}`}>{t.label}</span>
+            <span className={`relative ${settingsTab === t.id ? "text-paper" : "text-muted hover:text-ink"}`}>{t.label}</span>
           </button>
         ))}
       </div>
@@ -72,6 +76,7 @@ export function SettingsHost() {
 
 function LookTab() {
   const s = useSettings();
+  const isDark = resolveMode(normalizeTheme(s.theme)) === "dark";
   return (
     <div>
       <Row title="Mode">
@@ -96,7 +101,7 @@ function LookTab() {
               }`}
             >
               <span className="relative z-0 px-0.5">
-                <span aria-hidden className="absolute inset-x-0 bottom-0.5 -z-10 h-2 rounded-sm" style={{ background: h.light }} />
+                <span aria-hidden className="absolute inset-x-0 bottom-0.5 -z-10 h-2 rounded-sm" style={{ background: isDark ? h.dark : h.light }} />
                 {h.name}
               </span>
             </button>
@@ -249,7 +254,7 @@ function DataTab() {
       <ConfirmDialog
         open={!!pending}
         title="Restore backup?"
-        message={`This replaces everything here with the ${pending?.universes.length ?? 0} universe(s) from the backup.`}
+        message={`This replaces everything here with the ${pending?.universes.length ?? 0} project(s) from the backup.`}
         confirmLabel="Replace and restore"
         onClose={() => setPending(null)}
         onConfirm={async () => {

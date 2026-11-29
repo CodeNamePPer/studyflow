@@ -11,6 +11,7 @@ export function Dialog({
   children,
   footer,
   size = "md",
+  zIndex = "z-50",
 }: {
   open: boolean;
   onClose: () => void;
@@ -18,6 +19,7 @@ export function Dialog({
   children: ReactNode;
   footer?: ReactNode;
   size?: "md" | "lg";
+  zIndex?: string;
 }) {
   useEffect(() => {
     if (!open) return;
@@ -30,10 +32,11 @@ export function Dialog({
     <AnimatePresence>
       {open && (
         <motion.div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 sm:items-center sm:p-4"
+          className={`fixed inset-0 ${zIndex} flex items-end justify-center bg-black/55 sm:items-center sm:p-4`}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
+          transition={{ duration: 0.2, ease: "easeOut" }}
           onMouseDown={(e) => e.target === e.currentTarget && onClose()}
         >
           <motion.div
@@ -43,10 +46,10 @@ export function Dialog({
             className={`relative flex max-h-[92dvh] w-full flex-col rounded-t-xl border border-line bg-paper text-ink shadow-ink-lg sm:rounded-xl ${
               size === "lg" ? "sm:max-w-2xl" : "sm:max-w-md"
             }`}
-            initial={{ y: 12, opacity: 0 }}
+            initial={{ y: 8, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 8, opacity: 0 }}
-            transition={{ duration: 0.2, ease: [0.2, 0, 0, 1] }}
+            exit={{ y: 6, opacity: 0 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
           >
             <div className="flex items-center justify-between border-b border-line px-5 py-3">
               <h2 className="font-sfx text-lg">{title}</h2>

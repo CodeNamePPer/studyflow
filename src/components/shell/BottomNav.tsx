@@ -44,7 +44,7 @@ export function BottomNav() {
           type="button"
           aria-label="Add task"
           onClick={() => setQuickAdd(true)}
-          className="grid h-12 w-12 place-items-center rounded-full bg-ink text-paper shadow-ink-lg transition-transform active:scale-95"
+          className="grid h-12 w-12 place-items-center rounded-full bg-ink text-paper shadow-ink-lg transition-opacity active:opacity-85"
         >
           <Plus size={24} strokeWidth={2} />
         </button>

@@ -23,6 +23,7 @@ export function ConfirmDialog({
       open={open}
       onClose={onClose}
       title={title}
+      zIndex="z-[55]"
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>

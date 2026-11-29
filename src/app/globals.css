@@ -137,7 +137,7 @@ body {
 }
 html:not([data-motion="off"]) .highlight-draw::before {
   transform-origin: left center;
-  animation: highlight-draw 0.55s cubic-bezier(0.2, 0, 0, 1) 0.15s both;
+  animation: highlight-draw 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
 }
 @keyframes highlight-draw {
   from {
@@ -195,7 +195,7 @@ html:not([data-motion="off"]) .highlight-draw::before {
 /* ---------- motion ---------- */
 @keyframes pop-in {
   from {
-    transform: scale(0.96);
+    transform: translateY(3px);
     opacity: 0;
   }
   to {
@@ -213,17 +213,17 @@ html:not([data-motion="off"]) .highlight-draw::before {
 }
 @keyframes ready-pulse {
   0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 70%, transparent);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent);
   }
   100% {
-    box-shadow: 0 0 0 10px transparent;
+    box-shadow: 0 0 0 6px transparent;
   }
 }
 html:not([data-motion="off"]) .anim-pop {
-  animation: pop-in 0.2s cubic-bezier(0.2, 0, 0, 1);
+  animation: pop-in 0.26s cubic-bezier(0.22, 1, 0.36, 1);
 }
 html:not([data-motion="off"]) .anim-ready {
-  animation: ready-pulse 0.8s ease-out 2;
+  animation: ready-pulse 0.9s ease-out 1;
 }
 html:not([data-motion="off"]) .check-draw {
   stroke-dasharray: 24;

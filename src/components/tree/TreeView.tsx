@@ -11,7 +11,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/style.css";
 import { ChevronsDownUp, ChevronsUpDown, FileText, Plus, Trash2, Unlink } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useIsDesktop } from "@/lib/hooks";
 import { childIds, computeHidden, progressOf } from "@/lib/task-logic";
 import { useSettings } from "@/store/useSettings";
@@ -97,18 +97,25 @@ export function TreeView({ api }: { api: WorkspaceApi }) {
   // React Flow keeps its own copy (measured size, drag position); merge store data into it.
   const [nodes, setNodes] = useState<TaskFlowNode[]>(desiredNodes);
   const [edges, setEdges] = useState<InkFlowEdge[]>(desiredEdges);
+  const hydratedRef = useRef(uNodes.length > 0);
+  const knownIdsRef = useRef(new Set(uNodes.map((n) => n.id)));
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- syncing an external store into React Flow state
+    const wasHydrated = hydratedRef.current;
+    const prevKnown = knownIdsRef.current;
+    const newlyCreated = wasHydrated ? new Set(uNodes.filter((n) => !prevKnown.has(n.id)).map((n) => n.id)) : new Set<string>();
+    knownIdsRef.current = new Set(uNodes.map((n) => n.id));
+    if (uNodes.length > 0) hydratedRef.current = true;
+
     setNodes((prev) => {
       const old = new Map(prev.map((p) => [p.id, p]));
       return desiredNodes.map((d) => {
         const p = old.get(d.id);
         return p
           ? { ...p, ...d, position: p.dragging ? p.position : d.position, data: { ...d.data, fresh: p.data.fresh } }
-          : { ...d, data: { ...d.data, fresh: true } };
+          : { ...d, data: { ...d.data, fresh: newlyCreated.has(d.id) } };
       });
     });
-  }, [desiredNodes]);
+  }, [desiredNodes, uNodes]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- syncing an external store into React Flow state
     setEdges((prev) => {
@@ -128,7 +135,7 @@ export function TreeView({ api }: { api: WorkspaceApi }) {
       if (parent?.collapsed) await updateNode(parent.id, { collapsed: false });
       const id = await addTask({ parentId });
       const n = useUniverseStore.getState().nodes[id];
-      if (n) setTimeout(() => rf.setCenter(n.position.x + TASK_W / 2, n.position.y + 60, { zoom: rf.getZoom(), duration: 400 }), 60);
+      if (n) setTimeout(() => rf.setCenter(n.position.x + TASK_W / 2, n.position.y + 60, { zoom: rf.getZoom(), duration: 550 }), 60);
     },
     [byId, updateNode, addTask, rf],
   );

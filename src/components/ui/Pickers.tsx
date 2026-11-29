@@ -57,7 +57,7 @@ export function ColorPicker({
           style={c ? { background: c } : undefined}
           className={`relative grid h-8 w-8 place-items-center rounded-full border border-line transition ${
             c ? "" : "tone-hatch bg-paper"
-          } ${value === c ? "scale-110 shadow-ink-sm" : "hover:scale-105"}`}
+          } ${value === c ? "ring-2 ring-ink ring-offset-2 ring-offset-paper" : "hover:opacity-85"}`}
         >
           {value === c && <Check size={14} strokeWidth={4} className="text-paper mix-blend-difference" />}
         </button>
@@ -66,7 +66,7 @@ export function ColorPicker({
         <label
           title="Pick any color"
           className={`relative grid h-8 w-8 cursor-pointer place-items-center overflow-hidden rounded-full border border-line transition ${
-            isCustom ? "scale-110 shadow-ink-sm" : "hover:scale-105"
+            isCustom ? "ring-2 ring-ink ring-offset-2 ring-offset-paper" : "hover:opacity-85"
           }`}
           style={{ background: isCustom ? value : "conic-gradient(#ff2e4d, #f5b800, #22b573, #1e9bff, #6c5cff, #ff4fb3, #ff2e4d)" }}
         >

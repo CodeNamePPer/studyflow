@@ -54,7 +54,7 @@ function ViewTabs({ view, onView }: Pick<ToolbarProps, "view" | "onView">) {
             <motion.span
               layoutId="view-pill"
               className="absolute inset-0 rounded-md bg-sunken"
-              transition={{ duration: 0.2, ease: [0.2, 0, 0, 1] }}
+              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
             />
           )}
           <Icon size={16} strokeWidth={2} className={`relative ${view === id ? "" : "text-muted"}`} />

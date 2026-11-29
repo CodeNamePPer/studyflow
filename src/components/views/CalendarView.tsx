@@ -336,7 +336,7 @@ function TimedBlock({
         height: h,
         left: `calc(${(lane / lanes) * 100}% + 2px)`,
         width: `calc(${100 / lanes}% - 5px)`,
-        ...(n.color && n.status === "todo" ? { boxShadow: `inset 4px 0 0 ${n.color}, 2px 2px 0 0 var(--ink)` } : {}),
+        ...(n.color && n.status === "todo" ? { boxShadow: `inset 4px 0 0 ${n.color}` } : {}),
       }}
     >
       <p className="truncate font-semibold">

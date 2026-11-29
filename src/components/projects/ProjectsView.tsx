@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
+import { MoreHorizontal, Pencil, Plus, Settings2, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { UniverseDialog } from "@/components/gallery/UniverseDialog";
@@ -12,11 +12,13 @@ import { progressOf } from "@/lib/task-logic";
 import { isOverdue, todayStr } from "@/lib/time";
 import type { TaskNode, Universe } from "@/lib/types";
 import { toast } from "@/store/useToast";
+import { useUI } from "@/store/useUI";
 import { useUniverseStore } from "@/store/useUniverseStore";
 
 export function ProjectsView() {
   const router = useRouter();
   const { ready, universes, nodes, createUniverse, updateUniverse, deleteUniverse } = useUniverseStore();
+  const openSettings = useUI((s) => s.openSettings);
   const [editing, setEditing] = useState<Universe | null>(null);
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<Universe | null>(null);
@@ -35,9 +37,21 @@ export function ProjectsView() {
           <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em]">Projects</h1>
           <p className="mt-1 text-[15px] text-muted">Each project keeps its tasks, notes and plan together.</p>
         </div>
-        <Button variant="primary" onClick={() => setCreating(true)}>
-          <Plus size={16} strokeWidth={2} /> New project
-        </Button>
+        <div className="flex shrink-0 items-center gap-2">
+          <Button variant="primary" onClick={() => setCreating(true)}>
+            <Plus size={16} strokeWidth={2} /> New project
+          </Button>
+          <Button
+            size="icon"
+            variant="ghost"
+            onClick={() => openSettings()}
+            aria-label="Settings"
+            title="Settings"
+            className="lg:hidden"
+          >
+            <Settings2 size={20} strokeWidth={2} />
+          </Button>
+        </div>
       </header>
 
       {ready && list.length > 0 && (

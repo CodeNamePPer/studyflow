@@ -135,11 +135,11 @@ export function ListView({ api }: { api: WorkspaceApi }) {
                       return (
                         <motion.li
                           key={n.id}
-                          layout
-                          initial={{ opacity: 0, x: -12 }}
-                          animate={{ opacity: 1, x: 0 }}
-                          exit={{ opacity: 0, x: 24, transition: { duration: 0.18 } }}
-                          transition={{ type: "spring", stiffness: 500, damping: 38 }}
+                          layout="position"
+                          initial={{ opacity: 0, y: 4 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, transition: { duration: 0.18 } }}
+                          transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
                         >
                           <div
                             role="button"

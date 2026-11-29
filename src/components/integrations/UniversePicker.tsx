@@ -22,7 +22,7 @@ export function UniversePicker({
     <label className="block space-y-1">
       <span className="text-xs font-semibold">Put tasks in</span>
       <select value={value} onChange={(e) => onChange(e.target.value)} className={inputClass}>
-        <option value={NEW_UNIVERSE}>New universe: “{newName}”</option>
+        <option value={NEW_UNIVERSE}>New project: “{newName}”</option>
         {list.map((u) => (
           <option key={u.id} value={u.id}>
             {u.name}

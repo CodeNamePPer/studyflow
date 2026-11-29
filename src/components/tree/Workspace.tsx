@@ -95,7 +95,7 @@ export function Workspace({ universe }: { universe: Universe }) {
     const { hidden } = computeHidden(nodes, edges);
     const hit = nodes.find((n) => n.kind === "task" && !hidden.has(n.id) && matches(n));
     if (!hit) return toast("No task matches that search.");
-    if (view === "tree") rf.setCenter(hit.position.x + TASK_W / 2, hit.position.y + 50, { zoom: 1.1, duration: 500 });
+    if (view === "tree") rf.setCenter(hit.position.x + TASK_W / 2, hit.position.y + 50, { zoom: Math.max(rf.getZoom(), 0.85), duration: 550 });
     setSelectedId(hit.id);
   }, [nodes, edges, matches, rf, view]);
 
@@ -114,7 +114,7 @@ export function Workspace({ universe }: { universe: Universe }) {
     filter,
     onFilter: setFilter,
     onAdd,
-    onFit: () => rf.fitView({ padding: 0.2, duration: 400 }),
+    onFit: () => rf.fitView({ padding: 0.2, duration: 550 }),
     onEditUniverse: () => setEditingUniverse(true),
     onSettings: () => openSettings(),
   };
@@ -129,10 +129,10 @@ export function Workspace({ universe }: { universe: Universe }) {
               <motion.div
                 key={view}
                 className="absolute inset-0"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.18 }}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
               >
                 {view === "tree" && <TreeView api={api} />}
                 {view === "list" && <ListView api={api} />}
@@ -142,21 +142,22 @@ export function Workspace({ universe }: { universe: Universe }) {
             <BottomBar {...toolbar} />
           </div>
 
-          <AnimatePresence>
-            {panelNode && (
-              <NodePanel
-                key={panelNode.id}
-                node={panelNode}
-                universe={universe}
-                blocked={blocked.has(panelNode.id)}
-                autoFocusTitle={panelNode.id === newNodeId}
-                onClose={() => setSelectedId(null)}
-                onOpen={open}
-                onDelete={() => requestDelete([panelNode.id])}
-                onAddChild={() => addTask({ parentId: panelNode.id })}
-              />
-            )}
-          </AnimatePresence>
+          <div className="pointer-events-none absolute inset-y-0 right-0 z-30 flex">
+            <AnimatePresence>
+              {panelNode && (
+                <NodePanel
+                  node={panelNode}
+                  universe={universe}
+                  blocked={blocked.has(panelNode.id)}
+                  autoFocusTitle={panelNode.id === newNodeId}
+                  onClose={() => setSelectedId(null)}
+                  onOpen={open}
+                  onDelete={() => requestDelete([panelNode.id])}
+                  onAddChild={() => addTask({ parentId: panelNode.id })}
+                />
+              )}
+            </AnimatePresence>
+          </div>
         </div>
       </div>
 

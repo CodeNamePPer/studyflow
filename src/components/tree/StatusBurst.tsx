@@ -16,7 +16,7 @@ export function StatusBurst() {
         <motion.div
           key={burst.id}
           role="status"
-          className="pointer-events-none fixed inset-x-0 top-4 z-40 flex justify-center px-4"
+          className="pointer-events-none fixed inset-x-0 top-16 z-40 flex justify-center px-4"
           initial={{ y: -8, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: -6, opacity: 0 }}

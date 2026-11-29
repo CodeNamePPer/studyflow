@@ -29,7 +29,7 @@ export function Button({
     <button
       type="button"
       {...props}
-      className={`inline-flex shrink-0 select-none items-center gap-1.5 rounded-[6px] border font-medium transition-colors duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 ${sizing} ${styles[variant]} ${className}`}
+      className={`inline-flex shrink-0 select-none items-center gap-1.5 rounded-[6px] border font-medium transition-colors duration-150 active:opacity-85 disabled:pointer-events-none disabled:opacity-40 ${sizing} ${styles[variant]} ${className}`}
     />
   );
 }

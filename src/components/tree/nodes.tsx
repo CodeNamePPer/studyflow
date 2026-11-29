@@ -46,7 +46,7 @@ function AddChildButton({ id, className = "" }: { id: string; className?: string
 function HiddenBadge({ count }: { count: number }) {
   if (!count) return null;
   return (
-    <span className="absolute -bottom-4 left-1/2 -translate-x-1/2 translate-y-full whitespace-nowrap rounded-full border border-line bg-ink px-2.5 py-0.5 text-xs font-semibold text-paper">
+    <span className="absolute -bottom-3 left-3 translate-y-full whitespace-nowrap rounded-full border border-line bg-ink px-2 py-0.5 text-[11px] font-semibold text-paper shadow-ink-sm">
       +{count} hidden
     </span>
   );
