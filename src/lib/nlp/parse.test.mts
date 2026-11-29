@@ -118,6 +118,18 @@ describe("projects", () => {
   });
 });
 
+describe("priority", () => {
+  it("!1 to !4", () => {
+    check("ส่งรายงาน !1 พรุ่งนี้", { priority: 1, date: "2026-11-26", title: "ส่งรายงาน" });
+    check("!3 read notes", { priority: 3, title: "read notes" });
+    check("no priority here", { priority: 0 });
+  });
+  it("ignores !5 and words like wow!1", () => {
+    check("ทดสอบ !5", { priority: 0, title: "ทดสอบ !5" });
+    check("wow!1 nice", { priority: 0 });
+  });
+});
+
 describe("safety", () => {
   it("never invents a date", () => {
     check("ซื้อนม", { date: null, startTime: null, title: "ซื้อนม" });

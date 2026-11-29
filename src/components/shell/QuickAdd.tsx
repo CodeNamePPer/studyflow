@@ -1,6 +1,7 @@
 "use client";
 
-import { CalendarDays, Clock, Inbox, X } from "lucide-react";
+import { CalendarDays, Clock, Flag, Inbox, X } from "lucide-react";
+import { PRIORITIES } from "@/lib/types";
 import { usePathname } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
@@ -52,7 +53,7 @@ function QuickAddForm({ onDone }: { onDone: () => void }) {
     const title = parsed.title || text.trim();
     if (!title) return;
     await createNode(projectId, {
-      patch: { title, date: parsed.date, startTime: parsed.startTime, endTime: parsed.endTime },
+      patch: { title, date: parsed.date, startTime: parsed.startTime, endTime: parsed.endTime, priority: parsed.priority },
     });
     toast(project ? `Added to ${project.name}` : "Added to Inbox", "success");
     onDone();
@@ -103,6 +104,11 @@ function QuickAddForm({ onDone }: { onDone: () => void }) {
             {timeLabel}
           </Chip>
         )}
+        {parsed.priority > 0 && (
+          <Chip icon={<Flag size={14} strokeWidth={2} />} onRemove={() => off("priority")} label="priority">
+            {PRIORITIES.find((p) => p.value === parsed.priority)?.label}
+          </Chip>
+        )}
         {parsedProject && (
           <Chip
             icon={<span className="h-2 w-2 rounded-full" style={{ background: parsedProject.color }} />}
@@ -114,7 +120,7 @@ function QuickAddForm({ onDone }: { onDone: () => void }) {
         )}
         {!text && (
           <p id="qa-hint" className="text-xs text-muted">
-            Try “ศุกร์หน้า บ่าย 2”, “tomorrow 9am”, or #project. You can sort it later.
+            Try “ศุกร์หน้า บ่าย 2”, “tomorrow 9am”, #project or !1 for urgent. You can sort it later.
           </p>
         )}
       </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   CalendarCheck2,
   CalendarPlus,
@@ -17,15 +17,16 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ColorPicker, IconPicker, inputClass, ShapePicker } from "@/components/ui/Pickers";
-import { useIsMobile } from "@/lib/hooks";
+import { useIsDesktop } from "@/lib/hooks";
 import { addToCalendarUrl, useGoogle } from "@/lib/integrations/google";
 import { TASK_COLORS } from "@/lib/seed";
-import { addDays, fromMinutes, toDateStr, toMinutes, todayStr } from "@/lib/time";
+import { addDays, formatDate, fromMinutes, toDateStr, toMinutes, todayStr } from "@/lib/time";
 import type { TaskNode, TaskStatus, Universe } from "@/lib/types";
 import { useSettings } from "@/store/useSettings";
 import { toast } from "@/store/useToast";
 import { useUniverseStore } from "@/store/useUniverseStore";
 import { Attachments } from "./Attachments";
+import { Checklist, PriorityEstimate } from "./TaskDetails";
 import { Icon } from "@/lib/icons";
 
 const NoteEditor = dynamic(() => import("./NoteEditor"), {
@@ -62,7 +63,7 @@ export function NodePanel({
   /** omitted for Inbox tasks (nothing to branch from yet) */
   onAddChild?: () => void;
 }) {
-  const isMobile = useIsMobile();
+  const isMobile = !useIsDesktop();
   const updateNode = useUniverseStore((s) => s.updateNode);
   const deleteEdges = useUniverseStore((s) => s.deleteEdges);
   const allEdges = useUniverseStore((s) => s.edges);
@@ -72,6 +73,12 @@ export function NodePanel({
 
   const [title, setTitle] = useState(node.title);
   const [customize, setCustomize] = useState(false);
+  const [prevNodeId, setPrevNodeId] = useState(node.id);
+  if (prevNodeId !== node.id) {
+    setPrevNodeId(node.id);
+    setTitle(node.title);
+    setCustomize(false);
+  }
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const isMain = node.kind === "main";
 
@@ -86,7 +93,7 @@ export function NodePanel({
 
   useEffect(() => {
     if (autoFocusTitle) titleRef.current?.select();
-  }, [autoFocusTitle]);
+  }, [autoFocusTitle, node.id]);
 
   useEffect(() => {
     if (title === node.title) return;
@@ -111,8 +118,8 @@ export function NodePanel({
   };
 
   const shell = isMobile
-    ? "fixed inset-x-0 bottom-0 z-30 h-[88dvh] rounded-t-2xl border-t shadow-[0_-6px_0_0_var(--ink)]"
-    : "relative z-10 h-full w-[380px] shrink-0 border-l lg:w-[440px]";
+    ? "pointer-events-auto fixed inset-x-0 bottom-0 z-40 h-[88dvh] rounded-t-2xl border-t shadow-ink-lg"
+    : "pointer-events-auto relative z-10 h-full w-[380px] shrink-0 border-l shadow-ink-lg lg:w-[440px]";
 
   const calUrl = !gConnected && node.date ? addToCalendarUrl(node, universe?.name ?? "Inbox", defaultDuration) : null;
 
@@ -120,10 +127,10 @@ export function NodePanel({
     <motion.aside
       aria-label={`${node.title} page`}
       className={`${shell} flex flex-col border-line bg-paper text-ink`}
-      initial={isMobile ? { y: "100%" } : { x: 60, opacity: 0 }}
+      initial={isMobile ? { y: "100%" } : { x: 24, opacity: 0 }}
       animate={isMobile ? { y: 0 } : { x: 0, opacity: 1 }}
-      exit={isMobile ? { y: "100%" } : { x: 60, opacity: 0 }}
-      transition={{ type: "spring", stiffness: 420, damping: 38 }}
+      exit={isMobile ? { y: "100%" } : { x: 24, opacity: 0 }}
+      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
     >
       {isMobile && <div aria-hidden className="mx-auto mt-2 h-1.5 w-12 rounded-full bg-ink/30" />}
 
@@ -151,28 +158,32 @@ export function NodePanel({
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 pb-10 pt-4">
-        {customize && (
-          <motion.section
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            className="mb-5 space-y-3 overflow-hidden rounded-lg border border-line p-3"
-          >
-            <p className="flex items-center gap-1.5 text-xs font-semibold">
-              <Palette size={14} /> Icon
-            </p>
-            <IconPicker value={node.icon} onChange={(icon) => updateNode(node.id, { icon })} />
-            {!isMain && (
-              <>
-                <p className="text-xs font-semibold">Color</p>
-                <ColorPicker value={node.color} colors={TASK_COLORS} custom onChange={(color) => updateNode(node.id, { color })} />
-                <p className="text-xs font-semibold">Card shape</p>
-                <ShapePicker value={node.shape} allowDefault onChange={(shape) => updateNode(node.id, { shape })} />
-                <p className="text-[11px] text-ink/55">Default follows Settings ({defaultShape}).</p>
-              </>
-            )}
-          </motion.section>
-        )}
+      <div className="flex-1 overflow-y-auto px-4 pb-16 pt-4 lg:pb-10">
+        <AnimatePresence initial={false}>
+          {customize && (
+            <motion.section
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              className="mb-5 space-y-3 overflow-hidden rounded-lg border border-line p-3"
+            >
+              <p className="flex items-center gap-1.5 text-xs font-semibold">
+                <Palette size={14} /> Icon
+              </p>
+              <IconPicker value={node.icon} onChange={(icon) => updateNode(node.id, { icon })} />
+              {!isMain && (
+                <>
+                  <p className="text-xs font-semibold">Color</p>
+                  <ColorPicker value={node.color} colors={TASK_COLORS} custom onChange={(color) => updateNode(node.id, { color })} />
+                  <p className="text-xs font-semibold">Card shape</p>
+                  <ShapePicker value={node.shape} allowDefault onChange={(shape) => updateNode(node.id, { shape })} />
+                  <p className="text-[11px] text-ink/55">Default follows Settings ({defaultShape}).</p>
+                </>
+              )}
+            </motion.section>
+          )}
+        </AnimatePresence>
 
         {isMain ? (
           <p className="mb-5 rounded-lg bg-sunken p-3 text-sm leading-relaxed">
@@ -210,6 +221,8 @@ export function NodePanel({
               })}
             </div>
 
+            <PriorityEstimate node={node} />
+
             {/* schedule */}
             <div className="space-y-2.5 rounded-lg border border-line p-3">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -223,6 +236,20 @@ export function NodePanel({
                 <button type="button" className={chip} onClick={() => setDate(toDateStr(addDays(new Date(), 7)))}>
                   Next week
                 </button>
+                {node.date && (
+                  <button
+                    type="button"
+                    className={chip}
+                    title="Move to the next day, keeping the time"
+                    onClick={() => {
+                      const next = toDateStr(addDays(new Date(node.date + "T00:00:00"), 1));
+                      updateNode(node.id, { date: next });
+                      toast(`Moved to ${formatDate(next, { weekday: "short", day: "numeric", month: "short" })}`);
+                    }}
+                  >
+                    +1 day
+                  </button>
+                )}
                 {node.date && (
                   <button type="button" className={`${chip} text-danger`} onClick={() => setDate(null)}>
                     Clear
@@ -271,6 +298,7 @@ export function NodePanel({
                   )
                 ))}
             </div>
+            <Checklist node={node} />
           </section>
         )}
 
@@ -335,7 +363,7 @@ export function NodePanel({
         </div>
 
         <div className="border-t border-line pt-4">
-          <NoteEditor initial={node.content} onSave={saveContent} />
+          <NoteEditor key={node.id} initial={node.content} onSave={saveContent} />
         </div>
       </div>
     </motion.aside>

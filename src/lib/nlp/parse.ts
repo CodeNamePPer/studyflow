@@ -12,7 +12,7 @@
  * Self-contained on purpose (no "@/..." imports) so `node --test` can run it directly.
  */
 
-export type ChipKind = "date" | "time" | "project";
+export type ChipKind = "date" | "time" | "project" | "priority";
 
 export interface Chip {
   kind: ChipKind;
@@ -30,6 +30,8 @@ export interface ParsedCapture {
   startTime: string | null; // HH:mm
   endTime: string | null;
   projectId: string | null;
+  /** 0 = none, 1 = urgent … 4 = low (written as !1 … !4) */
+  priority: 0 | 1 | 2 | 3 | 4;
   /** true when only a time was written and the date was assumed to be today */
   dateInferred: boolean;
   chips: Chip[];
@@ -296,6 +298,7 @@ export function parseCapture(input: string, opts: ParseOptions = {}): ParsedCapt
   let startTime: string | null = null;
   let endTime: string | null = null;
   let projectId: string | null = null;
+  let priority: ParsedCapture["priority"] = 0;
 
   // times first: "14:30" must not be read as a date, and "บ่าย 2" not as a bare number
   if (!skip.has("time")) {
@@ -331,6 +334,16 @@ export function parseCapture(input: string, opts: ParseOptions = {}): ParsedCapt
     }
   }
 
+  if (!skip.has("priority")) {
+    const m = firstMatch(/(?<![\w!])!([1-4])(?![\w])/, s, taken);
+    if (m) {
+      const hit = { start: m.index, end: m.index + m[0].length };
+      taken.push(hit);
+      priority = Number(m[1]) as ParsedCapture["priority"];
+      chips.push({ kind: "priority", ...hit, text: input.slice(hit.start, hit.end), strip: true });
+    }
+  }
+
   // a time on its own means today; flagged so the UI says so instead of guessing silently
   const dateInferred = Boolean(startTime && !date);
   if (dateInferred) date = toDateStr(now);
@@ -347,5 +360,5 @@ export function parseCapture(input: string, opts: ParseOptions = {}): ParsedCapt
     .replace(/^[\s,;:\-–]+|[\s,;:\-–]+$/g, "")
     .trim();
 
-  return { title, date, startTime, endTime, projectId, dateInferred, chips: chips.sort((a, b) => a.start - b.start) };
+  return { title, date, startTime, endTime, projectId, priority, dateInferred, chips: chips.sort((a, b) => a.start - b.start) };
 }

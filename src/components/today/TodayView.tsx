@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { Inbox, Lock, Plus } from "lucide-react";
+import { Flag, Inbox, ListChecks, Lock, Plus, Settings2, Timer } from "lucide-react";
 import { useMemo, useState } from "react";
 import { NodePanel } from "@/components/panel/NodePanel";
 import { CheckButton } from "@/components/tree/nodes";
@@ -11,7 +11,8 @@ import { Icon } from "@/lib/icons";
 import { blockedSet } from "@/lib/task-logic";
 import { useNow } from "@/lib/hooks";
 import { addDays, describeWhen, formatTime, isOverdue, parseDate, toDateStr } from "@/lib/time";
-import type { TaskNode, Universe } from "@/lib/types";
+import { PRIORITIES, type TaskNode, type Universe } from "@/lib/types";
+import { formatEstimate, priorityTone } from "@/components/panel/TaskDetails";
 import { useSettings } from "@/store/useSettings";
 import { toast } from "@/store/useToast";
 import { useUI } from "@/store/useUI";
@@ -19,6 +20,11 @@ import { useUniverseStore } from "@/store/useUniverseStore";
 
 const byTime = (a: TaskNode, b: TaskNode) =>
   `${a.date ?? ""}${a.startTime ?? "99:99"}`.localeCompare(`${b.date ?? ""}${b.startTime ?? "99:99"}`);
+/** Higher priority first (1 = urgent … 4 = low, 0 = none last), then by date and time. */
+const byPriority = (a: TaskNode, b: TaskNode) => (a.priority || 9) - (b.priority || 9) || byTime(a, b);
+const priorityLabel = (n: TaskNode) => PRIORITIES.find((p) => p.value === n.priority)?.label;
+
+const CARRY_KEY = "studyflow:carry-over-dismissed";
 
 /**
  * The first screen: what needs you today, across every project.
@@ -29,12 +35,16 @@ export function TodayView() {
   const universes = useUniverseStore((s) => s.universes);
   const allNodes = useUniverseStore((s) => s.nodes);
   const allEdges = useUniverseStore((s) => s.edges);
-  const { updateNode, createNode, deleteNodes } = useUniverseStore.getState();
+  const { updateNode, createNode, deleteNodes, patchNodes } = useUniverseStore.getState();
   const lockFlow = useSettings((s) => s.lockFlow);
   const use24h = useSettings((s) => s.use24h);
   const setQuickAdd = useUI((s) => s.setQuickAdd);
+  const openSettings = useUI((s) => s.openSettings);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [carryDismissed, setCarryDismissed] = useState<string | null>(() =>
+    typeof window === "undefined" ? null : localStorage.getItem(CARRY_KEY),
+  );
 
   const now = useNow();
   const today = now ? toDateStr(new Date(now)) : "";
@@ -47,8 +57,8 @@ export function TodayView() {
   const { overdue, todayList, upcoming, doneToday } = useMemo(() => {
     if (!today) return { overdue: [], todayList: [], upcoming: [], doneToday: 0 };
     const open = tasks.filter((n) => n.status !== "done");
-    const overdue = open.filter((n) => n.date && (n.date < today || (n.date === today && isOverdue(n)))).sort(byTime);
-    const todayList = open.filter((n) => n.date === today && !overdue.includes(n)).sort(byTime);
+    const overdue = open.filter((n) => n.date && (n.date < today || (n.date === today && isOverdue(n)))).sort(byPriority);
+    const todayList = open.filter((n) => n.date === today && !overdue.includes(n)).sort(byPriority);
     const week = toDateStr(addDays(parseDate(today), 7));
     const upcoming = open.filter((n) => n.date && n.date > today && n.date <= week).sort(byTime);
     const doneToday = tasks.filter((n) => n.status === "done" && n.date === today).length;
@@ -58,18 +68,27 @@ export function TodayView() {
   const doFirst = useMemo(() => {
     const pick = (list: TaskNode[]) => list.find((n) => !blocked.has(n.id));
     const o = pick(overdue);
+    const withPriority = (n: TaskNode, why: string) => (n.priority === 1 || n.priority === 2 ? `${priorityLabel(n)}. ${why}` : why);
     if (o)
       return {
         node: o,
-        reason:
+        reason: withPriority(
+          o,
           o.date === today
             ? `Was due ${o.startTime ? `at ${formatTime(o.endTime ?? o.startTime, use24h)} ` : ""}today`
             : `Overdue since ${parseDate(o.date!).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}`,
+        ),
       };
+    // an urgent task beats one you merely started
+    const t = pick(todayList);
+    if (t && t.priority === 1) return { node: t, reason: withPriority(t, "Due today") };
     const doing = pick([...todayList, ...upcoming].filter((n) => n.status === "doing"));
     if (doing) return { node: doing, reason: "You already started this one" };
-    const t = pick(todayList);
-    if (t) return { node: t, reason: t.startTime ? `Planned for ${formatTime(t.startTime, use24h)} today` : "Due today, nothing earlier is waiting" };
+    if (t)
+      return {
+        node: t,
+        reason: withPriority(t, t.startTime ? `Planned for ${formatTime(t.startTime, use24h)} today` : "Due today, nothing more important is waiting"),
+      };
     return null;
   }, [overdue, todayList, upcoming, blocked, use24h, today]);
 
@@ -79,6 +98,22 @@ export function TodayView() {
     return [...m.entries()];
   }, [upcoming]);
 
+  // tasks left from earlier days (not just earlier today)
+  const leftover = useMemo(() => overdue.filter((n) => n.date! < today), [overdue, today]);
+  const showCarry = leftover.length > 0 && carryDismissed !== today;
+  const carryTo = async (date: string) => {
+    const n = leftover.length;
+    await patchNodes(leftover.map((t) => ({ id: t.id, patch: { date } })), true);
+    toast(`Moved ${n} task${n === 1 ? "" : "s"} to ${date === today ? "today" : "tomorrow"}`, "success");
+  };
+  const dismissCarry = () => {
+    localStorage.setItem(CARRY_KEY, today);
+    setCarryDismissed(today);
+  };
+
+  const estimated = [...overdue, ...todayList].reduce((sum, n) => sum + (n.estimateMin ?? 0), 0);
+  const unestimated = [...overdue, ...todayList].filter((n) => !n.estimateMin).length;
+
   const weekday = now ? new Date(now).toLocaleDateString(undefined, { weekday: "long" }) : "";
   const dateLabel = now ? new Date(now).toLocaleDateString(undefined, { day: "numeric", month: "long" }) : "";
   const openCount = overdue.length + todayList.length;
@@ -87,7 +122,8 @@ export function TodayView() {
       ? doneToday
         ? `All done for today. ${doneToday} finished.`
         : "Nothing due today."
-      : `${todayList.length} due today${overdue.length ? `, ${overdue.length} overdue` : ""}${doneToday ? `, ${doneToday} done` : ""}.`;
+      : `${todayList.length} due today${overdue.length ? `, ${overdue.length} overdue` : ""}${doneToday ? `, ${doneToday} done` : ""}.` +
+        (estimated ? ` About ${formatEstimate(estimated)} of work${unestimated ? `, plus ${unestimated} without an estimate` : ""}.` : "");
 
   const projectOf = (n: TaskNode) => (n.universeId ? universes[n.universeId] : undefined);
   const selected = selectedId ? allNodes[selectedId] : undefined;
@@ -98,13 +134,60 @@ export function TodayView() {
   return (
     <div className="flex min-h-dvh">
       <div className="mx-auto w-full max-w-[760px] px-5 pb-16 pt-10 sm:px-8 lg:pt-14">
-        <header className="mb-10">
-          <p className="min-h-5 text-sm text-muted">{weekday}</p>
-          <h1 className="mt-1 min-h-[1.25em] text-[32px] font-semibold leading-tight tracking-[-0.02em] sm:text-[40px]">
-            {dateLabel ? <span className="highlight highlight-draw">{dateLabel}</span> : <span className="sr-only">Today</span>}
-          </h1>
-          {ready && <p className="mt-3 text-[15px] text-muted">{summary}</p>}
+        <header className="mb-10 flex items-start justify-between gap-4">
+          <div>
+            <p className="min-h-5 text-sm text-muted">{weekday}</p>
+            <h1 className="mt-1 min-h-[1.25em] text-[32px] font-semibold leading-tight tracking-[-0.02em] sm:text-[40px]">
+              {dateLabel ? <span className="highlight highlight-draw">{dateLabel}</span> : <span className="sr-only">Today</span>}
+            </h1>
+            {ready && <p className="mt-3 text-[15px] text-muted">{summary}</p>}
+          </div>
+          <Button
+            size="icon"
+            variant="ghost"
+            onClick={() => openSettings()}
+            aria-label="Settings"
+            title="Settings"
+            className="shrink-0 lg:hidden"
+          >
+            <Settings2 size={20} strokeWidth={2} />
+          </Button>
         </header>
+
+        <AnimatePresence>
+          {ready && showCarry && (
+            <motion.section
+              aria-labelledby="carry-over"
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, height: 0, marginBottom: 0 }}
+              transition={{ duration: 0.2, ease: [0.2, 0, 0, 1] }}
+              className="mb-8 overflow-hidden rounded-[10px] border border-line bg-paper p-4"
+            >
+              <h2 id="carry-over" className="text-[15px] font-medium">
+                {leftover.length} task{leftover.length === 1 ? "" : "s"} left from earlier days
+              </h2>
+              <p className="mt-0.5 text-sm text-muted">
+                {leftover
+                  .slice(0, 3)
+                  .map((n) => n.title)
+                  .join(", ")}
+                {leftover.length > 3 ? ` and ${leftover.length - 3} more` : ""}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button size="sm" variant="primary" onClick={() => void carryTo(today)}>
+                  Do them today
+                </Button>
+                <Button size="sm" onClick={() => void carryTo(toDateStr(addDays(parseDate(today), 1)))}>
+                  Move to tomorrow
+                </Button>
+                <Button size="sm" variant="ghost" onClick={dismissCarry}>
+                  Decide later
+                </Button>
+              </div>
+            </motion.section>
+          )}
+        </AnimatePresence>
 
         {ready && doFirst && (
           <section aria-labelledby="do-first" className="mb-10">
@@ -154,26 +237,25 @@ export function TodayView() {
         )}
       </div>
 
-      <div className="sticky top-0 flex h-dvh shrink-0 empty:hidden">
-      <AnimatePresence>
-        {selected && (
-          <NodePanel
-            key={selected.id}
-            node={selected}
-            universe={selectedUniverse}
-            blocked={blocked.has(selected.id)}
-            autoFocusTitle={false}
-            onClose={() => setSelectedId(null)}
-            onOpen={setSelectedId}
-            onDelete={() => setConfirmDelete(selected.id)}
-            onAddChild={
-              selected.universeId
-                ? async () => setSelectedId(await createNode(selected.universeId, { parentId: selected.id }))
-                : undefined
-            }
-          />
-        )}
-      </AnimatePresence>
+      <div className="pointer-events-none fixed inset-y-0 right-0 z-40 flex lg:z-30">
+        <AnimatePresence>
+          {selected && (
+            <NodePanel
+              node={selected}
+              universe={selectedUniverse}
+              blocked={blocked.has(selected.id)}
+              autoFocusTitle={false}
+              onClose={() => setSelectedId(null)}
+              onOpen={setSelectedId}
+              onDelete={() => setConfirmDelete(selected.id)}
+              onAddChild={
+                selected.universeId
+                  ? async () => setSelectedId(await createNode(selected.universeId, { parentId: selected.id }))
+                  : undefined
+              }
+            />
+          )}
+        </AnimatePresence>
       </div>
 
       <ConfirmDialog
@@ -221,7 +303,7 @@ function TaskRow({
 }) {
   const w = describeWhen(n, use24h);
   return (
-    <motion.li layout="position" transition={{ duration: 0.2 }}>
+    <motion.li layout="position" transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}>
       <div
         role="button"
         tabIndex={0}
@@ -239,6 +321,16 @@ function TaskRow({
           </p>
           <p className="flex items-center gap-1.5 truncate text-xs text-muted">
             <ProjectLabel universe={universe} small />
+            {n.estimateMin ? (
+              <span className="ml-1 flex items-center gap-0.5">
+                <Timer size={11} strokeWidth={2} /> {formatEstimate(n.estimateMin)}
+              </span>
+            ) : null}
+            {n.checklist.length > 0 && (
+              <span className="tabular ml-1 flex items-center gap-0.5">
+                <ListChecks size={11} strokeWidth={2} /> {n.checklist.filter((c) => c.done).length}/{n.checklist.length}
+              </span>
+            )}
             {blocked && (
               <>
                 <Lock size={11} strokeWidth={2} className="ml-1" /> waiting on an earlier task
@@ -246,8 +338,16 @@ function TaskRow({
             )}
           </p>
         </div>
+        {n.priority > 0 && n.priority <= 2 && (
+          <span className={`flex shrink-0 items-center gap-0.5 text-xs ${priorityTone(n.priority)}`} title={priorityLabel(n)}>
+            <Flag size={12} strokeWidth={2} />
+            {PRIORITIES.find((p) => p.value === n.priority)?.short}
+          </span>
+        )}
         {n.startTime && <span className="tabular shrink-0 text-sm text-muted">{formatTime(n.startTime, use24h)}</span>}
-        {!n.startTime && w?.overdue && <Icon name="flag" size={14} className="shrink-0 text-danger" />}
+        {!n.startTime && w?.overdue && !(n.priority > 0 && n.priority <= 2) && (
+          <Icon name="flag" size={14} className="shrink-0 text-danger" />
+        )}
       </div>
     </motion.li>
   );

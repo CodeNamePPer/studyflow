@@ -1,10 +1,11 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { CalendarDays, Check, Inbox, Trash2, X } from "lucide-react";
+import { CalendarDays, Check, Inbox, Settings2, Trash2, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { NodePanel } from "@/components/panel/NodePanel";
 import { CheckButton } from "@/components/tree/nodes";
+import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useNow } from "@/lib/hooks";
 import { parseCapture } from "@/lib/nlp/parse";
@@ -12,6 +13,7 @@ import { addDays, describeWhen, toDateStr } from "@/lib/time";
 import type { TaskNode, Universe } from "@/lib/types";
 import { useSettings } from "@/store/useSettings";
 import { toast } from "@/store/useToast";
+import { useUI } from "@/store/useUI";
 import { useUniverseStore } from "@/store/useUniverseStore";
 
 const ago = (iso: string, now: number) => {
@@ -34,6 +36,7 @@ export function InboxView() {
   const allNodes = useUniverseStore((s) => s.nodes);
   const { createNode, updateNode, patchNodes, moveToProject, deleteNodes } = useUniverseStore.getState();
   const use24h = useSettings((s) => s.use24h);
+  const openSettings = useUI((s) => s.openSettings);
   const now = useNow();
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -74,7 +77,7 @@ export function InboxView() {
     if (!text) return;
     const p = parseCapture(text, { projects: projects.map((u) => ({ id: u.id, name: u.name })) });
     await createNode(p.projectId, {
-      patch: { title: p.title || text, date: p.date, startTime: p.startTime, endTime: p.endTime },
+      patch: { title: p.title || text, date: p.date, startTime: p.startTime, endTime: p.endTime, priority: p.priority },
     });
     if (p.projectId) toast(`Added to ${universes[p.projectId]?.name}`, "success");
     setDraft("");
@@ -95,11 +98,23 @@ export function InboxView() {
   return (
     <div className="flex min-h-dvh">
       <div className="mx-auto w-full max-w-[760px] px-5 pb-40 pt-10 sm:px-8 lg:pt-14">
-        <header className="mb-6">
-          <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em]">Inbox</h1>
-          <p className="mt-1 text-[15px] text-muted">
-            Things you wrote down without a project. Give each one a home, or just get it done.
-          </p>
+        <header className="mb-6 flex items-start justify-between gap-4">
+          <div>
+            <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em]">Inbox</h1>
+            <p className="mt-1 text-[15px] text-muted">
+              Things you wrote down without a project. Give each one a home, or just get it done.
+            </p>
+          </div>
+          <Button
+            size="icon"
+            variant="ghost"
+            onClick={() => openSettings()}
+            aria-label="Settings"
+            title="Settings"
+            className="shrink-0 lg:hidden"
+          >
+            <Settings2 size={20} strokeWidth={2} />
+          </Button>
         </header>
 
         <form
@@ -164,8 +179,10 @@ export function InboxView() {
             initial={{ y: 16, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 16, opacity: 0 }}
-            transition={{ duration: 0.18, ease: [0.2, 0, 0, 1] }}
-            className="fixed inset-x-3 bottom-[84px] z-30 mx-auto flex max-w-[720px] flex-wrap items-center gap-2 rounded-[10px] bg-ink px-3 py-2 text-paper shadow-ink-lg lg:bottom-6 lg:left-[calc(15rem+12px)]"
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className={`fixed inset-x-3 bottom-[84px] z-30 mx-auto flex max-w-[720px] flex-wrap items-center gap-2 rounded-[10px] bg-ink px-3 py-2 text-paper shadow-ink-lg lg:bottom-6 lg:left-[calc(15rem+12px)] ${
+              opened ? "lg:right-[calc(440px+12px)]" : "lg:right-3"
+            }`}
             role="toolbar"
             aria-label="Selected tasks"
           >
@@ -207,11 +224,10 @@ export function InboxView() {
         )}
       </AnimatePresence>
 
-      <div className="sticky top-0 flex h-dvh shrink-0 empty:hidden">
+      <div className="pointer-events-none fixed inset-y-0 right-0 z-40 flex lg:z-30">
         <AnimatePresence>
           {opened && (
             <NodePanel
-              key={opened.id}
               node={opened}
               universe={opened.universeId ? universes[opened.universeId] : undefined}
               blocked={false}
@@ -268,10 +284,10 @@ function InboxRow({
   return (
     <motion.li
       layout="position"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0, x: 24, transition: { duration: 0.16 } }}
-      transition={{ duration: 0.18 }}
+      initial={{ opacity: 0, y: 4 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, transition: { duration: 0.18 } }}
+      transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
     >
       <div
         role="button"

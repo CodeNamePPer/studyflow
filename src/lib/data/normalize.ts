@@ -26,6 +26,11 @@ export function normalizeNode(raw: Record<string, unknown>): TaskNode {
     color: typeof r.color === "string" ? r.color : "",
     shape: (r.shape as TaskNode["shape"]) ?? null,
     status: LEGACY_STATUS[String(r.status)] ?? "todo",
+    priority: ([0, 1, 2, 3, 4].includes(Number(r.priority)) ? Number(r.priority) : 0) as TaskNode["priority"],
+    estimateMin: Number(r.estimateMin) > 0 ? Math.round(Number(r.estimateMin)) : null,
+    checklist: Array.isArray(r.checklist)
+      ? (r.checklist as TaskNode["checklist"]).filter((c) => c && typeof c.text === "string").map((c) => ({ id: String(c.id), text: c.text, done: !!c.done }))
+      : [],
     date: (r.date as string | null) ?? (typeof r.dueDate === "string" ? r.dueDate : null) ?? null,
     startTime: (r.startTime as string | null) ?? null,
     endTime: (r.endTime as string | null) ?? null,

@@ -255,7 +255,8 @@ export function createSyncedRepository(
 
     async listNodes(universeId) {
       await initialSync();
-      return universeId ? db.nodes.where("universeId").equals(universeId).toArray() : db.nodes.toArray();
+      const rows = universeId ? await db.nodes.where("universeId").equals(universeId).toArray() : await db.nodes.toArray();
+      return rows.map((n) => normalizeNode(n as unknown as Record<string, unknown>));
     },
     async putNodes(nodes) {
       if (!nodes.length) return;

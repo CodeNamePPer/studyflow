@@ -63,7 +63,9 @@ export const dexieRepository: Repository = {
 
   async listNodes(universeId) {
     const d = getDb();
-    return universeId ? d.nodes.where("universeId").equals(universeId).toArray() : d.nodes.toArray();
+    const rows = universeId ? await d.nodes.where("universeId").equals(universeId).toArray() : await d.nodes.toArray();
+    // rows saved by older versions lack newer fields (priority, checklist…)
+    return rows.map((n) => normalizeNode(n as unknown as Record<string, unknown>));
   },
   async putNodes(nodes) {
     if (nodes.length) await getDb().nodes.bulkPut(nodes);
