@@ -2,9 +2,9 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { FileUp, NotebookPen, PenLine, Plus, Search, X } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { queuePdfImport } from "@/components/notebook/NotebookView";
-import { looksLikePdf } from "@/components/notebook/pdf/pdfStore";
+import { looksLikePdf, PdfStore } from "@/components/notebook/pdf/pdfStore";
 import { Button } from "@/components/ui/Button";
 import { useNow } from "@/lib/hooks";
 import { byRecent, lectureTitle, noteMatches } from "@/lib/notes";
@@ -34,6 +34,20 @@ export function NotesView() {
   const [kind, setKind] = useState<KindFilter>("all");
   const [q, setQ] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  const [pdfStore, setPdfStore] = useState<PdfStore | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const store = new PdfStore();
+    void Promise.resolve().then(() => {
+      if (active) setPdfStore(store);
+    });
+    return () => {
+      active = false;
+      store.dispose();
+      setPdfStore(null);
+    };
+  }, []);
 
   const setSpace = (v: string) => router.replace(v === "all" ? "/notes" : `/notes?space=${v || "none"}`, { scroll: false });
 
@@ -146,7 +160,7 @@ export function NotesView() {
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {shown.map((n) => (
             <li key={n.id}>
-              <NoteCard note={n} space={n.spaceId ? universes[n.spaceId] : undefined} today={today} />
+              <NoteCard note={n} space={n.spaceId ? universes[n.spaceId] : undefined} today={today} pdfStore={pdfStore} />
             </li>
           ))}
         </ul>

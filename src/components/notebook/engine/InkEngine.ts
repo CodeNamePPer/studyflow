@@ -45,6 +45,7 @@ export interface EngineCallbacks {
   onRenderScale: (scale: number) => void;
   onCurrentPage: (id: string | null) => void;
   onSelection: (sel: { count: number } | null) => void;
+  onToolWheel?: (pt: { x: number; y: number; vw: number; vh: number }) => void;
 }
 
 export const PAGE_GAP = 24;
@@ -183,6 +184,8 @@ export class InkEngine {
   private touches = new Map<number, TouchPt>();
   private gesture: Gesture | null = null;
   private momentum: { vx: number; vy: number; t: number } | null = null;
+  private holdTimer: ReturnType<typeof setTimeout> | null = null;
+  private holdOrigin: { x: number; y: number; pointerId: number } | null = null;
   private penDown = false;
   private ro: ResizeObserver;
   private disposed = false;
@@ -205,9 +208,12 @@ export class InkEngine {
     viewport.addEventListener("pointerleave", this.onLeave);
     viewport.addEventListener("wheel", this.onWheel, { passive: false });
     viewport.addEventListener("contextmenu", prevent);
-    // Safari's own pinch-zoom of the whole page
-    viewport.addEventListener("gesturestart", prevent as EventListener);
+    // Safari's own pinch-zoom and scroll of the page
+    viewport.addEventListener("gesturestart", prevent as EventListener, { passive: false });
+    viewport.addEventListener("gesturechange", prevent as EventListener, { passive: false });
+    viewport.addEventListener("gestureend", prevent as EventListener, { passive: false });
     viewport.addEventListener("touchstart", preventMulti, { passive: false });
+    viewport.addEventListener("touchmove", prevent, { passive: false });
     this.resize();
   }
 
@@ -223,13 +229,18 @@ export class InkEngine {
     v.removeEventListener("wheel", this.onWheel);
     v.removeEventListener("contextmenu", prevent);
     v.removeEventListener("gesturestart", prevent as EventListener);
+    v.removeEventListener("gesturechange", prevent as EventListener);
+    v.removeEventListener("gestureend", prevent as EventListener);
     v.removeEventListener("touchstart", preventMulti);
+    v.removeEventListener("touchmove", prevent);
     if (this.raf) cancelAnimationFrame(this.raf);
     if (this.settleTimer) clearTimeout(this.settleTimer);
+    this.clearHold();
     for (const p of this.pages.values()) p.off();
     this.pages.clear();
     this.live.width = 0;
     this.live.height = 0;
+    this.doc.setBusy(false);
   }
 
   /* ---------- layout & camera ---------- */
@@ -259,6 +270,7 @@ export class InkEngine {
     this.cam.s = this.fitScale();
     this.renderScale = this.cam.s;
     this.cb.onRenderScale(this.renderScale);
+    this.cam.x = (this.vw - this.contentW * this.cam.s) / 2;
     this.cam.y = 0;
     this.fitted = true;
   }
@@ -271,6 +283,7 @@ export class InkEngine {
   fitWidth() {
     const center = this.toStack(this.vw / 2, this.vh / 2, true);
     this.cam.s = this.fitScale();
+    this.cam.x = (this.vw - this.contentW * this.cam.s) / 2;
     this.cam.y = this.vh / 2 - center.y * this.cam.s;
     this.applyCamera();
   }
@@ -299,13 +312,14 @@ export class InkEngine {
   }
 
   private clamp() {
+    if (!this.vw || !this.vh || !this.contentW || !this.contentH) return;
     const { s } = this.cam;
     const w = this.contentW * s;
     const h = this.contentH * s;
-    if (w <= this.vw) this.cam.x = (this.vw - w) / 2;
-    else this.cam.x = Math.min(PAGE_GAP, Math.max(this.vw - w - PAGE_GAP, this.cam.x));
-    if (h <= this.vh) this.cam.y = Math.min(0, Math.max(this.vh - h, this.cam.y));
-    else this.cam.y = Math.min(0, Math.max(this.vh - h, this.cam.y));
+    const mx = Math.min(120, this.vw * 0.25);
+    const my = Math.min(120, this.vh * 0.25);
+    this.cam.x = Math.min(this.vw - mx, Math.max(mx - w, this.cam.x));
+    this.cam.y = Math.min(this.vh - my, Math.max(my - h, this.cam.y));
   }
 
   private applyTransform() {
@@ -510,11 +524,48 @@ export class InkEngine {
     return { x: p.x - rect.x, y: p.y - rect.y, p: pen ? e.pressure || 0.5 : 0.5 };
   }
 
+  private syncBusy() {
+    this.doc.setBusy(Boolean(this.active || this.gesture || this.penDown));
+  }
+
+  private clearHold() {
+    if (this.holdTimer) {
+      clearTimeout(this.holdTimer);
+      this.holdTimer = null;
+    }
+    this.holdOrigin = null;
+  }
+
+  private startHold(e: PointerEvent) {
+    this.clearHold();
+    const origin = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
+    this.holdOrigin = origin;
+    this.holdTimer = setTimeout(() => {
+      this.holdTimer = null;
+      this.holdOrigin = null;
+      if (this.disposed) return;
+      this.abortTouchTool();
+      this.penDown = false;
+      this.gesture = null;
+      this.touches.clear();
+      this.syncBusy();
+      this.cb.onToolWheel?.({ x: origin.x - this.vpLeft, y: origin.y - this.vpTop, vw: this.vw, vh: this.vh });
+    }, 360);
+  }
+
   private onDown = (e: PointerEvent) => {
     const r = this.viewport.getBoundingClientRect();
     this.vpLeft = r.left;
     this.vpTop = r.top;
     this.momentum = null;
+    // Stylus barrel button / right-click opens the radial tool wheel right at the pointer
+    if ((e.pointerType === "pen" || e.pointerType === "mouse") && (e.button === 2 || e.button === 5)) {
+      e.preventDefault();
+      this.clearHold();
+      this.cancelActive();
+      this.cb.onToolWheel?.({ x: e.clientX - this.vpLeft, y: e.clientY - this.vpTop, vw: this.vw, vh: this.vh });
+      return;
+    }
     if (e.pointerType === "touch") return this.touchDown(e);
     if (e.pointerType === "mouse" && e.button !== 0) return;
     if (this.active) return;
@@ -522,7 +573,12 @@ export class InkEngine {
       this.penDown = true;
       this.palmReject();
     }
-    this.startTool(e);
+    if (!this.startTool(e)) {
+      if (e.pointerType === "pen") this.penDown = false;
+      this.syncBusy();
+      return;
+    }
+    this.startHold(e);
   };
 
   private startTool(e: PointerEvent): boolean {
@@ -559,12 +615,19 @@ export class InkEngine {
         this.active = { kind: "lasso", pointerId: e.pointerId, rect, path: [pt] };
       }
     }
+    this.syncBusy();
     this.markLive();
     return true;
   }
 
   private onMove = (e: PointerEvent) => {
-    if (e.pointerType === "touch" && this.touches.has(e.pointerId)) return this.touchMove(e);
+    if (this.holdOrigin?.pointerId === e.pointerId && Math.hypot(e.clientX - this.holdOrigin.x, e.clientY - this.holdOrigin.y) > 7) {
+      this.clearHold();
+    }
+    if (e.pointerType === "touch") {
+      if (this.active?.pointerId === e.pointerId) this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      else if (this.touches.has(e.pointerId)) return this.touchMove(e);
+    }
     const a = this.active;
     if (!a || a.pointerId !== e.pointerId) {
       // Apple Pencil hover (iPad Pro M2 and later) and the mouse: show where the nib will land
@@ -597,10 +660,20 @@ export class InkEngine {
   };
 
   private onUp = (e: PointerEvent) => {
-    if (e.pointerType === "touch" && this.touches.has(e.pointerId)) return this.touchUp(e);
+    if (this.holdOrigin?.pointerId === e.pointerId) this.clearHold();
+    if (e.pointerType === "touch") {
+      if (this.touches.has(e.pointerId)) this.touchUp(e);
+      if (this.active?.pointerId !== e.pointerId) {
+        this.syncBusy();
+        return;
+      }
+    }
     if (e.pointerType === "pen") this.penDown = false;
     const a = this.active;
-    if (!a || a.pointerId !== e.pointerId) return;
+    if (!a || a.pointerId !== e.pointerId) {
+      this.syncBusy();
+      return;
+    }
     this.active = null;
     if (a.kind === "draw") {
       if (a.points.length) {
@@ -626,10 +699,12 @@ export class InkEngine {
         this.selection = { ...sel, bounds: { minX: b.minX + a.dx, minY: b.minY + a.dy, maxX: b.maxX + a.dx, maxY: b.maxY + a.dy } };
       } else this.queueRedraw(a.rect.id);
     }
+    this.syncBusy();
     this.markLive();
   };
 
   private onLeave = (e: PointerEvent) => {
+    if (this.holdOrigin?.pointerId === e.pointerId) this.clearHold();
     if (e.pointerType !== "touch" && !this.active) {
       this.cursor = null;
       this.markLive();
@@ -735,7 +810,22 @@ export class InkEngine {
     const a = this.active;
     if (a?.kind === "erase") this.doc.record({ kind: "strokes", pageId: a.rect.id, removed: [...a.removed.values()], added: [...a.added.values()] });
     if (a?.kind === "move") this.hidden = null;
+    this.penDown = false;
     this.active = null;
+    this.syncBusy();
+    this.markLive();
+  }
+
+  private abortTouchTool() {
+    const a = this.active;
+    if (!a) return;
+    if (a.kind === "erase") this.doc.setStrokesLive(a.rect.id, a.start);
+    if (a.kind === "move") {
+      this.hidden = null;
+      this.queueRedraw(a.rect.id);
+    }
+    this.active = null;
+    this.syncBusy();
     this.markLive();
   }
 
@@ -750,21 +840,12 @@ export class InkEngine {
     }
     this.gesture = null;
     this.touches.clear();
+    this.syncBusy();
   }
 
   private touchDown(e: PointerEvent) {
-    if (this.penDown) return; // palm while writing
-    if (e.width > 60 || e.height > 60) return; // a palm, not a fingertip
-    const tool = this.getTool();
-    if (tool.fingerDraws && !this.touches.size && !this.active) {
-      if (this.startTool(e)) return;
-    }
-    // a second finger while finger-drawing a tiny bit: it was the start of a pinch
-    const a = this.active;
-    if (a && a.kind === "draw" && !a.pen && a.points.length < 8) {
-      this.active = null;
-      this.markLive();
-    } else if (a) return;
+    if (this.penDown && this.active) return; // palm while writing
+    this.penDown = false;
     e.preventDefault();
     try {
       this.viewport.setPointerCapture(e.pointerId);
@@ -777,7 +858,29 @@ export class InkEngine {
     }
     const g = this.gesture;
     g.maxTouches = Math.max(g.maxTouches, this.touches.size);
+
+    const tool = this.getTool();
+    if (this.touches.size === 1 && g.maxTouches === 1) {
+      if (e.width <= 55 && e.height <= 55) this.startHold(e);
+      if (tool.fingerDraws && !this.active) {
+        this.startTool(e);
+        this.syncBusy();
+        return;
+      }
+    } else {
+      this.clearHold();
+    }
+
+    // a second finger while finger-drawing/erasing/lasso/moving transitions into a two-finger pinch/pan
+    if (this.touches.size >= 2 && this.active && this.touches.has(this.active.pointerId)) {
+      this.abortTouchTool();
+    } else if (this.active) {
+      this.syncBusy();
+      return;
+    }
+
     g.pinch = this.touches.size >= 2 ? this.pinchStart() : null;
+    this.syncBusy();
   }
 
   private pinchStart() {
@@ -842,6 +945,7 @@ export class InkEngine {
         }
       }
     }
+    this.syncBusy();
   }
 
   private stepMomentum(t: number) {

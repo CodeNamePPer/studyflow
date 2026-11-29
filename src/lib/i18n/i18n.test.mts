@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { SUBMISSION_STEPS, WEEKDAYS, WEEKDAYS_SHORT } from "../study.ts";
 import { HIGHLIGHTERS, THEMES } from "../themes.ts";
-import { NOTE_KINDS, PAPER_COLORS, PAPER_TEMPLATES, PRIORITIES, STATUS_LABEL } from "../types.ts";
+import { NOTE_COVERS, NOTE_KINDS, PAPER_COLORS, PAPER_TEMPLATES, PRIORITIES, STATUS_LABEL } from "../types.ts";
 import { dateLocaleFor, normalizeLang, translate } from "./index.ts";
 import { TH } from "./th.ts";
 
@@ -55,6 +55,7 @@ describe("Thai dictionary coverage", () => {
       ...NOTE_KINDS.map((x) => x.label),
       ...PAPER_TEMPLATES.map((x) => x.label),
       ...PAPER_COLORS.map((x) => x.label),
+      ...NOTE_COVERS.map((x) => x.label),
       ...Object.values(STATUS_LABEL),
       ...WEEKDAYS,
       ...WEEKDAYS_SHORT,

@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { AnimatePresence } from "motion/react";
-import { ArrowLeft, Link2, Trash2, X } from "lucide-react";
+import { ArrowLeft, Image as ImageIcon, Link2, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { NotebookView } from "@/components/notebook/NotebookView";
 import { NodePanel } from "@/components/panel/NodePanel";
@@ -17,6 +17,7 @@ import { useSettings } from "@/store/useSettings";
 import { toast } from "@/store/useToast";
 import { useUniverseStore } from "@/store/useUniverseStore";
 import { tr, useT } from "@/lib/i18n/useT";
+import { CoverPickerDialog } from "./NoteCover";
 import { KindSelect, LinkPicker, SaveIndicator, SpaceSelect } from "./parts";
 
 const NoteEditor = dynamic(() => import("@/components/panel/NoteEditor"), {
@@ -48,6 +49,7 @@ export function NoteView() {
 
   const [status, setStatus] = useState<SaveStatus | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [coverOpen, setCoverOpen] = useState(false);
   const [openTask, setOpenTask] = useState<string | null>(null);
   const [confirmTask, setConfirmTask] = useState<string | null>(null);
   const opened = useUniverseStore((s) => (openTask ? s.nodes[openTask] : undefined));
@@ -151,6 +153,7 @@ export function NoteView() {
           toast(isNotebook ? t("Notebook deleted") : t("Note deleted"));
         }}
       />
+      <CoverPickerDialog open={coverOpen} note={note} space={space} onClose={() => setCoverOpen(false)} />
     </>
   );
 
@@ -170,6 +173,9 @@ export function NoteView() {
                   ariaLabel={t("Subject or project")}
                   className="w-full"
                 />
+                <Button size="sm" variant="ghost" onClick={() => setCoverOpen(true)}>
+                  <ImageIcon size={15} strokeWidth={2} /> {t("Cover settings…")}
+                </Button>
               </div>
               <LinkedTasks noteId={id} spaceId={note.spaceId} onOpen={setOpenTask} />
               <div className="border-t border-line pt-4">
@@ -227,6 +233,9 @@ export function NoteView() {
               ariaLabel={t("Subject or project")}
               className="max-w-full"
             />
+            <Button size="sm" variant="ghost" onClick={() => setCoverOpen(true)}>
+              <ImageIcon size={15} strokeWidth={2} /> {t("Cover settings…")}
+            </Button>
             <Button size="sm" variant="ghost" className="ml-auto text-danger" onClick={() => setConfirmDelete(true)}>
               <Trash2 size={15} strokeWidth={2} /> {t("Delete")}
             </Button>

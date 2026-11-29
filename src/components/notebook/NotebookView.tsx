@@ -19,6 +19,7 @@ import { PageSorter } from "./PageSorter";
 import { PaperPickerDialog, PaperPreviewIcon, templateLabel } from "./PaperPicker";
 import { looksLikePdf, PdfStore, readPdfInfo } from "./pdf/pdfStore";
 import { Toolbar } from "./Toolbar";
+import { ToolWheel, type WheelAnchor } from "./ToolWheel";
 
 const pendingPdfImports = new Map<string, File>();
 
@@ -120,6 +121,7 @@ function NotebookWorkspace({
   }, [currentPageId]);
 
   const [selection, setSelection] = useState<{ count: number } | null>(null);
+  const [wheelAt, setWheelAt] = useState<WheelAnchor | null>(null);
   const [panel, setPanel] = useState<"pages" | "details" | null>(null);
   const [editingPaperId, setEditingPaperId] = useState<string | null>(null);
   const [importing, setImporting] = useState<{ done: number; total: number } | null>(null);
@@ -349,8 +351,9 @@ function NotebookWorkspace({
             tool={tool}
             onCurrentPage={setCurrentPageId}
             onSelection={setSelection}
+            onToolWheel={setWheelAt}
           />
-          <div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex justify-center">
+          <div className="pointer-events-none absolute inset-2 z-10 flex items-start justify-center">
             <Toolbar
               canUndo={doc.canUndo}
               canRedo={doc.canRedo}
@@ -363,6 +366,14 @@ function NotebookWorkspace({
               onClearSelection={() => canvas.current?.clearSelection()}
             />
           </div>
+          <ToolWheel
+            anchor={wheelAt}
+            onClose={() => setWheelAt(null)}
+            canUndo={doc.canUndo}
+            canRedo={doc.canRedo}
+            onUndo={() => canvas.current?.undo()}
+            onRedo={() => canvas.current?.redo()}
+          />
         </div>
 
         {panel && <div aria-hidden onClick={() => setPanel(null)} className="absolute inset-0 z-20 bg-black/30 sm:hidden" />}
