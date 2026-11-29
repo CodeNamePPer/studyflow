@@ -30,7 +30,7 @@ export interface Bounds {
 }
 
 /** Highlighter strokes are drawn translucent, under the pen. */
-export const HIGHLIGHTER_ALPHA = 0.35;
+export const HIGHLIGHTER_ALPHA = 0.42;
 
 export function strokeBounds(s: InkStroke): Bounds {
   let minX = Infinity;

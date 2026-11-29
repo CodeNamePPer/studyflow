@@ -22,8 +22,14 @@ export const InkPage = memo(function InkPage({ page, rect, mounted, renderScale,
   const k = pagePixelScale(renderScale, rect.w, rect.h);
   return (
     <div
-      className="absolute overflow-hidden shadow-[0_1px_3px_rgba(15,23,42,0.18)]"
-      style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h, ...(page.pdfId ? { backgroundColor: "#fff" } : paperStyle(page.template)) }}
+      className="absolute overflow-hidden rounded-[3px] ring-1 ring-slate-900/15 shadow-[0_6px_20px_rgba(15,23,42,0.16),0_1px_4px_rgba(15,23,42,0.12)]"
+      style={{
+        left: rect.x * renderScale,
+        top: rect.y * renderScale,
+        width: rect.w * renderScale,
+        height: rect.h * renderScale,
+        ...(page.pdfId ? { backgroundColor: "#fff" } : paperStyle(page.template, renderScale)),
+      }}
     >
       {mounted && page.pdfId && page.pdfPage && <PdfLayer pdfId={page.pdfId} pdfPage={page.pdfPage} k={k} store={pdfStore} />}
       {mounted && engine && <InkLayer pageId={page.id} w={rect.w} h={rect.h} k={k} engine={engine} />}

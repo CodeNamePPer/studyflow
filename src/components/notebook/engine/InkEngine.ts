@@ -48,22 +48,19 @@ export interface EngineCallbacks {
 }
 
 export const PAGE_GAP = 24;
-const MAX_PAGE_PIXELS = 4_200_000; // per page canvas (~16 MB); Safari caps total canvas memory
+const MAX_PAGE_PIXELS = 8_400_000; // per page canvas; Safari caps total canvas memory
 const MAX_SCALE = 6;
 const SETTLE_MS = 160;
 const TAP_MS = 280;
 const TAP_SLOP = 14;
 const PAN_SLOP = 6;
 
-export const deviceRatio = () => Math.min(typeof window === "undefined" ? 1 : window.devicePixelRatio || 1, 2);
+export const deviceRatio = () => Math.min(typeof window === "undefined" ? 1 : window.devicePixelRatio || 1, 2.5);
 
 /** Canvas pixels per point for a page at this zoom (capped so huge zooms don't blow memory). */
 export function pagePixelScale(renderScale: number, w: number, h: number) {
   return Math.max(0.1, Math.min(renderScale * deviceRatio(), Math.sqrt(MAX_PAGE_PIXELS / (w * h))));
 }
-
-/** Zoom steps of 2^(1/4): re-raster only when the zoom really changed. */
-const quantize = (s: number) => 2 ** (Math.round(Math.log2(s) * 4) / 4);
 
 /* ---------- stroke paths, cached per stroke object (strokes are immutable) ---------- */
 
@@ -167,6 +164,7 @@ export class InkEngine {
   private contentH = 0;
   private fitted = false;
   private renderScale = 1;
+  private committedScale = 1;
   private visibleKey = "";
   private currentId: string | null = null;
 
@@ -253,16 +251,21 @@ export class InkEngine {
   }
 
   private fitScale() {
-    return this.contentW ? Math.max(0.2, Math.min(2.5, (this.vw - 24) / this.contentW)) : 1;
+    return this.contentW ? Math.max(0.2, Math.min(1.4, (this.vw - 32) / this.contentW)) : 1;
   }
 
   private fit() {
     if (!this.vw || !this.contentW) return;
     this.cam.s = this.fitScale();
-    this.renderScale = quantize(this.cam.s);
+    this.renderScale = this.cam.s;
     this.cb.onRenderScale(this.renderScale);
     this.cam.y = 0;
     this.fitted = true;
+  }
+
+  syncRenderScale(scale: number) {
+    this.committedScale = scale;
+    this.applyTransform();
   }
 
   fitWidth() {
@@ -305,10 +308,18 @@ export class InkEngine {
     else this.cam.y = Math.min(0, Math.max(this.vh - h, this.cam.y));
   }
 
+  private applyTransform() {
+    const { x, y, s } = this.cam;
+    const rel = s / this.committedScale;
+    this.stack.style.transform =
+      Math.abs(rel - 1) < 1e-3
+        ? `translate(${Math.round(x)}px, ${Math.round(y)}px)`
+        : `translate3d(${x}px, ${y}px, 0) scale(${rel})`;
+  }
+
   private applyCamera() {
     this.clamp();
-    const { x, y, s } = this.cam;
-    this.stack.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${s})`;
+    this.applyTransform();
     if (this.selection || this.cursor || this.active) this.markLive();
     this.updateVisible();
     if (this.settleTimer) clearTimeout(this.settleTimer);
@@ -318,8 +329,8 @@ export class InkEngine {
   private settle = () => {
     this.settleTimer = null;
     if (this.disposed) return;
-    const rs = quantize(this.cam.s);
-    if (rs !== this.renderScale) {
+    const rs = this.cam.s;
+    if (Math.abs(rs - this.renderScale) > 0.01) {
       this.renderScale = rs;
       this.cb.onRenderScale(rs);
     }

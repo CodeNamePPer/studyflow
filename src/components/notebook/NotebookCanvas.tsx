@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { NotebookPage } from "@/lib/types";
 import { InkEngine, PAGE_GAP, type PageRect, type ToolState } from "./engine/InkEngine";
 import type { NotebookDoc } from "./engine/NotebookDoc";
@@ -83,6 +83,10 @@ export function NotebookCanvas({ doc, pages, pdfStore, tool, onCurrentPage, onSe
     engine?.setLayout(rects, width, height);
   }, [engine, rects, width, height]);
 
+  useLayoutEffect(() => {
+    engine?.syncRenderScale(renderScale);
+  }, [engine, renderScale]);
+
   // switching away from the lasso drops the selection
   useEffect(() => {
     if (tool.tool !== "lasso") engine?.clearSelection();
@@ -108,10 +112,10 @@ export function NotebookCanvas({ doc, pages, pdfStore, tool, onCurrentPage, onSe
   return (
     <div
       ref={viewport}
-      className="relative h-full w-full touch-none select-none overflow-hidden bg-sunken"
+      className="relative h-full w-full touch-none select-none overflow-hidden bg-[#d8dde6] dark:bg-[#0d0f14]"
       style={{ WebkitTouchCallout: "none", WebkitUserSelect: "none", cursor: tool.tool === "lasso" ? "crosshair" : "default" }}
     >
-      <div ref={stack} className="absolute left-0 top-0 origin-top-left will-change-transform" style={{ width, height }}>
+      <div ref={stack} className="absolute left-0 top-0 origin-top-left" style={{ width: width * renderScale, height: height * renderScale }}>
         {rects.map((r) => {
           const page = byId.get(r.id);
           return page ? (

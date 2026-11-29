@@ -32,7 +32,7 @@ export function strokeOutline(points: InkPoint[], o: OutlineOptions): number[][]
   }
   return getStroke(input, {
     size: o.size,
-    thinning: o.pressure ? 0.6 : 0.5,
+    thinning: o.pressure ? 0.32 : 0.15,
     smoothing: 0.55,
     streamline: 0.3,
     simulatePressure: !o.pressure,
