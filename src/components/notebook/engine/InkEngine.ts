@@ -9,6 +9,20 @@ import { HIGHLIGHTER_ALPHA, inkId, strokeBounds, unionBounds, type Bounds, type 
 import { MM_PT, onRulerBody, projectOntoLine, RULER_WIDTH, rulerDegrees, rulerEdgeAt, snapRulerAngle, type Ruler } from "@/lib/ink/ruler";
 import { adjustShape, recognizeShape, shapePoints, type Shape, type ShapeOptions } from "@/lib/ink/shape";
 import { hasPressure, strokeOutline } from "@/lib/ink/stroke";
+import {
+  computeCornerScale,
+  computeRotateAngle,
+  hitSelectionHandle,
+  oppositeCorner,
+  rotateItem,
+  rotatePoint,
+  rotateStroke,
+  scaleItem,
+  scalePoint,
+  scaleStroke,
+  selectionHandles,
+  type ScaleCorner,
+} from "@/lib/ink/transform";
 import type { ImageStore } from "../image/imageStore";
 import type { NotebookDoc } from "./NotebookDoc";
 
@@ -158,7 +172,9 @@ type Active =
       last: Pt;
     }
   | { kind: "lasso"; pointerId: number; rect: PageRect; path: Pt[] }
-  | { kind: "move"; pointerId: number; rect: PageRect; origin: Pt; dx: number; dy: number };
+  | { kind: "move"; pointerId: number; rect: PageRect; origin: Pt; dx: number; dy: number }
+  | { kind: "scale"; pointerId: number; rect: PageRect; corner: ScaleCorner; pivot: Pt; sx: number; sy: number; last: Pt }
+  | { kind: "rotate"; pointerId: number; rect: PageRect; center: Pt; startAngle: number; angle: number; last: Pt };
 
 interface TouchPt {
   x: number;
@@ -561,26 +577,118 @@ export class InkEngine {
     const sel = this.selection;
     const rect = sel && this.rects.find((r) => r.id === sel.pageId);
     if (sel && rect) {
-      const dx = a?.kind === "move" ? a.dx : 0;
-      const dy = a?.kind === "move" ? a.dy : 0;
       this.toDevice(ctx, rect);
+      const b = sel.bounds;
+      const bw = b.maxX - b.minX;
+      const s = this.cam.s;
+
+      const drawBoxAndHandles = (box: Bounds, showHandles: boolean) => {
+        ctx.lineWidth = 1.5 / s;
+        ctx.setLineDash([6 / s, 4 / s]);
+        ctx.strokeStyle = "#3e63dd";
+        ctx.strokeRect(box.minX, box.minY, box.maxX - box.minX, box.maxY - box.minY);
+        ctx.setLineDash([]);
+        ctx.fillStyle = "rgba(62, 99, 221, 0.06)";
+        ctx.fillRect(box.minX, box.minY, box.maxX - box.minX, box.maxY - box.minY);
+        if (!showHandles) return;
+        const h = selectionHandles(box, s);
+        const topMidX = (box.minX + box.maxX) / 2;
+        // stem to rotate handle
+        ctx.beginPath();
+        ctx.moveTo(topMidX, box.minY);
+        ctx.lineTo(h.rotate.x, h.rotate.y);
+        ctx.lineWidth = 1.5 / s;
+        ctx.strokeStyle = "#3e63dd";
+        ctx.stroke();
+        // 4 corner scale handles
+        const cr = 5.5 / s;
+        for (const k of ["nw", "ne", "sw", "se"] as const) {
+          const p = h[k];
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, cr, 0, Math.PI * 2);
+          ctx.fillStyle = "#ffffff";
+          ctx.fill();
+          ctx.lineWidth = 2 / s;
+          ctx.strokeStyle = "#3e63dd";
+          ctx.stroke();
+        }
+        // rotate handle
+        const rr = 6.5 / s;
+        ctx.beginPath();
+        ctx.arc(h.rotate.x, h.rotate.y, rr, 0, Math.PI * 2);
+        ctx.fillStyle = "#3e63dd";
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(h.rotate.x, h.rotate.y, 2.2 / s, 0, Math.PI * 2);
+        ctx.fillStyle = "#ffffff";
+        ctx.fill();
+      };
+
       if (a?.kind === "move") {
         ctx.save();
-        ctx.translate(dx, dy);
-        paintStrokes(
-          ctx,
-          this.doc.getStrokes(sel.pageId).filter((s) => sel.ids.has(s.id)),
-        );
+        ctx.translate(a.dx, a.dy);
+        if (sel.ids.size) {
+          paintStrokes(
+            ctx,
+            this.doc.getStrokes(sel.pageId).filter((st) => sel.ids.has(st.id)),
+          );
+        }
+        drawBoxAndHandles(b, false);
         ctx.restore();
+      } else if (a?.kind === "scale") {
+        if (sel.ids.size) {
+          ctx.save();
+          ctx.translate(a.pivot.x, a.pivot.y);
+          ctx.scale(a.sx, a.sy);
+          ctx.translate(-a.pivot.x, -a.pivot.y);
+          paintStrokes(
+            ctx,
+            this.doc.getStrokes(sel.pageId).filter((st) => sel.ids.has(st.id)),
+          );
+          ctx.restore();
+        }
+        const p0 = scalePoint({ x: b.minX, y: b.minY }, a.pivot, a.sx, a.sy);
+        const p1 = scalePoint({ x: b.maxX, y: b.maxY }, a.pivot, a.sx, a.sy);
+        drawBoxAndHandles(
+          { minX: Math.min(p0.x, p1.x), minY: Math.min(p0.y, p1.y), maxX: Math.max(p0.x, p1.x), maxY: Math.max(p0.y, p1.y) },
+          true,
+        );
+      } else if (a?.kind === "rotate") {
+        ctx.save();
+        ctx.translate(a.center.x, a.center.y);
+        ctx.rotate(a.angle);
+        ctx.translate(-a.center.x, -a.center.y);
+        if (sel.ids.size) {
+          paintStrokes(
+            ctx,
+            this.doc.getStrokes(sel.pageId).filter((st) => sel.ids.has(st.id)),
+          );
+        }
+        drawBoxAndHandles(b, true);
+        ctx.restore();
+
+        // Live rotation angle pill above the selection
+        const deg = Math.round((a.angle * 180) / Math.PI);
+        const label = `${deg}°`;
+        ctx.save();
+        ctx.setTransform(d, 0, 0, d, 0, 0);
+        const top = rotatePoint({ x: b.minX + bw / 2, y: b.minY - 46 / s }, a.center, a.angle);
+        const sx = this.cam.x + (rect.x + top.x) * s;
+        const sy = this.cam.y + (rect.y + top.y) * s;
+        ctx.font = "600 12px system-ui, sans-serif";
+        const tw = ctx.measureText(label).width + 14;
+        ctx.fillStyle = "rgba(15, 23, 42, 0.86)";
+        ctx.beginPath();
+        ctx.roundRect(sx - tw / 2, sy - 10, tw, 20, 10);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(label, sx, sy);
+        ctx.restore();
+      } else {
+        drawBoxAndHandles(b, true);
       }
-      const b = sel.bounds;
-      ctx.lineWidth = 1.5 / this.cam.s;
-      ctx.setLineDash([6 / this.cam.s, 4 / this.cam.s]);
-      ctx.strokeStyle = "#3e63dd";
-      ctx.strokeRect(b.minX + dx, b.minY + dy, b.maxX - b.minX, b.maxY - b.minY);
-      ctx.setLineDash([]);
-      ctx.fillStyle = "rgba(62, 99, 221, 0.06)";
-      ctx.fillRect(b.minX + dx, b.minY + dy, b.maxX - b.minX, b.maxY - b.minY);
     }
 
     if (this.cursor) {
@@ -662,9 +770,42 @@ export class InkEngine {
 
   private startTool(e: PointerEvent): boolean {
     const at = this.toStack(e.clientX, e.clientY);
+    const tool = this.getTool();
+    // Check selection corner / rotate handles first (rotate handle may sit slightly above the page top edge)
+    if (tool.tool === "lasso" && this.selection) {
+      const sel = this.selection;
+      const selRect = this.rects.find((r) => r.id === sel.pageId);
+      if (selRect) {
+        const pt = { x: at.x - selRect.x, y: at.y - selRect.y };
+        const handle = hitSelectionHandle(sel.bounds, pt, this.cam.s);
+        if (handle) {
+          e.preventDefault();
+          try {
+            this.viewport.setPointerCapture(e.pointerId);
+          } catch {
+            // ignore
+          }
+          if (handle === "rotate") {
+            const center = { x: (sel.bounds.minX + sel.bounds.maxX) / 2, y: (sel.bounds.minY + sel.bounds.maxY) / 2 };
+            const startAngle = Math.atan2(pt.y - center.y, pt.x - center.x);
+            this.active = { kind: "rotate", pointerId: e.pointerId, rect: selRect, center, startAngle, angle: 0, last: pt };
+          } else {
+            const pivot = oppositeCorner(sel.bounds, handle);
+            this.active = { kind: "scale", pointerId: e.pointerId, rect: selRect, corner: handle, pivot, sx: 1, sy: 1, last: pt };
+          }
+          if (sel.ids.size) {
+            this.hidden = { pageId: selRect.id, ids: sel.ids };
+            this.queueRedraw(selRect.id);
+          }
+          this.syncBusy();
+          this.markLive();
+          return true;
+        }
+      }
+    }
     const rect = this.rectAt(at);
     if (!rect) {
-      if (this.getTool().tool === "lasso") this.setSelection(null);
+      if (tool.tool === "lasso") this.setSelection(null);
       return false;
     }
     e.preventDefault();
@@ -673,7 +814,6 @@ export class InkEngine {
     } catch {
       // ignore
     }
-    const tool = this.getTool();
     if (tool.tool === "text") {
       const pt = this.pagePoint(e, rect, false);
       this.cb.onTextTap?.(rect.id, { x: pt.x, y: pt.y });
@@ -762,11 +902,19 @@ export class InkEngine {
       this.setCursor(e, this.getTool().eraserSize);
     } else if (a.kind === "lasso") {
       for (const ev of events) a.path.push(this.pagePoint(ev, a.rect, false));
-    } else {
+    } else if (a.kind === "move") {
       const p = this.pagePoint(e, a.rect, false);
       a.dx = p.x - a.origin.x;
       a.dy = p.y - a.origin.y;
       this.previewSelectedItems(a.dx, a.dy);
+    } else if (a.kind === "scale") {
+      const p = this.pagePoint(e, a.rect, false);
+      a.last = { x: p.x, y: p.y };
+      this.updateActiveTransform();
+    } else if (a.kind === "rotate") {
+      const p = this.pagePoint(e, a.rect, false);
+      a.last = { x: p.x, y: p.y };
+      this.updateActiveTransform();
     }
     this.markLive();
   };
@@ -825,7 +973,7 @@ export class InkEngine {
     } else if (a.kind === "move") {
       const sel = this.selection;
       this.hidden = null;
-      this.previewSelectedItems(0, 0);
+      this.clearSelectedItemPreview();
       if (sel && Math.abs(a.dx) + Math.abs(a.dy) > 0.3) {
         const strokes = this.doc.getStrokes(sel.pageId);
         const movedStrokes = strokes.filter((s) => sel.ids.has(s.id)).map((s) => translateStroke(s, a.dx, a.dy));
@@ -839,6 +987,46 @@ export class InkEngine {
         });
         const b = sel.bounds;
         this.selection = { ...sel, bounds: { minX: b.minX + a.dx, minY: b.minY + a.dy, maxX: b.maxX + a.dx, maxY: b.maxY + a.dy } };
+      } else this.queueRedraw(a.rect.id);
+    } else if (a.kind === "scale") {
+      const sel = this.selection;
+      this.hidden = null;
+      this.clearSelectedItemPreview();
+      if (sel && (Math.abs(a.sx - 1) > 1e-3 || Math.abs(a.sy - 1) > 1e-3)) {
+        const strokes = this.doc.getStrokes(sel.pageId);
+        const scaledStrokes = strokes.filter((s) => sel.ids.has(s.id)).map((s) => scaleStroke(s, a.pivot, a.sx, a.sy));
+        const items = this.doc.getItems(sel.pageId);
+        const scaledItems = items.filter((it) => sel.itemIds.has(it.id)).map((it) => scaleItem(it, a.pivot, a.sx, a.sy));
+        this.doc.applyContent({
+          kind: "content",
+          pageId: sel.pageId,
+          strokes: sel.ids.size ? strokeChange(sel.pageId, strokes, sel.ids, scaledStrokes) : undefined,
+          items: sel.itemIds.size ? itemChange(sel.pageId, items, sel.itemIds, scaledItems) : undefined,
+        });
+        this.selection = {
+          ...sel,
+          bounds: selectionBounds(this.doc.getStrokes(sel.pageId), [...sel.ids], this.doc.getItems(sel.pageId), [...sel.itemIds]),
+        };
+      } else this.queueRedraw(a.rect.id);
+    } else if (a.kind === "rotate") {
+      const sel = this.selection;
+      this.hidden = null;
+      this.clearSelectedItemPreview();
+      if (sel && Math.abs(a.angle) > 1e-3) {
+        const strokes = this.doc.getStrokes(sel.pageId);
+        const rotatedStrokes = strokes.filter((s) => sel.ids.has(s.id)).map((s) => rotateStroke(s, a.center, a.angle));
+        const items = this.doc.getItems(sel.pageId);
+        const rotatedItems = items.filter((it) => sel.itemIds.has(it.id)).map((it) => rotateItem(it, a.center, a.angle));
+        this.doc.applyContent({
+          kind: "content",
+          pageId: sel.pageId,
+          strokes: sel.ids.size ? strokeChange(sel.pageId, strokes, sel.ids, rotatedStrokes) : undefined,
+          items: sel.itemIds.size ? itemChange(sel.pageId, items, sel.itemIds, rotatedItems) : undefined,
+        });
+        this.selection = {
+          ...sel,
+          bounds: selectionBounds(this.doc.getStrokes(sel.pageId), [...sel.ids], this.doc.getItems(sel.pageId), [...sel.itemIds]),
+        };
       } else this.queueRedraw(a.rect.id);
     }
     this.syncBusy();
@@ -855,7 +1043,35 @@ export class InkEngine {
 
   private hover(e: PointerEvent) {
     const tool = this.getTool();
-    if (tool.tool === "lasso" || tool.tool === "text") {
+    if (tool.tool === "lasso") {
+      if (this.cursor) {
+        this.cursor = null;
+        this.markLive();
+      }
+      if (e.pointerType === "mouse") {
+        const sel = this.selection;
+        const selRect = sel && this.rects.find((r) => r.id === sel.pageId);
+        if (sel && selRect) {
+          const at = this.toStack(e.clientX, e.clientY);
+          const pt = { x: at.x - selRect.x, y: at.y - selRect.y };
+          const h = hitSelectionHandle(sel.bounds, pt, this.cam.s);
+          this.viewport.style.cursor =
+            h === "rotate"
+              ? "grab"
+              : h === "nw" || h === "se"
+                ? "nwse-resize"
+                : h === "ne" || h === "sw"
+                  ? "nesw-resize"
+                  : inside(sel.bounds, pt)
+                    ? "move"
+                    : "crosshair";
+        } else {
+          this.viewport.style.cursor = "crosshair";
+        }
+      }
+      return;
+    }
+    if (tool.tool === "text") {
       if (this.cursor) {
         this.cursor = null;
         this.markLive();
@@ -957,12 +1173,32 @@ export class InkEngine {
     if (e.key !== "Shift" || this.shift === (e.type === "keydown")) return;
     this.shift = e.type === "keydown";
     this.updateShape();
+    this.updateActiveTransform();
   };
 
   private onBlur = () => {
     this.shift = false;
     this.updateShape();
+    this.updateActiveTransform();
   };
+
+  private updateActiveTransform() {
+    const a = this.active;
+    const sel = this.selection;
+    if (!a || !sel) return;
+    if (a.kind === "scale") {
+      // Keep aspect ratio by default; hold Shift for free non-uniform scaling
+      const res = computeCornerScale(sel.bounds, a.corner, a.last, !this.shift);
+      a.sx = res.sx;
+      a.sy = res.sy;
+      this.previewScaleSelectedItems(a.pivot, a.sx, a.sy);
+      this.markLive();
+    } else if (a.kind === "rotate") {
+      a.angle = computeRotateAngle(a.center, a.startAngle, a.last, this.shift);
+      this.previewRotateSelectedItems(a.center, a.angle);
+      this.markLive();
+    }
+  }
 
   /* ---------- ruler ---------- */
 
@@ -1140,8 +1376,53 @@ export class InkEngine {
     }
   }
 
+  private previewScaleSelectedItems(pivot: Pt, sx: number, sy: number) {
+    const sel = this.selection;
+    if (!sel || !sel.itemIds.size) return;
+    const items = this.doc.getItems(sel.pageId);
+    const k = Math.sqrt(Math.abs(sx * sy));
+    for (const it of items) {
+      if (!sel.itemIds.has(it.id)) continue;
+      const el = this.stack.querySelector<HTMLElement>(`[data-item-id="${it.id}"]`);
+      if (!el) continue;
+      const cx = it.x + it.w / 2;
+      const cy = it.y + it.h / 2;
+      const nc = scalePoint({ x: cx, y: cy }, pivot, sx, sy);
+      el.style.translate = `${(nc.x - cx) * this.committedScale}px ${(nc.y - cy) * this.committedScale}px`;
+      el.style.scale = String(k);
+    }
+  }
+
+  private previewRotateSelectedItems(center: Pt, angle: number) {
+    const sel = this.selection;
+    if (!sel || !sel.itemIds.size) return;
+    const items = this.doc.getItems(sel.pageId);
+    for (const it of items) {
+      if (!sel.itemIds.has(it.id)) continue;
+      const el = this.stack.querySelector<HTMLElement>(`[data-item-id="${it.id}"]`);
+      if (!el) continue;
+      const cx = it.x + it.w / 2;
+      const cy = it.y + it.h / 2;
+      const nc = rotatePoint({ x: cx, y: cy }, center, angle);
+      el.style.translate = `${(nc.x - cx) * this.committedScale}px ${(nc.y - cy) * this.committedScale}px`;
+      el.style.rotate = `${angle}rad`;
+    }
+  }
+
+  private clearSelectedItemPreview() {
+    const sel = this.selection;
+    if (!sel || !sel.itemIds.size) return;
+    for (const id of sel.itemIds) {
+      const el = this.stack.querySelector<HTMLElement>(`[data-item-id="${id}"]`);
+      if (!el) continue;
+      el.style.translate = "";
+      el.style.scale = "";
+      el.style.rotate = "";
+    }
+  }
+
   private setSelection(sel: Selection | null) {
-    this.previewSelectedItems(0, 0);
+    this.clearSelectedItemPreview();
     this.selection = sel;
     this.cb.onSelection(sel ? { count: sel.ids.size + sel.itemIds.size } : null);
     this.markLive();
@@ -1285,9 +1566,10 @@ export class InkEngine {
   private cancelActive() {
     const a = this.active;
     if (a?.kind === "erase") this.doc.record({ kind: "strokes", pageId: a.rect.id, removed: [...a.removed.values()], added: [...a.added.values()] });
-    if (a?.kind === "move") {
+    if (a?.kind === "move" || a?.kind === "scale" || a?.kind === "rotate") {
       this.hidden = null;
-      this.previewSelectedItems(0, 0);
+      this.clearSelectedItemPreview();
+      this.queueRedraw(a.rect.id);
     }
     this.endShape();
     this.penDown = false;
@@ -1300,9 +1582,9 @@ export class InkEngine {
     const a = this.active;
     if (!a) return;
     if (a.kind === "erase") this.doc.setStrokesLive(a.rect.id, a.start);
-    if (a.kind === "move") {
+    if (a.kind === "move" || a.kind === "scale" || a.kind === "rotate") {
       this.hidden = null;
-      this.previewSelectedItems(0, 0);
+      this.clearSelectedItemPreview();
       this.queueRedraw(a.rect.id);
     }
     this.endShape();
