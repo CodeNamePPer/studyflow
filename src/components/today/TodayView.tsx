@@ -9,9 +9,11 @@ import { CheckButton } from "@/components/tree/nodes";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Icon } from "@/lib/icons";
+import { freeMinutes, rankDoFirst, type Reason } from "@/lib/planning";
+import { classesOn } from "@/lib/study";
 import { blockedSet } from "@/lib/task-logic";
 import { useNow } from "@/lib/hooks";
-import { addDays, describeWhen, formatDate, formatTime, isOverdue, parseDate, toDateStr } from "@/lib/time";
+import { addDays, describeWhen, formatDate, formatTime, fromMinutes, isOverdue, parseDate, toDateStr, toMinutes } from "@/lib/time";
 import { PRIORITIES, type TaskNode, type Universe } from "@/lib/types";
 import { formatEstimate, priorityTone } from "@/components/panel/TaskDetails";
 import { useSettings } from "@/store/useSettings";
@@ -30,7 +32,7 @@ const CARRY_KEY = "studyflow:carry-over-dismissed";
 
 /**
  * The first screen: what needs you today, across every project.
- * "Do first" is picked by a visible rule (overdue → in progress → earliest today), never silently.
+ * "Do first" is ranked by a visible rule (src/lib/planning.ts) and every pick says why, never silently.
  */
 export function TodayView() {
   const t = useT();
@@ -38,9 +40,15 @@ export function TodayView() {
   const universes = useUniverseStore((s) => s.universes);
   const allNodes = useUniverseStore((s) => s.nodes);
   const allEdges = useUniverseStore((s) => s.edges);
+  const events = useUniverseStore((s) => s.events);
+  const semesters = useUniverseStore((s) => s.semesters);
   const { updateNode, createNode, deleteNodes, patchNodes } = useUniverseStore.getState();
   const lockFlow = useSettings((s) => s.lockFlow);
   const use24h = useSettings((s) => s.use24h);
+  const studentMode = useSettings((s) => s.studentMode);
+  const dayStart = useSettings((s) => s.dayStart);
+  const dayEnd = useSettings((s) => s.dayEnd);
+  const defaultDuration = useSettings((s) => s.defaultDuration);
   const setQuickAdd = useUI((s) => s.setQuickAdd);
   const openSettings = useUI((s) => s.openSettings);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -51,6 +59,7 @@ export function TodayView() {
 
   const now = useNow();
   const today = now ? toDateStr(new Date(now)) : "";
+  const nowTime = now ? new Date(now).toTimeString().slice(0, 5) : "00:00";
   const tasks = useMemo(() => Object.values(allNodes).filter((n) => n.kind === "task"), [allNodes]);
   const blocked = useMemo(
     () => (lockFlow ? blockedSet(Object.values(allNodes), Object.values(allEdges)) : new Set<string>()),
@@ -68,37 +77,30 @@ export function TodayView() {
     return { overdue, todayList, upcoming, doneToday };
   }, [tasks, today]);
 
-  const doFirst = useMemo(() => {
-    const pick = (list: TaskNode[]) => list.find((n) => !blocked.has(n.id));
-    const o = pick(overdue);
-    const withPriority = (n: TaskNode, why: string) => (n.priority === 1 || n.priority === 2 ? `${t(priorityLabel(n) ?? "")}. ${why}` : why);
-    if (o)
-      return {
-        node: o,
-        reason: withPriority(
-          o,
-          o.date === today
-            ? o.startTime
-              ? t("Was due at {time} today", { time: formatTime(o.endTime ?? o.startTime, use24h) })
-              : t("Was due today")
-            : t("Overdue since {date}", { date: formatDate(o.date!, { weekday: "short", day: "numeric", month: "short" }) }),
-        ),
-      };
-    // an urgent task beats one you merely started
-    const first = pick(todayList);
-    if (first && first.priority === 1) return { node: first, reason: withPriority(first, t("Due today")) };
-    const doing = pick([...todayList, ...upcoming].filter((n) => n.status === "doing"));
-    if (doing) return { node: doing, reason: t("You already started this one") };
-    if (first)
-      return {
-        node: first,
-        reason: withPriority(
-          first,
-          first.startTime ? t("Planned for {time} today", { time: formatTime(first.startTime, use24h) }) : t("Due today, nothing more important is waiting"),
-        ),
-      };
-    return null;
-  }, [overdue, todayList, upcoming, blocked, use24h, today, t]);
+  const doFirst = useMemo(
+    () => (today ? rankDoFirst(tasks, { today, nowTime, blocked, edges: Object.values(allEdges) }) : []),
+    [tasks, today, nowTime, blocked, allEdges],
+  );
+  const reasonText = (r: Reason) => {
+    switch (r.kind) {
+      case "overdue":
+        return t("Overdue since {date}", { date: formatDate(r.date, { weekday: "short", day: "numeric", month: "short" }) });
+      case "overdueToday":
+        return r.time ? t("Was due at {time} today", { time: formatTime(r.time, use24h) }) : t("Was due today");
+      case "dueToday":
+        return r.time ? t("Planned for {time} today", { time: formatTime(r.time, use24h) }) : t("Due today");
+      case "dueTomorrow":
+        return t("Due tomorrow");
+      case "dueIn":
+        return t("Due in {n} days", { n: r.days });
+      case "priority":
+        return t(r.level === 1 ? "Urgent" : "High");
+      case "doing":
+        return t("You already started this one");
+      case "unlocks":
+        return plural(t, r.n, "Unlocks {n} task", "Unlocks {n} tasks");
+    }
+  };
 
   const upcomingByDay = useMemo(() => {
     const m = new Map<string, TaskNode[]>();
@@ -125,6 +127,24 @@ export function TodayView() {
   };
 
   const estimated = [...overdue, ...todayList].reduce((sum, n) => sum + (n.estimateMin ?? 0), 0);
+
+  // free time left inside working hours, after classes and tasks that already have a time today
+  const free = useMemo(() => {
+    if (!today) return null;
+    const end = (start: string, endTime: string | null, fallback: number) => endTime ?? fromMinutes(toMinutes(start) + fallback);
+    const busy = [
+      ...(studentMode ? classesOn(today, Object.values(events), universes, semesters) : [])
+        .filter((c) => c.event.startTime)
+        .map((c) => ({ start: c.event.startTime!, end: end(c.event.startTime!, c.event.endTime, 60) })),
+      ...tasks
+        .filter((n) => n.date === today && n.startTime && n.status !== "done")
+        .map((n) => ({ start: n.startTime!, end: end(n.startTime!, n.endTime, defaultDuration) })),
+    ];
+    return freeMinutes({ dayStart, dayEnd, nowTime, busy });
+  }, [today, nowTime, studentMode, events, universes, semesters, tasks, dayStart, dayEnd, defaultDuration]);
+  // work that still needs a slot: open tasks for today (or late) without a time of their own
+  const unplanned = [...overdue, ...todayList].filter((n) => !n.startTime).reduce((sum, n) => sum + (n.estimateMin ?? 0), 0);
+  const overbooked = free !== null && unplanned > free;
   const unestimated = [...overdue, ...todayList].filter((n) => !n.estimateMin).length;
 
   const locale = dateLocale();
@@ -160,6 +180,18 @@ export function TodayView() {
               {dateLabel ? <span className="highlight highlight-draw">{dateLabel}</span> : <span className="sr-only">{t("Today")}</span>}
             </h1>
             {ready && <p className="mt-3 text-[15px] text-muted">{summary}</p>}
+            {ready && free !== null && nowTime < dayEnd && (
+              <p className={`mt-1 text-sm ${overbooked ? "text-danger" : "text-muted"}`}>
+                {overbooked
+                  ? t("About {work} of unplanned work, but only {free} free in your working hours. Move something to another day.", {
+                      work: formatEstimate(unplanned),
+                      free: formatEstimate(free),
+                    })
+                  : free > 0
+                    ? t("{free} free in your working hours today.", { free: formatEstimate(free) })
+                    : t("No free time left in your working hours today.")}
+              </p>
+            )}
           </div>
           <Button
             size="icon"
@@ -208,25 +240,33 @@ export function TodayView() {
           )}
         </AnimatePresence>
 
-        {ready && doFirst && (
+        {ready && doFirst.length > 0 && (
           <section aria-labelledby="do-first" className="mb-10">
             <h2 id="do-first" className="mb-2 text-sm font-semibold">
               {t("Do first")}
             </h2>
-            <button
-              type="button"
-              onClick={() => setSelectedId(doFirst.node.id)}
-              className="group flex w-full items-start gap-3 rounded-[10px] border border-line bg-paper px-4 py-3.5 text-left shadow-ink-sm transition-colors hover:border-ink/30"
-            >
-              <span aria-hidden className="mt-1.5 h-10 w-1 shrink-0 rounded-full bg-accent" />
-              <span className="min-w-0 flex-1">
-                <span className="block text-[17px] font-medium leading-snug">{doFirst.node.title}</span>
-                <span className="mt-1 block text-sm text-muted">{doFirst.reason}</span>
-                <span className="mt-2 flex items-center gap-1.5 text-xs text-muted">
-                  <ProjectLabel universe={projectOf(doFirst.node)} />
-                </span>
-              </span>
-            </button>
+            <ol className="space-y-2">
+              {doFirst.map(({ node, reasons }, i) => (
+                <li key={node.id}>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedId(node.id)}
+                    className={`group flex w-full items-start gap-3 rounded-[10px] border border-line bg-paper px-4 text-left transition-colors hover:border-ink/30 ${
+                      i === 0 ? "py-3.5 shadow-ink-sm" : "py-2.5"
+                    }`}
+                  >
+                    <span aria-hidden className={`mt-1 w-1 shrink-0 rounded-full ${i === 0 ? "h-10 bg-accent" : "h-8 bg-line"}`} />
+                    <span className="min-w-0 flex-1">
+                      <span className={`block leading-snug ${i === 0 ? "text-[17px] font-medium" : "text-[15px]"}`}>{node.title || t("Untitled")}</span>
+                      <span className="mt-0.5 block text-sm text-muted">{reasons.map(reasonText).join(" · ")}</span>
+                      <span className="mt-1.5 flex items-center gap-1.5 text-xs text-muted">
+                        <ProjectLabel universe={projectOf(node)} />
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ol>
           </section>
         )}
 
@@ -344,19 +384,19 @@ function TaskRow({
           <p className="flex items-center gap-1.5 truncate text-xs text-muted">
             <ProjectLabel universe={universe} small />
             {n.estimateMin ? (
-              <span className="ml-1 flex items-center gap-0.5">
+              <span className="ml-1 flex items-center gap-0.5" title={t("Takes about")}>
                 <Timer size={11} strokeWidth={2} /> {formatEstimate(n.estimateMin)}
               </span>
             ) : null}
             {n.checklist.length > 0 && (
-              <span className="tabular ml-1 flex items-center gap-0.5">
+              <span className="tabular ml-1 flex items-center gap-0.5" title={t("Checklist")}>
                 <ListChecks size={11} strokeWidth={2} /> {n.checklist.filter((c) => c.done).length}/{n.checklist.length}
               </span>
             )}
             {blocked && (
-              <>
-                <Lock size={11} strokeWidth={2} className="ml-1" /> {t("waiting on an earlier task")}
-              </>
+              <span className="ml-1 flex items-center gap-1" title={t("Waiting.")}>
+                <Lock size={11} strokeWidth={2} /> {t("waiting on an earlier task")}
+              </span>
             )}
           </p>
         </div>
@@ -368,7 +408,9 @@ function TaskRow({
         )}
         {n.startTime && <span className="tabular shrink-0 text-sm text-muted">{formatTime(n.startTime, use24h)}</span>}
         {!n.startTime && w?.overdue && !(n.priority > 0 && n.priority <= 2) && (
-          <Icon name="flag" size={14} className="shrink-0 text-danger" />
+          <span title={t("Overdue")} className="shrink-0">
+            <Icon name="flag" size={14} className="text-danger" />
+          </span>
         )}
       </div>
     </motion.li>

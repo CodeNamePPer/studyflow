@@ -40,6 +40,12 @@ export function describeLocal(d: BackupFile) {
 
 /** Copy them into the signed-in account. The browser copy stays untouched as a backup. */
 export async function copyIntoAccount(data: BackupFile) {
-  await getRepository().importAll(data, "merge");
+  const repo = getRepository();
+  await repo.importAll(data, "merge");
+  // PDF files aren't part of the backup data: send the ones this browser has
+  for (const asset of data.pdfAssets ?? []) {
+    const file = await localRepository.getPdfBlob(asset.id);
+    if (file) await repo.putPdf(asset, file);
+  }
   await useUniverseStore.getState().reload();
 }
