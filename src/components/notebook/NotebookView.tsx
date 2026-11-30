@@ -7,6 +7,7 @@ import { SaveIndicator } from "@/components/notes/parts";
 import { Button } from "@/components/ui/Button";
 import { getRepository } from "@/lib/data";
 import { useT } from "@/lib/i18n/useT";
+import type { TextBoxItem } from "@/lib/ink/items";
 import { inkId } from "@/lib/ink/model";
 import type { Note, PdfAsset, Universe } from "@/lib/types";
 import { useSettings } from "@/store/useSettings";
@@ -123,6 +124,7 @@ function NotebookWorkspace({
   }, [currentPageId]);
 
   const [selection, setSelection] = useState<{ count: number } | null>(null);
+  const [activeText, setActiveText] = useState<TextBoxItem | null>(null);
   const [wheelAt, setWheelAt] = useState<WheelAnchor | null>(null);
   const [ruler, setRuler] = useState(false);
   const [panel, setPanel] = useState<"pages" | "details" | null>(null);
@@ -323,7 +325,10 @@ function NotebookWorkspace({
           <Button
             size="sm"
             variant="ghost"
-            onClick={() => setExportOpen(true)}
+            onClick={() => {
+              canvas.current?.commitActiveText();
+              setExportOpen(true);
+            }}
             title={t("Export")}
             aria-label={t("Export")}
           >
@@ -363,10 +368,13 @@ function NotebookWorkspace({
             pages={doc.pages}
             pdfStore={pdfStore}
             tool={tool}
+            textColor={ink.textColor}
+            textSize={ink.textSize}
             ruler={ruler}
             onCurrentPage={setCurrentPageId}
             onSelection={setSelection}
             onToolWheel={setWheelAt}
+            onActiveText={setActiveText}
           />
           <div className="pointer-events-none absolute inset-2 z-10 flex items-start justify-center">
             <Toolbar
@@ -379,6 +387,8 @@ function NotebookWorkspace({
               onDeleteSelection={() => canvas.current?.deleteSelection()}
               onRecolorSelection={(c) => canvas.current?.recolorSelection(c)}
               onClearSelection={() => canvas.current?.clearSelection()}
+              activeText={activeText}
+              onStyleText={(patch) => canvas.current?.styleActiveText(patch)}
               ruler={ruler}
               onRuler={() => setRuler((r) => !r)}
             />
@@ -390,6 +400,7 @@ function NotebookWorkspace({
             canRedo={doc.canRedo}
             onUndo={() => canvas.current?.undo()}
             onRedo={() => canvas.current?.redo()}
+            onStyleText={(patch) => canvas.current?.styleActiveText(patch)}
           />
         </div>
 

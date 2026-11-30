@@ -1,8 +1,9 @@
 "use client";
 
-import { ChevronDown, ChevronUp, Eraser, GripVertical, Hand, Highlighter, Lasso, PenLine, Redo2, Ruler, Shapes, Trash2, Undo2, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronDown, ChevronUp, Eraser, GripVertical, Hand, Highlighter, Lasso, PenLine, Redo2, Ruler, Shapes, Trash2, Type, Undo2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { useT } from "@/lib/i18n/useT";
+import { closestTextSize, TEXT_FONT_PT, type TextBoxItem, type TextSize } from "@/lib/ink/items";
 import {
   ERASER_SIZES,
   HIGHLIGHTER_COLORS,
@@ -24,6 +25,8 @@ interface Props {
   onDeleteSelection: () => void;
   onRecolorSelection: (color: string) => void;
   onClearSelection: () => void;
+  activeText: TextBoxItem | null;
+  onStyleText: (patch: { color?: string; fontSize?: number }) => void;
   ruler: boolean;
   onRuler: () => void;
 }
@@ -41,7 +44,21 @@ interface DragState {
 }
 
 /** Floating, draggable and collapsible tool strip: tools, colour/size, undo / redo. */
-export function Toolbar({ canUndo, canRedo, onUndo, onRedo, onZoom, selection, onDeleteSelection, onRecolorSelection, onClearSelection, ruler, onRuler }: Props) {
+export function Toolbar({
+  canUndo,
+  canRedo,
+  onUndo,
+  onRedo,
+  onZoom,
+  selection,
+  onDeleteSelection,
+  onRecolorSelection,
+  onClearSelection,
+  activeText,
+  onStyleText,
+  ruler,
+  onRuler,
+}: Props) {
   const t = useT();
   const ink = useSettings((s) => s.ink);
   const fingerDraws = useSettings((s) => s.inkFingerDraws);
@@ -85,12 +102,22 @@ export function Toolbar({ canUndo, canRedo, onUndo, onRedo, onZoom, selection, o
   const tools: { id: InkToolId; label: string; icon: ReactNode }[] = [
     { id: "pen", label: t("Pen"), icon: <PenLine size={18} strokeWidth={2} /> },
     { id: "highlighter", label: t("Highlighter"), icon: <Highlighter size={18} strokeWidth={2} /> },
+    { id: "text", label: t("Text"), icon: <Type size={18} strokeWidth={2} /> },
     { id: "eraser", label: t("Eraser"), icon: <Eraser size={18} strokeWidth={2} /> },
     { id: "lasso", label: t("Lasso"), icon: <Lasso size={18} strokeWidth={2} /> },
   ];
 
   const activeTool = tools.find((x) => x.id === ink.tool) ?? tools[0];
-  const activeColor = ink.tool === "highlighter" ? ink.highlighterColor : ink.tool === "pen" ? ink.penColor : null;
+  const activeColor =
+    ink.tool === "highlighter"
+      ? ink.highlighterColor
+      : ink.tool === "pen"
+        ? ink.penColor
+        : ink.tool === "text"
+          ? (activeText?.color ?? ink.textColor)
+          : null;
+  const shownTextColor = activeText?.color ?? ink.textColor;
+  const shownTextSize: TextSize = activeText ? closestTextSize(activeText.fontSize) : ink.textSize;
 
   return (
     <div
@@ -188,6 +215,44 @@ export function Toolbar({ canUndo, canRedo, onUndo, onRedo, onZoom, selection, o
               shapes={ink.shapes}
               onShapes={(shapes) => set({ shapes })}
             />
+          ) : ink.tool === "text" ? (
+            <div className="flex items-center gap-1 px-1">
+              <div role="radiogroup" aria-label={t("Colour")} className="flex items-center gap-0.5">
+                {PEN_COLORS.map((c) => (
+                  <Swatch
+                    key={c}
+                    color={c}
+                    selected={c === shownTextColor}
+                    label={t("Colour")}
+                    onClick={() => {
+                      set({ textColor: c });
+                      onStyleText({ color: c });
+                    }}
+                  />
+                ))}
+              </div>
+              <div role="radiogroup" aria-label={t("Text size")} className="flex rounded-md border border-line p-0.5 text-[13px]">
+                {(["s", "m", "l"] as const).map((sz) => (
+                  <button
+                    key={sz}
+                    type="button"
+                    role="radio"
+                    aria-checked={shownTextSize === sz}
+                    aria-label={sz === "s" ? t("Small") : sz === "m" ? t("Medium") : t("Large")}
+                    title={sz === "s" ? t("Small") : sz === "m" ? t("Medium") : t("Large")}
+                    onClick={() => {
+                      set({ textSize: sz });
+                      onStyleText({ fontSize: TEXT_FONT_PT[sz] });
+                    }}
+                    className={`grid h-8 w-8 place-items-center rounded font-semibold uppercase ${
+                      shownTextSize === sz ? "bg-sunken text-ink" : "text-muted hover:text-ink"
+                    }`}
+                  >
+                    {sz.toUpperCase()}
+                  </button>
+                ))}
+              </div>
+            </div>
           ) : ink.tool === "eraser" ? (
             <div className="flex items-center gap-1 px-1">
               <div role="radiogroup" aria-label={t("Eraser")} className="flex rounded-md border border-line p-0.5 text-[13px]">

@@ -1,3 +1,5 @@
+import type { PageItem } from "@/lib/ink/items";
+
 export type TaskStatus = "todo" | "doing" | "done";
 export type NodeKind = "main" | "task";
 export type TaskType = "task" | "assignment";
@@ -149,6 +151,8 @@ export interface NotebookPage {
   pdfPage: number | null;
   /** encoded strokes (src/lib/ink/encode.ts) */
   strokes: string;
+  /** non-stroke page items (text boxes, images) */
+  items?: PageItem[];
   createdAt: string;
   updatedAt: string;
 }

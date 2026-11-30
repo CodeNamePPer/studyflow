@@ -1,3 +1,4 @@
+import type { PageItem } from "./items.ts";
 import type { InkStroke } from "./model.ts";
 
 /*
@@ -14,6 +15,23 @@ export interface StrokeChange {
   added: InkStroke[];
 }
 
+export interface ItemChange {
+  kind: "items";
+  pageId: string;
+  /** with the index each one had, so undo puts it back at the same depth */
+  removed: { index: number; item: PageItem }[];
+  /** appended on top, in this order */
+  added: PageItem[];
+}
+
+/** Atomic edit of both strokes and items on one page (e.g. lasso move, delete, recolor, paste). */
+export interface ContentChange {
+  kind: "content";
+  pageId: string;
+  strokes?: StrokeChange;
+  items?: ItemChange;
+}
+
 export interface PageChange<P extends { id: string }> {
   kind: "pages";
   /** pages (as they were) taken away or replaced */
@@ -22,7 +40,7 @@ export interface PageChange<P extends { id: string }> {
   added: P[];
 }
 
-export type InkChange<P extends { id: string }> = StrokeChange | PageChange<P>;
+export type InkChange<P extends { id: string }> = StrokeChange | ItemChange | ContentChange | PageChange<P>;
 export type Direction = "forward" | "back";
 
 export function applyStrokeChange(strokes: InkStroke[], c: StrokeChange, dir: Direction): InkStroke[] {
@@ -34,6 +52,18 @@ export function applyStrokeChange(strokes: InkStroke[], c: StrokeChange, dir: Di
   const gone = new Set(c.added.map((s) => s.id));
   const out = strokes.filter((s) => !gone.has(s.id));
   for (const r of [...c.removed].sort((a, b) => a.index - b.index)) out.splice(Math.min(r.index, out.length), 0, r.stroke);
+  return out;
+}
+
+export function applyItemChange(items: PageItem[], c: ItemChange, dir: Direction): PageItem[] {
+  if (dir === "forward") {
+    const gone = new Set(c.removed.map((r) => r.item.id));
+    for (const it of c.added) gone.add(it.id);
+    return [...items.filter((it) => !gone.has(it.id)), ...c.added];
+  }
+  const gone = new Set(c.added.map((it) => it.id));
+  const out = items.filter((it) => !gone.has(it.id));
+  for (const r of [...c.removed].sort((a, b) => a.index - b.index)) out.splice(Math.min(r.index, out.length), 0, r.item);
   return out;
 }
 
@@ -50,6 +80,14 @@ export function strokeChange(pageId: string, strokes: InkStroke[], ids: Iterable
   const removed: StrokeChange["removed"] = [];
   strokes.forEach((stroke, index) => want.has(stroke.id) && removed.push({ index, stroke }));
   return { kind: "strokes", pageId, removed, added };
+}
+
+/** An item change that removes `ids` from `items` and adds `added`. */
+export function itemChange(pageId: string, items: PageItem[], ids: Iterable<string>, added: PageItem[] = []): ItemChange {
+  const want = new Set(ids);
+  const removed: ItemChange["removed"] = [];
+  items.forEach((item, index) => want.has(item.id) && removed.push({ index, item }));
+  return { kind: "items", pageId, removed, added };
 }
 
 export class History<C> {

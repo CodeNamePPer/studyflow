@@ -2,12 +2,16 @@
 
 import { memo, useEffect, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/useT";
+import type { PageItem } from "@/lib/ink/items";
 import type { NotebookPage } from "@/lib/types";
 import { pagePixelScale, type InkEngine, type PageRect } from "./engine/InkEngine";
+import type { NotebookDoc } from "./engine/NotebookDoc";
+import { PageItemsLayer } from "./PageItemsLayer";
 import { paperStyle } from "./paper";
 import type { PdfStatus, PdfStore } from "./pdf/pdfStore";
 
 interface Props {
+  doc: NotebookDoc;
   page: NotebookPage;
   rect: PageRect;
   /** on or near the screen: only then the page has canvases (memory) */
@@ -15,14 +19,34 @@ interface Props {
   renderScale: number;
   engine: InkEngine | null;
   pdfStore: PdfStore;
+  itemsInteractive: boolean;
+  activeItemId: string | null;
+  onActivateItem: (pageId: string, itemId: string) => void;
+  onDeleteItem: (pageId: string, itemId: string) => void;
+  onDoneItem: () => void;
+  onTransformCommit: (pageId: string, before: PageItem, after: PageItem) => void;
 }
 
-/** One page in the stack: paper (CSS), the PDF page under it, and its ink canvas. */
-export const InkPage = memo(function InkPage({ page, rect, mounted, renderScale, engine, pdfStore }: Props) {
+/** One page in the stack: paper (CSS), the PDF page under it, its ink canvas, and its page items. */
+export const InkPage = memo(function InkPage({
+  doc,
+  page,
+  rect,
+  mounted,
+  renderScale,
+  engine,
+  pdfStore,
+  itemsInteractive,
+  activeItemId,
+  onActivateItem,
+  onDeleteItem,
+  onDoneItem,
+  onTransformCommit,
+}: Props) {
   const k = pagePixelScale(renderScale, rect.w, rect.h);
   return (
     <div
-      className="absolute overflow-hidden rounded-[3px] ring-1 ring-slate-900/15 shadow-[0_6px_20px_rgba(15,23,42,0.16),0_1px_4px_rgba(15,23,42,0.12)]"
+      className="absolute rounded-[3px] ring-1 ring-slate-900/15 shadow-[0_6px_20px_rgba(15,23,42,0.16),0_1px_4px_rgba(15,23,42,0.12)]"
       style={{
         left: rect.x * renderScale,
         top: rect.y * renderScale,
@@ -31,8 +55,25 @@ export const InkPage = memo(function InkPage({ page, rect, mounted, renderScale,
         ...(page.pdfId ? { backgroundColor: "#fff" } : paperStyle(page.template, renderScale, page.paperColor)),
       }}
     >
-      {mounted && page.pdfId && page.pdfPage && <PdfLayer pdfId={page.pdfId} pdfPage={page.pdfPage} k={k} store={pdfStore} />}
-      {mounted && engine && <InkLayer pageId={page.id} w={rect.w} h={rect.h} k={k} engine={engine} />}
+      <div className="absolute inset-0 overflow-hidden rounded-[3px]">
+        {mounted && page.pdfId && page.pdfPage && <PdfLayer pdfId={page.pdfId} pdfPage={page.pdfPage} k={k} store={pdfStore} />}
+        {mounted && engine && <InkLayer pageId={page.id} w={rect.w} h={rect.h} k={k} engine={engine} />}
+      </div>
+      {mounted && (
+        <PageItemsLayer
+          doc={doc}
+          pageId={page.id}
+          pageW={rect.w}
+          pageH={rect.h}
+          renderScale={renderScale}
+          interactive={itemsInteractive}
+          activeItemId={activeItemId}
+          onActivate={onActivateItem}
+          onDelete={onDeleteItem}
+          onDone={onDoneItem}
+          onTransformCommit={onTransformCommit}
+        />
+      )}
     </div>
   );
 });

@@ -217,6 +217,7 @@ export const toPageRow = (p: NotebookPage): Row => ({
   pdf_id: p.pdfId,
   pdf_page: p.pdfPage,
   strokes: p.strokes,
+  items: p.items ?? [],
   created_at: p.createdAt,
   updated_at: p.updatedAt,
 });
@@ -233,6 +234,7 @@ export const fromPageRow = (r: Row): NotebookPage =>
     pdfId: r.pdf_id,
     pdfPage: r.pdf_page,
     strokes: r.strokes,
+    items: r.items,
     createdAt: iso(r.created_at),
     updatedAt: iso(r.updated_at),
   });

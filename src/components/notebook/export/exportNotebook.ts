@@ -1,7 +1,8 @@
 "use client";
 
 import { getRepository } from "@/lib/data";
-import { exportFileName, outlineSvgPath, paperRulings, parseColor, pdfMapper, type PdfMapper } from "@/lib/ink/export";
+import { exportFileName, outlineSvgPath, paperRulings, parseColor, pdfMapper, pdfRectPlacement, type PdfMapper } from "@/lib/ink/export";
+import { TEXT_LINE_HEIGHT, TEXT_PAD_X, TEXT_PAD_Y, type PageItem, type TextBoxItem } from "@/lib/ink/items";
 import { HIGHLIGHTER_ALPHA, type InkStroke } from "@/lib/ink/model";
 import { hasPressure, strokeOutline } from "@/lib/ink/stroke";
 import type { NotebookPage } from "@/lib/types";
@@ -68,6 +69,108 @@ function drawInk(lib: PdfLib, page: PDFPageT, strokes: InkStroke[], map: PdfMapp
   }
 }
 
+function bodyFontFamily(): string {
+  if (typeof window === "undefined") return "sans-serif";
+  return getComputedStyle(document.body).fontFamily || "sans-serif";
+}
+
+function segmentWords(text: string): string[] {
+  const Seg = (Intl as unknown as { Segmenter?: new (loc: string, o: { granularity: "word" }) => { segment(s: string): Iterable<{ segment: string }> } })
+    .Segmenter;
+  if (Seg) {
+    return Array.from(new Seg("th", { granularity: "word" }).segment(text), (s) => s.segment);
+  }
+  return text.split(/(\s+)/).filter(Boolean);
+}
+
+function wrapTextLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+  const lines: string[] = [];
+  for (const para of text.split(/\r?\n/)) {
+    if (!para) {
+      lines.push("");
+      continue;
+    }
+    let line = "";
+    for (const seg of segmentWords(para)) {
+      const candidate = line + seg;
+      if (line && ctx.measureText(candidate).width > maxWidth) {
+        lines.push(line);
+        line = seg.trimStart();
+        // break overly long single segment by character
+        while (line && ctx.measureText(line).width > maxWidth) {
+          let cut = line.length - 1;
+          while (cut > 1 && ctx.measureText(line.slice(0, cut)).width > maxWidth) cut--;
+          lines.push(line.slice(0, cut));
+          line = line.slice(cut);
+        }
+      } else {
+        line = candidate;
+      }
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
+function paintTextBox(ctx: CanvasRenderingContext2D, item: TextBoxItem, fontFamily: string) {
+  if (!item.text) return;
+  ctx.save();
+  const cx = item.x + item.w / 2;
+  const cy = item.y + item.h / 2;
+  if (item.rotation) {
+    ctx.translate(cx, cy);
+    ctx.rotate(item.rotation);
+    ctx.translate(-cx, -cy);
+  }
+  ctx.font = `400 ${item.fontSize}px ${fontFamily}`;
+  ctx.fillStyle = item.color;
+  ctx.textBaseline = "top";
+  const lineH = item.fontSize * TEXT_LINE_HEIGHT;
+  const maxW = Math.max(10, item.w - TEXT_PAD_X * 2);
+  const lines = wrapTextLines(ctx, item.text, maxW);
+  const topOffset = (lineH - item.fontSize) * 0.35;
+  let y = item.y + TEXT_PAD_Y + topOffset;
+  for (const line of lines) {
+    ctx.fillText(line, item.x + TEXT_PAD_X, y);
+    y += lineH;
+  }
+  ctx.restore();
+}
+
+async function renderTextBoxPng(item: TextBoxItem, fontFamily: string): Promise<Uint8Array | null> {
+  const scale = 3;
+  const cw = Math.max(1, Math.ceil(item.w * scale));
+  const ch = Math.max(1, Math.ceil(item.h * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = cw;
+  canvas.height = ch;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  paintTextBox(ctx, { ...item, x: 0, y: 0, rotation: 0 }, fontFamily);
+  const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/png"));
+  canvas.width = 0;
+  canvas.height = 0;
+  return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+}
+
+async function drawItemsPdf(lib: PdfLib, out: PDFDocumentT, page: PDFPageT, items: PageItem[], map: PdfMapper, fontFamily: string) {
+  for (const item of items) {
+    if (item.kind !== "text" || !item.text.trim()) continue;
+    const png = await renderTextBoxPng(item, fontFamily);
+    if (!png) continue;
+    const img = await out.embedPng(png);
+    const pos = pdfRectPlacement(item.x, item.y, item.w, item.h, item.rotation ?? 0, map);
+    page.drawImage(img, {
+      x: pos.x,
+      y: pos.y,
+      width: item.w,
+      height: item.h,
+      rotate: pos.rotateDeg ? lib.degrees(pos.rotateDeg) : undefined,
+    });
+  }
+}
+
 /** The part of a PDF page that viewers (and pdf.js) show: CropBox within MediaBox. */
 function visibleBox(page: PDFPageT) {
   const m = page.getMediaBox();
@@ -116,10 +219,12 @@ export async function exportNotebookPdf(doc: NotebookDoc, title: string, onProgr
     await yieldToUi();
   }
 
+  const fontFamily = bodyFontFamily();
   let missingPdfs = 0;
   for (let i = 0; i < pages.length; i++) {
     const p = pages[i];
     const strokes = doc.getStrokes(p.id);
+    const items = doc.getItems(p.id);
     const src = p.pdfId ? sources.get(p.pdfId) : null;
     const pdfIdx = (p.pdfPage ?? 1) - 1;
     const key = `${p.pdfId}:${pdfIdx}`;
@@ -128,13 +233,17 @@ export async function exportNotebookPdf(doc: NotebookDoc, title: string, onProgr
       let page = copied.get(key)?.shift();
       if (!page) [page] = await out.copyPages(src, [pdfIdx]);
       out.addPage(page);
-      drawInk(lib, page, strokes, pdfMapper(visibleBox(page), page.getRotation().angle));
+      const map = pdfMapper(visibleBox(page), page.getRotation().angle);
+      drawInk(lib, page, strokes, map);
+      await drawItemsPdf(lib, out, page, items, map, fontFamily);
     } else {
       if (p.pdfId) missingPdfs++;
       const page = out.addPage([p.width, p.height]);
       if (p.pdfId) page.drawRectangle({ x: 0, y: 0, width: p.width, height: p.height, color: lib.rgb(1, 1, 1) });
       else drawPaper(lib, page, p);
-      drawInk(lib, page, strokes, (x, y) => [x, p.height - y]);
+      const map: PdfMapper = (x, y) => [x, p.height - y];
+      drawInk(lib, page, strokes, map);
+      await drawItemsPdf(lib, out, page, items, map, fontFamily);
     }
     onProgress?.(i + 1, total);
     await yieldToUi();
@@ -206,6 +315,10 @@ export async function exportPagePng(doc: NotebookDoc, pageId: string, store: Pdf
     }
   }
   paintStrokes(ctx, doc.getStrokes(pageId));
+  const fontFamily = bodyFontFamily();
+  for (const item of doc.getItems(pageId)) {
+    if (item.kind === "text") paintTextBox(ctx, item, fontFamily);
+  }
   const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/png"));
   canvas.width = 0;
   canvas.height = 0;

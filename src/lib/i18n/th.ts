@@ -751,4 +751,15 @@ export const TH: Record<string, string> = {
   "{n} PDF pages weren’t on this device yet and exported blank.": "มีหน้า PDF {n} หน้าที่ยังไม่ได้อยู่บนเครื่องนี้ จึงส่งออกเป็นหน้าว่าง",
   "Couldn’t export this notebook.": "ส่งออกสมุดนี้ไม่สำเร็จ",
   "Couldn’t export this page.": "ส่งออกหน้านี้ไม่สำเร็จ",
+
+  // notebook text box
+  "Text": "ข้อความ",
+  "Text box": "กล่องข้อความ",
+  "Text size": "ขนาดตัวอักษร",
+  "Small": "เล็ก",
+  "Large": "ใหญ่",
+  "Type here…": "พิมพ์ที่นี่…",
+  "Move text box": "ย้ายกล่องข้อความ",
+  "Delete text box": "ลบกล่องข้อความ",
+  "Resize text box width": "ปรับความกว้างกล่องข้อความ",
 };

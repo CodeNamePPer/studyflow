@@ -1,7 +1,7 @@
 // Run with: npm test
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { exportFileName, outlineSvgPath, paperRulings, parseColor, pdfMapper } from "./export.ts";
+import { exportFileName, outlineSvgPath, paperRulings, parseColor, pdfMapper, pdfRectPlacement } from "./export.ts";
 
 describe("export: PDF page mapping", () => {
   const box = { x: 10, y: 20, width: 200, height: 100 };
@@ -18,6 +18,16 @@ describe("export: PDF page mapping", () => {
     assert.deepEqual(pdfMapper(box, 270)(0, 0), [210, 120]);
     assert.deepEqual(pdfMapper(box, 270)(100, 200), [10, 20]);
     assert.deepEqual(pdfMapper(box, -90)(0, 0), pdfMapper(box, 270)(0, 0));
+  });
+  it("places unrotated and rotated rectangles into PDF user space", () => {
+    const p0 = pdfRectPlacement(20, 10, 60, 30, 0, pdfMapper(box, 0));
+    assert.deepEqual(p0, { x: 30, y: 80, rotateDeg: 0 });
+    const pRot = pdfRectPlacement(20, 10, 60, 30, Math.PI / 2, pdfMapper(box, 0));
+    assert.ok(Math.abs(pRot.rotateDeg - -90) < 1e-6);
+    const pPage90 = pdfRectPlacement(10, 20, 40, 30, 0, pdfMapper(box, 90));
+    assert.ok(Math.abs(pPage90.x - 60) < 1e-6);
+    assert.ok(Math.abs(pPage90.y - 30) < 1e-6);
+    assert.ok(Math.abs(pPage90.rotateDeg - 90) < 1e-6);
   });
 });
 

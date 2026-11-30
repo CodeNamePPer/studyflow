@@ -1,7 +1,8 @@
 "use client";
 
 import { eraseFromStroke, lassoSelect, strokesHit, translateStroke, type Pt } from "@/lib/ink/hit";
-import { strokeChange } from "@/lib/ink/history";
+import { itemChange, strokeChange } from "@/lib/ink/history";
+import { itemBounds, lassoSelectItems, translateItem, type PageItem } from "@/lib/ink/items";
 import { HIGHLIGHTER_ALPHA, inkId, strokeBounds, unionBounds, type Bounds, type InkPoint, type InkStroke, type InkTool } from "@/lib/ink/model";
 import { MM_PT, onRulerBody, projectOntoLine, RULER_WIDTH, rulerDegrees, rulerEdgeAt, snapRulerAngle, type Ruler } from "@/lib/ink/ruler";
 import { adjustShape, recognizeShape, shapePoints, type Shape, type ShapeOptions } from "@/lib/ink/shape";
@@ -28,7 +29,7 @@ export interface PageRect {
 }
 
 export interface ToolState {
-  tool: "pen" | "highlighter" | "eraser" | "lasso";
+  tool: "pen" | "highlighter" | "text" | "eraser" | "lasso";
   color: string;
   size: number;
   eraser: "stroke" | "partial";
@@ -41,6 +42,7 @@ export interface ToolState {
 export interface Selection {
   pageId: string;
   ids: Set<string>;
+  itemIds: Set<string>;
   bounds: Bounds;
 }
 
@@ -50,6 +52,7 @@ export interface EngineCallbacks {
   onCurrentPage: (id: string | null) => void;
   onSelection: (sel: { count: number } | null) => void;
   onToolWheel?: (pt: { x: number; y: number; vw: number; vh: number }) => void;
+  onTextTap?: (pageId: string, pt: Pt) => void;
 }
 
 export const PAGE_GAP = 24;
@@ -173,6 +176,7 @@ interface Gesture {
   maxTouches: number;
   moved: number;
   panning: boolean;
+  startClient: TouchPt;
   startCam: { x: number; y: number; s: number };
   pinch: { dist: number; mid: TouchPt; cam: { x: number; y: number; s: number } } | null;
   samples: { t: number; x: number; y: number }[];
@@ -246,13 +250,13 @@ export class InkEngine {
     viewport.addEventListener("pointercancel", this.onUp);
     viewport.addEventListener("pointerleave", this.onLeave);
     viewport.addEventListener("wheel", this.onWheel, { passive: false });
-    viewport.addEventListener("contextmenu", prevent);
+    viewport.addEventListener("contextmenu", preventNonItem);
     // Safari's own pinch-zoom and scroll of the page
     viewport.addEventListener("gesturestart", prevent as EventListener, { passive: false });
     viewport.addEventListener("gesturechange", prevent as EventListener, { passive: false });
     viewport.addEventListener("gestureend", prevent as EventListener, { passive: false });
     viewport.addEventListener("touchstart", preventMulti, { passive: false });
-    viewport.addEventListener("touchmove", prevent, { passive: false });
+    viewport.addEventListener("touchmove", preventNonItem, { passive: false });
     window.addEventListener("keydown", this.onKey);
     window.addEventListener("keyup", this.onKey);
     window.addEventListener("blur", this.onBlur);
@@ -269,12 +273,12 @@ export class InkEngine {
     v.removeEventListener("pointercancel", this.onUp);
     v.removeEventListener("pointerleave", this.onLeave);
     v.removeEventListener("wheel", this.onWheel);
-    v.removeEventListener("contextmenu", prevent);
+    v.removeEventListener("contextmenu", preventNonItem);
     v.removeEventListener("gesturestart", prevent as EventListener);
     v.removeEventListener("gesturechange", prevent as EventListener);
     v.removeEventListener("gestureend", prevent as EventListener);
     v.removeEventListener("touchstart", preventMulti);
-    v.removeEventListener("touchmove", prevent);
+    v.removeEventListener("touchmove", preventNonItem);
     window.removeEventListener("keydown", this.onKey);
     window.removeEventListener("keyup", this.onKey);
     window.removeEventListener("blur", this.onBlur);
@@ -612,6 +616,7 @@ export class InkEngine {
   }
 
   private onDown = (e: PointerEvent) => {
+    if (isItemTarget(e.target)) return;
     const r = this.viewport.getBoundingClientRect();
     this.vpLeft = r.left;
     this.vpTop = r.top;
@@ -654,6 +659,11 @@ export class InkEngine {
       // ignore
     }
     const tool = this.getTool();
+    if (tool.tool === "text") {
+      const pt = this.pagePoint(e, rect, false);
+      this.cb.onTextTap?.(rect.id, { x: pt.x, y: pt.y });
+      return false;
+    }
     const pen = e.pointerType === "pen";
     let pt = this.pagePoint(e, rect, pen);
     if (tool.tool === "pen" || tool.tool === "highlighter") {
@@ -683,8 +693,10 @@ export class InkEngine {
       const sel = this.selection;
       if (sel && sel.pageId === rect.id && inside(sel.bounds, pt)) {
         this.active = { kind: "move", pointerId: e.pointerId, rect, origin: pt, dx: 0, dy: 0 };
-        this.hidden = { pageId: rect.id, ids: sel.ids };
-        this.queueRedraw(rect.id);
+        if (sel.ids.size) {
+          this.hidden = { pageId: rect.id, ids: sel.ids };
+          this.queueRedraw(rect.id);
+        }
       } else {
         this.setSelection(null);
         this.active = { kind: "lasso", pointerId: e.pointerId, rect, path: [pt] };
@@ -739,6 +751,7 @@ export class InkEngine {
       const p = this.pagePoint(e, a.rect, false);
       a.dx = p.x - a.origin.x;
       a.dy = p.y - a.origin.y;
+      this.previewSelectedItems(a.dx, a.dy);
     }
     this.markLive();
   };
@@ -786,15 +799,29 @@ export class InkEngine {
       if (e.pointerType !== "pen" || e.type === "pointercancel") this.cursor = null;
     } else if (a.kind === "lasso") {
       const strokes = this.doc.getStrokes(a.rect.id);
+      const items = this.doc.getItems(a.rect.id);
       const ids = lassoSelect(strokes, a.path, cachedBounds);
-      this.setSelection(ids.length ? { pageId: a.rect.id, ids: new Set(ids), bounds: boundsOf(strokes, ids) } : null);
+      const itemIds = lassoSelectItems(items, a.path);
+      this.setSelection(
+        ids.length || itemIds.length
+          ? { pageId: a.rect.id, ids: new Set(ids), itemIds: new Set(itemIds), bounds: selectionBounds(strokes, ids, items, itemIds) }
+          : null,
+      );
     } else if (a.kind === "move") {
       const sel = this.selection;
       this.hidden = null;
+      this.previewSelectedItems(0, 0);
       if (sel && Math.abs(a.dx) + Math.abs(a.dy) > 0.3) {
         const strokes = this.doc.getStrokes(sel.pageId);
-        const moved = strokes.filter((s) => sel.ids.has(s.id)).map((s) => translateStroke(s, a.dx, a.dy));
-        this.doc.applyStrokes(strokeChange(sel.pageId, strokes, sel.ids, moved));
+        const movedStrokes = strokes.filter((s) => sel.ids.has(s.id)).map((s) => translateStroke(s, a.dx, a.dy));
+        const items = this.doc.getItems(sel.pageId);
+        const movedItems = items.filter((it) => sel.itemIds.has(it.id)).map((it) => translateItem(it, a.dx, a.dy));
+        this.doc.applyContent({
+          kind: "content",
+          pageId: sel.pageId,
+          strokes: sel.ids.size ? strokeChange(sel.pageId, strokes, sel.ids, movedStrokes) : undefined,
+          items: sel.itemIds.size ? itemChange(sel.pageId, items, sel.itemIds, movedItems) : undefined,
+        });
         const b = sel.bounds;
         this.selection = { ...sel, bounds: { minX: b.minX + a.dx, minY: b.minY + a.dy, maxX: b.maxX + a.dx, maxY: b.maxY + a.dy } };
       } else this.queueRedraw(a.rect.id);
@@ -813,7 +840,7 @@ export class InkEngine {
 
   private hover(e: PointerEvent) {
     const tool = this.getTool();
-    if (tool.tool === "lasso") {
+    if (tool.tool === "lasso" || tool.tool === "text") {
       if (this.cursor) {
         this.cursor = null;
         this.markLive();
@@ -1086,9 +1113,22 @@ export class InkEngine {
 
   /* ---------- selection ---------- */
 
+  private previewSelectedItems(dx: number, dy: number) {
+    const sel = this.selection;
+    if (!sel || !sel.itemIds.size) return;
+    const tx = dx * this.committedScale;
+    const ty = dy * this.committedScale;
+    const val = dx || dy ? `${tx}px ${ty}px` : "";
+    for (const id of sel.itemIds) {
+      const el = this.stack.querySelector<HTMLElement>(`[data-item-id="${id}"]`);
+      if (el) el.style.translate = val;
+    }
+  }
+
   private setSelection(sel: Selection | null) {
+    this.previewSelectedItems(0, 0);
     this.selection = sel;
-    this.cb.onSelection(sel ? { count: sel.ids.size } : null);
+    this.cb.onSelection(sel ? { count: sel.ids.size + sel.itemIds.size } : null);
     this.markLive();
   }
 
@@ -1099,7 +1139,12 @@ export class InkEngine {
   deleteSelection() {
     const sel = this.selection;
     if (!sel) return;
-    this.doc.applyStrokes(strokeChange(sel.pageId, this.doc.getStrokes(sel.pageId), sel.ids));
+    this.doc.applyContent({
+      kind: "content",
+      pageId: sel.pageId,
+      strokes: sel.ids.size ? strokeChange(sel.pageId, this.doc.getStrokes(sel.pageId), sel.ids) : undefined,
+      items: sel.itemIds.size ? itemChange(sel.pageId, this.doc.getItems(sel.pageId), sel.itemIds) : undefined,
+    });
     this.setSelection(null);
   }
 
@@ -1107,8 +1152,22 @@ export class InkEngine {
     const sel = this.selection;
     if (!sel) return;
     const strokes = this.doc.getStrokes(sel.pageId);
-    const recolored = strokes.filter((s) => sel.ids.has(s.id)).map((s) => ({ ...s, color }));
-    this.doc.applyStrokes(strokeChange(sel.pageId, strokes, sel.ids, recolored));
+    const recoloredStrokes = strokes.filter((s) => sel.ids.has(s.id)).map((s) => ({ ...s, color }));
+    const items = this.doc.getItems(sel.pageId);
+    const textIds = new Set<string>();
+    const recoloredItems: PageItem[] = [];
+    for (const it of items) {
+      if (sel.itemIds.has(it.id) && it.kind === "text") {
+        textIds.add(it.id);
+        recoloredItems.push({ ...it, color });
+      }
+    }
+    this.doc.applyContent({
+      kind: "content",
+      pageId: sel.pageId,
+      strokes: sel.ids.size ? strokeChange(sel.pageId, strokes, sel.ids, recoloredStrokes) : undefined,
+      items: textIds.size ? itemChange(sel.pageId, items, textIds, recoloredItems) : undefined,
+    });
     this.markLive();
   }
 
@@ -1127,7 +1186,10 @@ export class InkEngine {
   private cancelActive() {
     const a = this.active;
     if (a?.kind === "erase") this.doc.record({ kind: "strokes", pageId: a.rect.id, removed: [...a.removed.values()], added: [...a.added.values()] });
-    if (a?.kind === "move") this.hidden = null;
+    if (a?.kind === "move") {
+      this.hidden = null;
+      this.previewSelectedItems(0, 0);
+    }
     this.endShape();
     this.penDown = false;
     this.active = null;
@@ -1141,6 +1203,7 @@ export class InkEngine {
     if (a.kind === "erase") this.doc.setStrokesLive(a.rect.id, a.start);
     if (a.kind === "move") {
       this.hidden = null;
+      this.previewSelectedItems(0, 0);
       this.queueRedraw(a.rect.id);
     }
     this.endShape();
@@ -1200,7 +1263,16 @@ export class InkEngine {
     if (!this.gesture && !this.active && e.width <= 55 && e.height <= 55 && this.onRuler(e)) return this.startRulerGesture(e, true);
     this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (!this.gesture) {
-      this.gesture = { t0: performance.now(), maxTouches: 0, moved: 0, panning: false, startCam: { ...this.cam }, pinch: null, samples: [] };
+      this.gesture = {
+        t0: performance.now(),
+        maxTouches: 0,
+        moved: 0,
+        panning: false,
+        startClient: { x: e.clientX, y: e.clientY },
+        startCam: { ...this.cam },
+        pinch: null,
+        samples: [],
+      };
     }
     const g = this.gesture;
     g.maxTouches = Math.max(g.maxTouches, this.touches.size);
@@ -1208,7 +1280,7 @@ export class InkEngine {
     const tool = this.getTool();
     if (this.touches.size === 1 && g.maxTouches === 1) {
       if (e.width <= 55 && e.height <= 55) this.startHold(e);
-      if (tool.fingerDraws && !this.active) {
+      if (tool.fingerDraws && tool.tool !== "text" && !this.active) {
         this.startTool(e);
         this.syncBusy();
         return;
@@ -1276,7 +1348,11 @@ export class InkEngine {
     if (this.touches.size) return;
     this.gesture = null;
     const quick = performance.now() - g.t0 < TAP_MS && g.moved < TAP_SLOP * g.maxTouches;
-    if (quick && g.maxTouches === 2) this.undo();
+    if (quick && g.maxTouches === 1 && this.getTool().tool === "text") {
+      const at = this.toStack(g.startClient.x, g.startClient.y);
+      const rect = this.rectAt(at);
+      if (rect) this.cb.onTextTap?.(rect.id, { x: at.x - rect.x, y: at.y - rect.y });
+    } else if (quick && g.maxTouches === 2) this.undo();
     else if (quick && g.maxTouches === 3) this.redo();
     else if (g.samples.length >= 2) {
       const a = g.samples[0];
@@ -1336,16 +1412,27 @@ export class InkEngine {
 
 /* ---------- helpers ---------- */
 
+const isItemTarget = (t: EventTarget | null) =>
+  t instanceof HTMLElement && !!t.closest("[data-notebook-item]");
+
 const prevent = (e: Event) => e.preventDefault();
+const preventNonItem = (e: Event) => {
+  if (!isItemTarget(e.target)) e.preventDefault();
+};
 const preventMulti = (e: TouchEvent) => {
   if (e.touches.length > 1) e.preventDefault();
 };
 
 const inside = (b: Bounds, p: Pt) => p.x >= b.minX && p.x <= b.maxX && p.y >= b.minY && p.y <= b.maxY;
 
-function boundsOf(strokes: InkStroke[], ids: string[]): Bounds {
-  const set = new Set(ids);
-  return unionBounds(strokes.filter((s) => set.has(s.id)).map(cachedBounds)) ?? { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+function selectionBounds(strokes: InkStroke[], ids: string[], items: PageItem[], itemIds: string[]): Bounds {
+  const sSet = new Set(ids);
+  const iSet = new Set(itemIds);
+  const list = [
+    ...strokes.filter((s) => sSet.has(s.id)).map(cachedBounds),
+    ...items.filter((it) => iSet.has(it.id)).map(itemBounds),
+  ];
+  return unionBounds(list) ?? { minX: 0, minY: 0, maxX: 0, maxY: 0 };
 }
 
 /** Puts a point onto the ruler line, keeping its pressure. */

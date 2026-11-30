@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { CardShape } from "@/lib/types";
 import { detectLang, normalizeLang, type Lang } from "@/lib/i18n";
+import type { TextSize } from "@/lib/ink/items";
 import { normalizeHighlighter, normalizeTheme, type ThemeId } from "@/lib/themes";
 
 export type CanvasBg = "stars" | "dots" | "grid" | "plain";
@@ -48,7 +49,7 @@ export interface Settings {
   inkFingerDraws: boolean;
 }
 
-export type InkToolId = "pen" | "highlighter" | "eraser" | "lasso";
+export type InkToolId = "pen" | "highlighter" | "text" | "eraser" | "lasso";
 export interface InkSettings {
   tool: InkToolId;
   penColor: string;
@@ -61,6 +62,8 @@ export interface InkSettings {
   eraserSize: number;
   /** draw and hold at the end of a stroke → it snaps to a line, rectangle, ellipse… */
   shapes: boolean;
+  textColor: string;
+  textSize: TextSize;
 }
 
 export const PEN_COLORS = ["#0f172a", "#ffffff", "#2563eb", "#dc2626", "#16a34a", "#9333ea", "#ea580c"];
@@ -78,6 +81,8 @@ export const DEFAULT_INK: InkSettings = {
   eraser: "stroke",
   eraserSize: ERASER_SIZES[1],
   shapes: true,
+  textColor: PEN_COLORS[0],
+  textSize: "m",
 };
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -85,8 +90,9 @@ function normalizeInk(raw: unknown): InkSettings {
   const p = (raw ?? {}) as Partial<InkSettings>;
   const pick = (v: unknown, list: number[], fallback: number) => (typeof v === "number" && list.includes(v) ? v : fallback);
   const rawPenColor = typeof p.penColor === "string" && HEX.test(p.penColor) ? p.penColor : DEFAULT_INK.penColor;
+  const rawTextColor = typeof p.textColor === "string" && HEX.test(p.textColor) ? p.textColor : DEFAULT_INK.textColor;
   return {
-    tool: (["pen", "highlighter", "eraser", "lasso"] as const).find((t) => t === p.tool) ?? "pen",
+    tool: (["pen", "highlighter", "text", "eraser", "lasso"] as const).find((t) => t === p.tool) ?? "pen",
     penColor: rawPenColor.toLowerCase() === "#1f2937" ? PEN_COLORS[0] : rawPenColor,
     penSize: pick(p.penSize, PEN_SIZES, DEFAULT_INK.penSize),
     highlighterColor: typeof p.highlighterColor === "string" && HEX.test(p.highlighterColor) ? p.highlighterColor : DEFAULT_INK.highlighterColor,
@@ -94,6 +100,8 @@ function normalizeInk(raw: unknown): InkSettings {
     eraser: p.eraser === "partial" ? "partial" : "stroke",
     eraserSize: pick(p.eraserSize, ERASER_SIZES, DEFAULT_INK.eraserSize),
     shapes: p.shapes !== false,
+    textColor: rawTextColor,
+    textSize: p.textSize === "s" || p.textSize === "l" ? p.textSize : "m",
   };
 }
 

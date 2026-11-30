@@ -34,6 +34,31 @@ export function pdfMapper(box: PdfBox, rotation: number): PdfMapper {
   }
 }
 
+/**
+ * Computes the PDF drawImage anchor (bottom-left corner in PDF user space) and counter-clockwise
+ * rotation in degrees for a page-space box `(x, y, w, h)` rotated clockwise by `rotation` radians.
+ */
+export function pdfRectPlacement(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  rotation: number,
+  map: PdfMapper,
+): { x: number; y: number; rotateDeg: number } {
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  const cos = Math.cos(rotation);
+  const sin = Math.sin(rotation);
+  // local visual bottom-left is (-w/2, +h/2) from centre in screen (y-down) coordinates
+  const blX = cx - (w / 2) * cos - (h / 2) * sin;
+  const blY = cy - (w / 2) * sin + (h / 2) * cos;
+  const [px, py] = map(blX, blY);
+  const [px1, py1] = map(blX + cos, blY + sin);
+  const rotateDeg = (Math.atan2(py1 - py, px1 - px) * 180) / Math.PI;
+  return { x: px, y: py, rotateDeg: Math.abs(rotateDeg) < 1e-6 ? 0 : rotateDeg };
+}
+
 const num = (n: number) => {
   const r = Math.round(n * 100) / 100;
   return Object.is(r, -0) ? "0" : String(r);
