@@ -3,6 +3,7 @@
 import { eraseFromStroke, lassoSelect, strokesHit, translateStroke, type Pt } from "@/lib/ink/hit";
 import { strokeChange } from "@/lib/ink/history";
 import { HIGHLIGHTER_ALPHA, inkId, strokeBounds, unionBounds, type Bounds, type InkPoint, type InkStroke, type InkTool } from "@/lib/ink/model";
+import { adjustShape, recognizeShape, shapePoints, type Shape, type ShapeOptions } from "@/lib/ink/shape";
 import { hasPressure, strokeOutline } from "@/lib/ink/stroke";
 import type { NotebookDoc } from "./NotebookDoc";
 
@@ -32,6 +33,8 @@ export interface ToolState {
   eraser: "stroke" | "partial";
   eraserSize: number;
   fingerDraws: boolean;
+  /** draw and hold → snap to a clean shape */
+  shapes: boolean;
 }
 
 export interface Selection {
@@ -55,6 +58,10 @@ const SETTLE_MS = 160;
 const TAP_MS = 280;
 const TAP_SLOP = 14;
 const PAN_SLOP = 6;
+/** draw and hold: still this long at the end of a stroke… */
+const SHAPE_HOLD_MS = 500;
+/** …moving less than this (client px) */
+const SHAPE_HOLD_SLOP = 4;
 
 export const deviceRatio = () => Math.min(typeof window === "undefined" ? 1 : window.devicePixelRatio || 1, 2.5);
 
@@ -126,6 +133,10 @@ type Active =
       points: InkPoint[];
       predicted: InkPoint[];
       pen: boolean;
+      /** where the pointer last settled (client px): holding still near it snaps to a shape */
+      hold: { x: number; y: number };
+      /** set once the stroke snapped: `points` stay the hand-drawn stroke, this is what's shown */
+      shape: { base: Shape; from: Pt; to: Pt; opts: ShapeOptions; points: InkPoint[] } | null;
     }
   | {
       kind: "erase";
@@ -187,6 +198,10 @@ export class InkEngine {
   private holdTimer: ReturnType<typeof setTimeout> | null = null;
   private holdOrigin: { x: number; y: number; pointerId: number } | null = null;
   private penDown = false;
+  private shapeTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Shift held, or fingers put down after a shape snapped: constrain the shape */
+  private shift = false;
+  private constrainTouches = new Set<number>();
   private ro: ResizeObserver;
   private disposed = false;
 
@@ -214,6 +229,9 @@ export class InkEngine {
     viewport.addEventListener("gestureend", prevent as EventListener, { passive: false });
     viewport.addEventListener("touchstart", preventMulti, { passive: false });
     viewport.addEventListener("touchmove", prevent, { passive: false });
+    window.addEventListener("keydown", this.onKey);
+    window.addEventListener("keyup", this.onKey);
+    window.addEventListener("blur", this.onBlur);
     this.resize();
   }
 
@@ -233,9 +251,13 @@ export class InkEngine {
     v.removeEventListener("gestureend", prevent as EventListener);
     v.removeEventListener("touchstart", preventMulti);
     v.removeEventListener("touchmove", prevent);
+    window.removeEventListener("keydown", this.onKey);
+    window.removeEventListener("keyup", this.onKey);
+    window.removeEventListener("blur", this.onBlur);
     if (this.raf) cancelAnimationFrame(this.raf);
     if (this.settleTimer) clearTimeout(this.settleTimer);
     this.clearHold();
+    this.clearShapeTimer();
     for (const p of this.pages.values()) p.off();
     this.pages.clear();
     this.live.width = 0;
@@ -466,8 +488,10 @@ export class InkEngine {
 
     if (a?.kind === "draw") {
       this.toDevice(ctx, a.rect);
-      const pts = a.predicted.length ? [...a.points, ...a.predicted] : a.points;
-      const outline = strokeOutline(pts, { tool: a.tool, size: a.size, pressure: a.pen, done: false });
+      const pts = a.shape ? a.shape.points : a.predicted.length ? [...a.points, ...a.predicted] : a.points;
+      const outline = a.shape
+        ? strokeOutline(pts, { tool: a.tool, size: a.size, pressure: hasPressure(pts), done: true })
+        : strokeOutline(pts, { tool: a.tool, size: a.size, pressure: a.pen, done: false });
       ctx.fillStyle = a.color;
       ctx.fill(outlinePath(outline));
     } else if (a?.kind === "lasso" && a.path.length > 1) {
@@ -598,8 +622,21 @@ export class InkEngine {
     const pen = e.pointerType === "pen";
     const pt = this.pagePoint(e, rect, pen);
     if (tool.tool === "pen" || tool.tool === "highlighter") {
-      this.active = { kind: "draw", pointerId: e.pointerId, rect, tool: tool.tool, color: tool.color, size: tool.size, points: [pt], predicted: [], pen };
+      this.active = {
+        kind: "draw",
+        pointerId: e.pointerId,
+        rect,
+        tool: tool.tool,
+        color: tool.color,
+        size: tool.size,
+        points: [pt],
+        predicted: [],
+        pen,
+        hold: { x: e.clientX, y: e.clientY },
+        shape: null,
+      };
       this.cursor = null;
+      this.armShape(e);
     } else if (tool.tool === "eraser") {
       this.active = { kind: "erase", pointerId: e.pointerId, rect, start: this.doc.getStrokes(rect.id), removed: new Map(), added: new Map(), last: pt };
       this.eraseAt(pt);
@@ -636,8 +673,16 @@ export class InkEngine {
     }
     const events = (e.getCoalescedEvents?.() ?? []).length ? e.getCoalescedEvents() : [e];
     if (a.kind === "draw") {
+      if (a.shape) {
+        // snapped: the pen now drags the shape until it lifts
+        const p = this.pagePoint(e, a.rect, a.pen);
+        a.shape.to = { x: p.x, y: p.y };
+        this.updateShape();
+        return;
+      }
       for (const ev of events) a.points.push(this.pagePoint(ev, a.rect, a.pen));
       a.predicted = (e.getPredictedEvents?.() ?? []).slice(0, 2).map((ev) => this.pagePoint(ev, a.rect, a.pen));
+      if (Math.hypot(e.clientX - a.hold.x, e.clientY - a.hold.y) > SHAPE_HOLD_SLOP) this.armShape(e);
     } else if (a.kind === "erase") {
       for (const ev of events) {
         const p = this.pagePoint(ev, a.rect, false);
@@ -662,6 +707,10 @@ export class InkEngine {
   private onUp = (e: PointerEvent) => {
     if (this.holdOrigin?.pointerId === e.pointerId) this.clearHold();
     if (e.pointerType === "touch") {
+      if (this.constrainTouches.delete(e.pointerId)) {
+        this.updateShape();
+        return;
+      }
       if (this.touches.has(e.pointerId)) this.touchUp(e);
       if (this.active?.pointerId !== e.pointerId) {
         this.syncBusy();
@@ -676,10 +725,16 @@ export class InkEngine {
     }
     this.active = null;
     if (a.kind === "draw") {
+      this.endShape();
       if (a.points.length) {
         const stroke: InkStroke = { id: inkId(), tool: a.tool, color: a.color, size: a.size, points: simplify(a.points) };
         // the page canvas and the cleared live canvas update in the same frame: no flicker
         this.doc.applyStrokes({ kind: "strokes", pageId: a.rect.id, removed: [], added: [stroke] });
+        if (a.shape) {
+          // two undo steps: first back to the hand-drawn stroke, then no stroke
+          const shaped: InkStroke = { ...stroke, id: inkId(), points: a.shape.points };
+          this.doc.applyStrokes(strokeChange(a.rect.id, this.doc.getStrokes(a.rect.id), [stroke.id], [shaped]));
+        }
       }
     } else if (a.kind === "erase") {
       this.doc.record({ kind: "strokes", pageId: a.rect.id, removed: [...a.removed.values()], added: [...a.added.values()] });
@@ -766,6 +821,62 @@ export class InkEngine {
     if (changed) this.doc.setStrokesLive(a.rect.id, next);
   }
 
+  /* ---------- draw and hold → shape ---------- */
+
+  /** The pointer moved on (or the stroke began): wait for it to settle here. */
+  private armShape(e: PointerEvent) {
+    const a = this.active;
+    if (a?.kind !== "draw" || a.shape) return;
+    a.hold = { x: e.clientX, y: e.clientY };
+    this.clearShapeTimer();
+    if (this.getTool().shapes) this.shapeTimer = setTimeout(this.snapShape, SHAPE_HOLD_MS);
+  }
+
+  private clearShapeTimer() {
+    if (this.shapeTimer) {
+      clearTimeout(this.shapeTimer);
+      this.shapeTimer = null;
+    }
+  }
+
+  private snapShape = () => {
+    this.shapeTimer = null;
+    const a = this.active;
+    if (this.disposed || a?.kind !== "draw" || a.shape) return;
+    const opts: ShapeOptions = { axisSnapDeg: a.tool === "highlighter" ? 10 : 5 };
+    const base = recognizeShape(a.points, opts);
+    if (!base) return;
+    const end = a.points[a.points.length - 1];
+    a.shape = { base, from: { x: end.x, y: end.y }, to: { x: end.x, y: end.y }, opts, points: [] };
+    a.predicted = [];
+    this.updateShape();
+  };
+
+  private updateShape() {
+    const a = this.active;
+    if (a?.kind !== "draw" || !a.shape) return;
+    const s = a.shape;
+    const shape = adjustShape(s.base, s.from, s.to, { ...s.opts, constrain: this.shift || this.constrainTouches.size > 0 });
+    s.points = shapePoints(shape);
+    this.markLive();
+  }
+
+  private endShape() {
+    this.clearShapeTimer();
+    this.constrainTouches.clear();
+  }
+
+  private onKey = (e: KeyboardEvent) => {
+    if (e.key !== "Shift" || this.shift === (e.type === "keydown")) return;
+    this.shift = e.type === "keydown";
+    this.updateShape();
+  };
+
+  private onBlur = () => {
+    this.shift = false;
+    this.updateShape();
+  };
+
   /* ---------- selection ---------- */
 
   private setSelection(sel: Selection | null) {
@@ -810,6 +921,7 @@ export class InkEngine {
     const a = this.active;
     if (a?.kind === "erase") this.doc.record({ kind: "strokes", pageId: a.rect.id, removed: [...a.removed.values()], added: [...a.added.values()] });
     if (a?.kind === "move") this.hidden = null;
+    this.endShape();
     this.penDown = false;
     this.active = null;
     this.syncBusy();
@@ -824,6 +936,7 @@ export class InkEngine {
       this.hidden = null;
       this.queueRedraw(a.rect.id);
     }
+    this.endShape();
     this.active = null;
     this.syncBusy();
     this.markLive();
@@ -844,6 +957,16 @@ export class InkEngine {
   }
 
   private touchDown(e: PointerEvent) {
+    const a = this.active;
+    if (a?.kind === "draw" && a.shape && a.pointerId !== e.pointerId) {
+      // a fingertip (not a palm) while a snapped shape is held: constrain it
+      e.preventDefault();
+      if (e.width <= 55 && e.height <= 55) {
+        this.constrainTouches.add(e.pointerId);
+        this.updateShape();
+      }
+      return;
+    }
     if (this.penDown && this.active) return; // palm while writing
     this.penDown = false;
     e.preventDefault();

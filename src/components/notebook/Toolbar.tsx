@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ChevronUp, Eraser, GripVertical, Hand, Highlighter, Lasso, PenLine, Redo2, Trash2, Undo2, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronDown, ChevronUp, Eraser, GripVertical, Hand, Highlighter, Lasso, PenLine, Redo2, Shapes, Trash2, Undo2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { useT } from "@/lib/i18n/useT";
 import {
@@ -171,6 +171,8 @@ export function Toolbar({ canUndo, canRedo, onUndo, onRedo, onZoom, selection, o
               size={ink.penSize}
               onSize={(penSize) => set({ penSize })}
               dot={(s) => 2 + s * 1.6}
+              shapes={ink.shapes}
+              onShapes={(shapes) => set({ shapes })}
             />
           ) : ink.tool === "highlighter" ? (
             <Options
@@ -181,6 +183,8 @@ export function Toolbar({ canUndo, canRedo, onUndo, onRedo, onZoom, selection, o
               size={ink.highlighterSize}
               onSize={(highlighterSize) => set({ highlighterSize })}
               dot={(s) => 4 + s / 2.5}
+              shapes={ink.shapes}
+              onShapes={(shapes) => set({ shapes })}
             />
           ) : ink.tool === "eraser" ? (
             <div className="flex items-center gap-1 px-1">
@@ -242,6 +246,8 @@ function Options({
   size,
   onSize,
   dot,
+  shapes,
+  onShapes,
 }: {
   colors: string[];
   color: string;
@@ -250,6 +256,8 @@ function Options({
   size: number;
   onSize: (s: number) => void;
   dot: (s: number) => number;
+  shapes: boolean;
+  onShapes: (on: boolean) => void;
 }) {
   const t = useT();
   return (
@@ -260,6 +268,13 @@ function Options({
         ))}
       </div>
       <SizeDots sizes={sizes} size={size} onSize={onSize} dot={dot} color={color} />
+      <IconToggle
+        label={shapes ? t("Shape recognition on: draw and hold to snap to a shape") : t("Shape recognition off")}
+        pressed={shapes}
+        onClick={() => onShapes(!shapes)}
+      >
+        <Shapes size={18} strokeWidth={2} />
+      </IconToggle>
     </div>
   );
 }

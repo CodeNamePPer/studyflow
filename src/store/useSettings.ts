@@ -59,6 +59,8 @@ export interface InkSettings {
   /** stroke = wipes whole lines; partial = rubs out only what it touches */
   eraser: "stroke" | "partial";
   eraserSize: number;
+  /** draw and hold at the end of a stroke → it snaps to a line, rectangle, ellipse… */
+  shapes: boolean;
 }
 
 export const PEN_COLORS = ["#0f172a", "#ffffff", "#2563eb", "#dc2626", "#16a34a", "#9333ea", "#ea580c"];
@@ -75,6 +77,7 @@ export const DEFAULT_INK: InkSettings = {
   highlighterSize: HIGHLIGHTER_SIZES[1],
   eraser: "stroke",
   eraserSize: ERASER_SIZES[1],
+  shapes: true,
 };
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -90,6 +93,7 @@ function normalizeInk(raw: unknown): InkSettings {
     highlighterSize: pick(p.highlighterSize, HIGHLIGHTER_SIZES, DEFAULT_INK.highlighterSize),
     eraser: p.eraser === "partial" ? "partial" : "stroke",
     eraserSize: pick(p.eraserSize, ERASER_SIZES, DEFAULT_INK.eraserSize),
+    shapes: p.shapes !== false,
   };
 }
 

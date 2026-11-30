@@ -640,6 +640,8 @@ export const TH: Record<string, string> = {
   "Zoom in": "ซูมเข้า",
   "Finger draws (tap to make fingers scroll)": "นิ้วใช้วาดได้ (แตะเพื่อสลับเป็นเลื่อนจอด้วยนิ้ว)",
   "Finger scrolls (tap to draw with a finger)": "นิ้วใช้เลื่อนหน้า (แตะเพื่อสลับเป็นวาดด้วยนิ้ว)",
+  "Shape recognition on: draw and hold to snap to a shape": "เปิดการจดจำรูปทรง: วาดแล้วกดค้างไว้เพื่อให้เป็นรูปทรงเรียบร้อย",
+  "Shape recognition off": "ปิดการจดจำรูปทรง",
   "Colour": "สี",
   "Thin": "เล็ก",
   "Thick": "ใหญ่",

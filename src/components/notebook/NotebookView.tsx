@@ -100,6 +100,7 @@ function NotebookWorkspace({
       eraser: ink.eraser,
       eraserSize: ink.eraserSize,
       fingerDraws,
+      shapes: ink.shapes,
     }),
     [ink, fingerDraws],
   );
