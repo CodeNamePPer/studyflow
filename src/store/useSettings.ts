@@ -41,6 +41,55 @@ export interface Settings {
   studentMode: boolean;
   /** UI language */
   language: Lang;
+  /** notebooks: the last tool and its options */
+  ink: InkSettings;
+  /** notebooks: a finger draws too (off = fingers only scroll and zoom; the pen always draws) */
+  inkFingerDraws: boolean;
+}
+
+export type InkToolId = "pen" | "highlighter" | "eraser" | "lasso";
+export interface InkSettings {
+  tool: InkToolId;
+  penColor: string;
+  /** points */
+  penSize: number;
+  highlighterColor: string;
+  highlighterSize: number;
+  /** stroke = wipes whole lines; partial = rubs out only what it touches */
+  eraser: "stroke" | "partial";
+  eraserSize: number;
+}
+
+export const PEN_COLORS = ["#0f172a", "#ffffff", "#2563eb", "#dc2626", "#16a34a", "#9333ea", "#ea580c"];
+export const HIGHLIGHTER_COLORS = ["#facc15", "#4ade80", "#f472b6", "#60a5fa"];
+export const PEN_SIZES = [1.8, 2.8, 4.5];
+export const HIGHLIGHTER_SIZES = [10, 16, 24];
+export const ERASER_SIZES = [6, 14, 28];
+
+export const DEFAULT_INK: InkSettings = {
+  tool: "pen",
+  penColor: PEN_COLORS[0],
+  penSize: PEN_SIZES[1],
+  highlighterColor: HIGHLIGHTER_COLORS[0],
+  highlighterSize: HIGHLIGHTER_SIZES[1],
+  eraser: "stroke",
+  eraserSize: ERASER_SIZES[1],
+};
+
+const HEX = /^#[0-9a-f]{6}$/i;
+function normalizeInk(raw: unknown): InkSettings {
+  const p = (raw ?? {}) as Partial<InkSettings>;
+  const pick = (v: unknown, list: number[], fallback: number) => (typeof v === "number" && list.includes(v) ? v : fallback);
+  const rawPenColor = typeof p.penColor === "string" && HEX.test(p.penColor) ? p.penColor : DEFAULT_INK.penColor;
+  return {
+    tool: (["pen", "highlighter", "eraser", "lasso"] as const).find((t) => t === p.tool) ?? "pen",
+    penColor: rawPenColor.toLowerCase() === "#1f2937" ? PEN_COLORS[0] : rawPenColor,
+    penSize: pick(p.penSize, PEN_SIZES, DEFAULT_INK.penSize),
+    highlighterColor: typeof p.highlighterColor === "string" && HEX.test(p.highlighterColor) ? p.highlighterColor : DEFAULT_INK.highlighterColor,
+    highlighterSize: pick(p.highlighterSize, HIGHLIGHTER_SIZES, DEFAULT_INK.highlighterSize),
+    eraser: p.eraser === "partial" ? "partial" : "stroke",
+    eraserSize: pick(p.eraserSize, ERASER_SIZES, DEFAULT_INK.eraserSize),
+  };
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -62,6 +111,8 @@ export const DEFAULT_SETTINGS: Settings = {
   notionToken: "",
   studentMode: true,
   language: "en",
+  ink: DEFAULT_INK,
+  inkFingerDraws: false,
 };
 
 export const SETTINGS_KEY = "todo-universe:settings";
@@ -109,6 +160,8 @@ export const useSettings = create<SettingsState>()(
           },
           // first visit (or settings from before the language switch): follow the browser
           language: normalizeLang(p.language) ?? detectLang(),
+          ink: normalizeInk(p.ink),
+          inkFingerDraws: p.inkFingerDraws === true,
         };
       },
     },

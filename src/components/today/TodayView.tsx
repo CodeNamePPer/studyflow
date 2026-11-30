@@ -384,19 +384,19 @@ function TaskRow({
           <p className="flex items-center gap-1.5 truncate text-xs text-muted">
             <ProjectLabel universe={universe} small />
             {n.estimateMin ? (
-              <span className="ml-1 flex items-center gap-0.5">
+              <span className="ml-1 flex items-center gap-0.5" title={t("Takes about")}>
                 <Timer size={11} strokeWidth={2} /> {formatEstimate(n.estimateMin)}
               </span>
             ) : null}
             {n.checklist.length > 0 && (
-              <span className="tabular ml-1 flex items-center gap-0.5">
+              <span className="tabular ml-1 flex items-center gap-0.5" title={t("Checklist")}>
                 <ListChecks size={11} strokeWidth={2} /> {n.checklist.filter((c) => c.done).length}/{n.checklist.length}
               </span>
             )}
             {blocked && (
-              <>
-                <Lock size={11} strokeWidth={2} className="ml-1" /> {t("waiting on an earlier task")}
-              </>
+              <span className="ml-1 flex items-center gap-1" title={t("Waiting.")}>
+                <Lock size={11} strokeWidth={2} /> {t("waiting on an earlier task")}
+              </span>
             )}
           </p>
         </div>
@@ -408,7 +408,9 @@ function TaskRow({
         )}
         {n.startTime && <span className="tabular shrink-0 text-sm text-muted">{formatTime(n.startTime, use24h)}</span>}
         {!n.startTime && w?.overdue && !(n.priority > 0 && n.priority <= 2) && (
-          <Icon name="flag" size={14} className="shrink-0 text-danger" />
+          <span title={t("Overdue")} className="shrink-0">
+            <Icon name="flag" size={14} className="text-danger" />
+          </span>
         )}
       </div>
     </motion.li>

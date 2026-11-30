@@ -121,7 +121,7 @@ function SearchBox({
 function FilterSelect({ filter, onFilter }: Pick<ToolbarProps, "filter" | "onFilter">) {
   const t = useT();
   return (
-    <label className="flex h-10 items-center gap-1.5 rounded-md border border-line bg-paper pl-2.5 pr-1">
+    <label title={t("Filter by status")} className="flex h-10 items-center gap-1.5 rounded-md border border-line bg-paper pl-2.5 pr-1">
       <Filter size={16} strokeWidth={2} />
       <span className="sr-only">{t("Show")}</span>
       <select

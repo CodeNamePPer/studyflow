@@ -6,6 +6,7 @@ import { GoogleAutoSync } from "@/components/integrations/GoogleAutoSync";
 import { SettingsHost } from "@/components/settings/SettingsDialog";
 import { ThemeApplier, themeBootScript } from "@/components/ThemeApplier";
 import { Toaster } from "@/components/ui/Toaster";
+import { TooltipHost } from "@/components/ui/Tooltip";
 import { clerkConfigured } from "@/lib/supabase/config";
 import "./globals.css";
 
@@ -38,6 +39,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <GoogleAutoSync />
       <SettingsHost />
       <Toaster />
+      <TooltipHost />
     </>
   );
   return (

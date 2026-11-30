@@ -1,6 +1,16 @@
 import Dexie, { type EntityTable } from "dexie";
-import type { BackupFile, Note, NoteTaskLink, Semester, StudyEvent, TaskEdge, TaskNode, Universe } from "@/lib/types";
-import { normalizeEvent, normalizeNode, normalizeNote, normalizeNoteLink, normalizeSemester, normalizeUniverse, withoutContent } from "./normalize";
+import type { BackupFile, Note, NotebookPage, NoteTaskLink, PdfAsset, Semester, StudyEvent, TaskEdge, TaskNode, Universe } from "@/lib/types";
+import {
+  normalizeEvent,
+  normalizeNode,
+  normalizeNote,
+  normalizeNoteLink,
+  normalizePage,
+  normalizePdfAsset,
+  normalizeSemester,
+  normalizeUniverse,
+  withoutContent,
+} from "./normalize";
 import type { Repository } from "./repository";
 
 class UniverseDB extends Dexie {
@@ -11,6 +21,9 @@ class UniverseDB extends Dexie {
   events!: EntityTable<StudyEvent, "id">;
   notes!: EntityTable<Note, "id">;
   noteLinks!: EntityTable<NoteTaskLink, "id">;
+  notebookPages!: EntityTable<NotebookPage, "id">;
+  pdfAssets!: EntityTable<PdfAsset, "id">;
+  pdfBlobs!: EntityTable<PdfBlob, "id">;
 
   constructor() {
     super("todo-universe");
@@ -54,7 +67,35 @@ class UniverseDB extends Dexie {
       notes: "id, spaceId, updatedAt",
       noteLinks: "id, noteId, taskId",
     });
+    // v5: handwritten notebooks (pages of ink) and imported PDFs
+    this.version(5).stores({
+      universes: "id, updatedAt",
+      nodes: "id, universeId, date, gcalEventId",
+      edges: "id, universeId, source, target",
+      semesters: "id",
+      events: "id, spaceId",
+      notes: "id, spaceId, updatedAt",
+      noteLinks: "id, noteId, taskId",
+      notebookPages: "id, noteId",
+      pdfAssets: "id, noteId",
+      pdfBlobs: "id",
+    });
   }
+}
+
+/** A stored PDF file. Kept as a Blob: IndexedDB keeps it on disk, with no base64 copy in memory. */
+export interface PdfBlob {
+  id: string;
+  blob: Blob;
+}
+
+/** Pages and PDFs of these notes (inside a transaction that includes those tables). */
+async function deleteNotebookData(d: UniverseDB, noteIds: string[]) {
+  if (!noteIds.length) return;
+  const pdfIds = (await d.pdfAssets.where("noteId").anyOf(noteIds).primaryKeys()) as string[];
+  await d.pdfBlobs.bulkDelete(pdfIds);
+  await d.pdfAssets.bulkDelete(pdfIds);
+  await d.notebookPages.where("noteId").anyOf(noteIds).delete();
 }
 
 let db: UniverseDB | null = null;
@@ -78,11 +119,13 @@ export const dexieRepository: Repository = {
   },
   async deleteUniverse(id) {
     const d = getDb();
-    await d.transaction("rw", [d.universes, d.nodes, d.edges, d.events, d.notes, d.noteLinks], async () => {
+    const tables = [d.universes, d.nodes, d.edges, d.events, d.notes, d.noteLinks, d.notebookPages, d.pdfAssets, d.pdfBlobs];
+    await d.transaction("rw", tables, async () => {
       const taskIds = (await d.nodes.where("universeId").equals(id).primaryKeys()) as string[];
       const noteIds = (await d.notes.where("spaceId").equals(id).primaryKeys()) as string[];
       await d.noteLinks.where("taskId").anyOf(taskIds).delete();
       await d.noteLinks.where("noteId").anyOf(noteIds).delete();
+      await deleteNotebookData(d, noteIds);
       await d.notes.bulkDelete(noteIds);
       await d.nodes.where("universeId").equals(id).delete();
       await d.edges.where("universeId").equals(id).delete();
@@ -162,8 +205,9 @@ export const dexieRepository: Repository = {
   async deleteNotes(ids) {
     if (!ids.length) return;
     const d = getDb();
-    await d.transaction("rw", d.notes, d.noteLinks, async () => {
+    await d.transaction("rw", [d.notes, d.noteLinks, d.notebookPages, d.pdfAssets, d.pdfBlobs], async () => {
       await d.noteLinks.where("noteId").anyOf(ids).delete();
+      await deleteNotebookData(d, ids);
       await d.notes.bulkDelete(ids);
     });
   },
@@ -179,9 +223,37 @@ export const dexieRepository: Repository = {
     if (ids.length) await getDb().noteLinks.bulkDelete(ids);
   },
 
+  async listPages(noteId) {
+    const rows = await getDb().notebookPages.where("noteId").equals(noteId).toArray();
+    return rows.map((p) => normalizePage(p as unknown as Record<string, unknown>));
+  },
+  async putPages(pages) {
+    if (pages.length) await getDb().notebookPages.bulkPut(pages);
+  },
+  async deletePages(ids) {
+    if (ids.length) await getDb().notebookPages.bulkDelete(ids);
+  },
+
+  async listPdfAssets(noteId) {
+    const rows = await getDb().pdfAssets.where("noteId").equals(noteId).toArray();
+    return rows.map((a) => normalizePdfAsset(a as unknown as Record<string, unknown>));
+  },
+  async putPdf(asset, file) {
+    const d = getDb();
+    // a copy of the bytes: Safari's IndexedDB can keep picked Files as references that read back empty
+    const blob = new Blob([await file.arrayBuffer()], { type: "application/pdf" });
+    await d.transaction("rw", d.pdfAssets, d.pdfBlobs, async () => {
+      await d.pdfBlobs.put({ id: asset.id, blob });
+      await d.pdfAssets.put(asset);
+    });
+  },
+  async getPdfBlob(id) {
+    return (await getDb().pdfBlobs.get(id))?.blob;
+  },
+
   async exportAll() {
     const d = getDb();
-    const [universes, nodes, edges, semesters, events, notes, noteLinks] = await Promise.all([
+    const [universes, nodes, edges, semesters, events, notes, noteLinks, notebookPages, pdfAssets] = await Promise.all([
       dexieRepository.listUniverses(),
       d.nodes.toArray(),
       d.edges.toArray(),
@@ -189,6 +261,8 @@ export const dexieRepository: Repository = {
       dexieRepository.listEvents(),
       d.notes.toArray(),
       dexieRepository.listNoteLinks(),
+      d.notebookPages.toArray(),
+      d.pdfAssets.toArray(),
     ]);
     return {
       app: "todo-universe",
@@ -201,6 +275,8 @@ export const dexieRepository: Repository = {
       events,
       notes: notes.map((n) => normalizeNote({ content: null, ...(n as unknown as Record<string, unknown>) })),
       noteLinks,
+      notebookPages: notebookPages.map((p) => normalizePage(p as unknown as Record<string, unknown>)),
+      pdfAssets: pdfAssets.map((a) => normalizePdfAsset(a as unknown as Record<string, unknown>)),
     };
   },
   async importAll(data: BackupFile, mode) {
@@ -209,7 +285,10 @@ export const dexieRepository: Repository = {
     const universes = data.universes.map((u) => normalizeUniverse(u as unknown as Record<string, unknown>));
     const notes = (data.notes ?? []).map((n) => normalizeNote({ content: null, ...(n as unknown as Record<string, unknown>) }));
     const noteLinks = (data.noteLinks ?? []).map((l) => normalizeNoteLink(l as unknown as Record<string, unknown>));
-    await d.transaction("rw", [d.universes, d.nodes, d.edges, d.semesters, d.events, d.notes, d.noteLinks], async () => {
+    const pages = (data.notebookPages ?? []).map((p) => normalizePage(p as unknown as Record<string, unknown>));
+    const assets = (data.pdfAssets ?? []).map((a) => normalizePdfAsset(a as unknown as Record<string, unknown>));
+    const tables = [d.universes, d.nodes, d.edges, d.semesters, d.events, d.notes, d.noteLinks, d.notebookPages, d.pdfAssets, d.pdfBlobs];
+    await d.transaction("rw", tables, async () => {
       if (mode === "replace") {
         await Promise.all([
           d.universes.clear(),
@@ -219,6 +298,9 @@ export const dexieRepository: Repository = {
           d.events.clear(),
           d.notes.clear(),
           d.noteLinks.clear(),
+          d.notebookPages.clear(),
+          d.pdfAssets.clear(),
+          d.pdfBlobs.clear(),
         ]);
       }
       await d.universes.bulkPut(universes);
@@ -228,6 +310,9 @@ export const dexieRepository: Repository = {
       await d.events.bulkPut(data.events ?? []);
       await d.notes.bulkPut(notes);
       await d.noteLinks.bulkPut(noteLinks);
+      await d.notebookPages.bulkPut(pages);
+      // backups carry no PDF files: the details stay so the pages can say which file is missing
+      await d.pdfAssets.bulkPut(assets);
     });
   },
 };
