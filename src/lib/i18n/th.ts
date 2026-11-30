@@ -659,7 +659,7 @@ export const TH: Record<string, string> = {
   "That file isn’t a PDF.": "ไฟล์นี้ไม่ใช่ไฟล์ PDF",
   "This PDF is over 100 MB, so importing and syncing may take a while.": "ไฟล์ PDF นี้มีขนาดเกิน 100 MB การนำเข้าและซิงก์อาจใช้เวลาสักครู่",
   "Couldn’t import that PDF.": "นำเข้าไฟล์ PDF นี้ไม่สำเร็จ",
-  "Apple Pencil in iPad Safari supports pressure, tilt, hover and 240 Hz ink, plus 2-finger tap to undo and 3-finger tap to redo. Pencil Pro squeeze, double-tap, haptics and barrel roll require a native app.": "Apple Pencil บน Safari ของ iPad รองรับแรงกด ความเอียง hover และจุดความถี่สูง 240 Hz รวมถึงแตะ 2 นิ้วเพื่อเลิกทำ และแตะ 3 นิ้วเพื่อทำซ้ำ ส่วนการบีบ (squeeze), แตะสองครั้ง, ระบบสั่น และ barrel roll ของ Pencil Pro ใช้ได้เฉพาะแอป native เท่านั้น",
+  "Apple Pencil in iPad Safari supports pressure, hover and 240 Hz ink, plus 2-finger tap to undo and 3-finger tap to redo. Pencil Pro squeeze, double-tap, haptics and barrel roll require a native app.": "Apple Pencil บน Safari ของ iPad รองรับแรงกด hover และจุดความถี่สูง 240 Hz รวมถึงแตะ 2 นิ้วเพื่อเลิกทำ และแตะ 3 นิ้วเพื่อทำซ้ำ ส่วนการบีบ (squeeze), แตะสองครั้ง, ระบบสั่น และ barrel roll ของ Pencil Pro ใช้ได้เฉพาะแอป native เท่านั้น",
   "Delete notebook?": "ลบสมุดนี้ไหม?",
   "Notebook deleted": "ลบสมุดแล้ว",
   "Delete notebook": "ลบสมุด",

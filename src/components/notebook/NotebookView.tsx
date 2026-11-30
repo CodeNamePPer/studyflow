@@ -595,7 +595,7 @@ function NotebookWorkspace({
               {details}
               <p className="rounded-md border border-line bg-sunken/70 p-3 text-xs leading-relaxed text-muted">
                 {t(
-                  "Apple Pencil in iPad Safari supports pressure, tilt, hover and 240 Hz ink, plus 2-finger tap to undo and 3-finger tap to redo. Pencil Pro squeeze, double-tap, haptics and barrel roll require a native app.",
+                  "Apple Pencil in iPad Safari supports pressure, hover and 240 Hz ink, plus 2-finger tap to undo and 3-finger tap to redo. Pencil Pro squeeze, double-tap, haptics and barrel roll require a native app.",
                 )}
               </p>
             </div>
