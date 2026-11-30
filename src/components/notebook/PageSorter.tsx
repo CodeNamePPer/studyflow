@@ -1,6 +1,6 @@
 "use client";
 
-import { GripVertical, Plus, Trash2, X } from "lucide-react";
+import { Copy, GripVertical, Plus, Trash2, X } from "lucide-react";
 import { memo, useEffect, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/useT";
 import type { NotebookPage } from "@/lib/types";
@@ -93,15 +93,29 @@ export function PageSorter({ doc, pages, pdfStore, currentId, onGo, onEditPaper,
                   <span className="tabular text-[12px] font-medium text-muted">{i + 1}</span>
                 </div>
                 {p.pdfId && <span className="truncate text-[11px] text-muted">PDF · {p.pdfPage}</span>}
-                <button
-                  type="button"
-                  aria-label={t("Delete page {n}", { n: i + 1 })}
-                  title={t("Delete page")}
-                  onClick={() => doc.deletePage(p.id)}
-                  className="grid h-8 w-7 shrink-0 place-items-center rounded text-muted hover:bg-ink/5 hover:text-danger"
-                >
-                  <Trash2 size={14} strokeWidth={2} />
-                </button>
+                <div className="flex items-center">
+                  <button
+                    type="button"
+                    aria-label={t("Duplicate page {n}", { n: i + 1 })}
+                    title={t("Duplicate page")}
+                    onClick={() => {
+                      const copyId = doc.duplicatePage(p.id);
+                      if (copyId) onGo(copyId);
+                    }}
+                    className="grid h-9 w-9 shrink-0 place-items-center rounded text-muted hover:bg-ink/5 hover:text-ink"
+                  >
+                    <Copy size={14} strokeWidth={2} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={t("Delete page {n}", { n: i + 1 })}
+                    title={t("Delete page")}
+                    onClick={() => doc.deletePage(p.id)}
+                    className="grid h-9 w-9 shrink-0 place-items-center rounded text-muted hover:bg-ink/5 hover:text-danger"
+                  >
+                    <Trash2 size={14} strokeWidth={2} />
+                  </button>
+                </div>
               </div>
               {!p.pdfId && (
                 <button

@@ -1,8 +1,9 @@
 "use client";
 
-import { ChevronDown, ChevronUp, Eraser, GripVertical, Hand, Highlighter, Lasso, PenLine, Redo2, Ruler, Shapes, Trash2, Type, Undo2, X, ZoomIn, ZoomOut } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { ChevronDown, ChevronUp, ClipboardPaste, Copy, CopyPlus, Eraser, GripVertical, Hand, Highlighter, Lasso, PenLine, Redo2, Ruler, Scissors, Shapes, Trash2, Type, Undo2, X, ZoomIn, ZoomOut } from "lucide-react";
+import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useT } from "@/lib/i18n/useT";
+import { getNotebookClipboard, subscribeNotebookClipboard } from "@/lib/ink/clipboard";
 import { closestTextSize, TEXT_FONT_PT, type TextBoxItem, type TextSize } from "@/lib/ink/items";
 import {
   ERASER_SIZES,
@@ -25,6 +26,10 @@ interface Props {
   onDeleteSelection: () => void;
   onRecolorSelection: (color: string) => void;
   onClearSelection: () => void;
+  onCopySelection: () => void;
+  onCutSelection: () => void;
+  onPasteSelection: () => void;
+  onDuplicateSelection: () => void;
   activeText: TextBoxItem | null;
   onStyleText: (patch: { color?: string; fontSize?: number }) => void;
   ruler: boolean;
@@ -54,12 +59,17 @@ export function Toolbar({
   onDeleteSelection,
   onRecolorSelection,
   onClearSelection,
+  onCopySelection,
+  onCutSelection,
+  onPasteSelection,
+  onDuplicateSelection,
   activeText,
   onStyleText,
   ruler,
   onRuler,
 }: Props) {
   const t = useT();
+  const hasClipboard = !!useSyncExternalStore(subscribeNotebookClipboard, getNotebookClipboard, () => null);
   const ink = useSettings((s) => s.ink);
   const fingerDraws = useSettings((s) => s.inkFingerDraws);
   const setSettings = useSettings((s) => s.set);
@@ -179,8 +189,23 @@ export function Toolbar({
           <Divider />
 
           {selection ? (
-            <div className="flex items-center gap-1 px-1">
+            <div className="flex flex-wrap items-center gap-0.5 px-1">
               <span className="tabular px-1 text-[13px] text-muted">{t("{n} selected", { n: selection.count })}</span>
+              <IconToggle label={t("Copy")} onClick={onCopySelection}>
+                <Copy size={17} strokeWidth={2} />
+              </IconToggle>
+              <IconToggle label={t("Cut")} onClick={onCutSelection}>
+                <Scissors size={17} strokeWidth={2} />
+              </IconToggle>
+              <IconToggle label={t("Duplicate")} onClick={onDuplicateSelection}>
+                <CopyPlus size={17} strokeWidth={2} />
+              </IconToggle>
+              {hasClipboard && (
+                <IconToggle label={t("Paste")} onClick={onPasteSelection}>
+                  <ClipboardPaste size={17} strokeWidth={2} />
+                </IconToggle>
+              )}
+              <Divider />
               {PEN_COLORS.map((c) => (
                 <Swatch key={c} color={c} label={t("Make it this colour")} onClick={() => onRecolorSelection(c)} />
               ))}
@@ -272,7 +297,14 @@ export function Toolbar({
               <SizeDots sizes={ERASER_SIZES} size={ink.eraserSize} onSize={(eraserSize) => set({ eraserSize })} dot={(s) => 4 + s / 2.2} />
             </div>
           ) : (
-            <span className="px-2 text-[13px] text-muted">{t("Circle strokes to select them, then drag to move.")}</span>
+            <div className="flex items-center gap-1 px-1">
+              <span className="px-1 text-[13px] text-muted">{t("Circle strokes to select them, then drag to move.")}</span>
+              {hasClipboard && (
+                <IconToggle label={t("Paste")} onClick={onPasteSelection}>
+                  <ClipboardPaste size={17} strokeWidth={2} />
+                </IconToggle>
+              )}
+            </div>
           )}
 
           <Divider />

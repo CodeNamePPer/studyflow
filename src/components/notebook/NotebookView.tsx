@@ -7,6 +7,7 @@ import { SaveIndicator } from "@/components/notes/parts";
 import { Button } from "@/components/ui/Button";
 import { getRepository } from "@/lib/data";
 import { useT } from "@/lib/i18n/useT";
+import { getNotebookClipboard } from "@/lib/ink/clipboard";
 import { fitImageOnPage, type ImageItem, type TextBoxItem } from "@/lib/ink/items";
 import { inkId } from "@/lib/ink/model";
 import type { Note, PdfAsset, Universe } from "@/lib/types";
@@ -186,11 +187,28 @@ function NotebookWorkspace({
     };
   }, [doc]);
 
-  // Undo / redo keyboard shortcuts
+  const pasteFromClipboard = useCallback(() => {
+    if (!getNotebookClipboard()) return;
+    // Switch to lasso so the pasted strokes/items stay selected and immediately draggable
+    const cur = useSettings.getState().ink;
+    if (cur.tool !== "lasso") useSettings.getState().set({ ink: { ...cur, tool: "lasso" } });
+    requestAnimationFrame(() => {
+      void canvas.current?.pasteSelection(currentPageRef.current);
+    });
+  }, []);
+
+  // Undo / redo & lasso copy / cut / duplicate / delete keyboard shortcuts
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       if (isTyping(e.target) || document.querySelector("[role=dialog]")) return;
+      if ((e.key === "Delete" || e.key === "Backspace") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (selection) {
+          e.preventDefault();
+          canvas.current?.deleteSelection();
+        }
+        return;
+      }
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const k = e.key.toLowerCase();
       if (k === "z") {
         e.preventDefault();
@@ -199,11 +217,20 @@ function NotebookWorkspace({
       } else if (k === "y" && !e.shiftKey) {
         e.preventDefault();
         canvas.current?.redo();
+      } else if (k === "c" && !e.shiftKey && selection) {
+        e.preventDefault();
+        if (canvas.current?.copySelection()) toast(t("Copied"));
+      } else if (k === "x" && !e.shiftKey && selection) {
+        e.preventDefault();
+        canvas.current?.cutSelection();
+      } else if (k === "d" && !e.shiftKey && selection) {
+        e.preventDefault();
+        canvas.current?.duplicateSelection();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [selection, t]);
 
   const importPdf = useCallback(
     async (file: File) => {
@@ -276,26 +303,31 @@ function NotebookWorkspace({
     [doc, imageStore, t],
   );
 
-  // Paste image from clipboard onto the current page
+  // Paste image from OS clipboard, or paste notebook selection from the in-app clipboard
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
       if (isTyping(e.target) || document.querySelector("[role=dialog]")) return;
       const items = e.clipboardData?.items;
-      if (!items) return;
-      for (const it of items) {
-        if (it.kind === "file" && it.type.startsWith("image/")) {
-          const f = it.getAsFile();
-          if (f) {
-            e.preventDefault();
-            void insertImage(f);
-            return;
+      if (items) {
+        for (const it of items) {
+          if (it.kind === "file" && it.type.startsWith("image/")) {
+            const f = it.getAsFile();
+            if (f) {
+              e.preventDefault();
+              void insertImage(f);
+              return;
+            }
           }
         }
+      }
+      if (getNotebookClipboard()) {
+        e.preventDefault();
+        pasteFromClipboard();
       }
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
-  }, [insertImage]);
+  }, [insertImage, pasteFromClipboard]);
 
   // Pick up any PDF file queued from the Notes list when creating a notebook from PDF
   useEffect(() => {
@@ -506,6 +538,12 @@ function NotebookWorkspace({
               onDeleteSelection={() => canvas.current?.deleteSelection()}
               onRecolorSelection={(c) => canvas.current?.recolorSelection(c)}
               onClearSelection={() => canvas.current?.clearSelection()}
+              onCopySelection={() => {
+                if (canvas.current?.copySelection()) toast(t("Copied"));
+              }}
+              onCutSelection={() => canvas.current?.cutSelection()}
+              onPasteSelection={pasteFromClipboard}
+              onDuplicateSelection={() => canvas.current?.duplicateSelection()}
               activeText={activeText}
               onStyleText={(patch) => canvas.current?.styleActiveText(patch)}
               ruler={ruler}

@@ -769,4 +769,13 @@ export const TH: Record<string, string> = {
   "Image unavailable": "ยังไม่มีรูปภาพบนเครื่องนี้",
   "Delete image": "ลบรูปภาพ",
   "Resize image": "ปรับขนาดรูปภาพ",
+
+  // notebook copy/paste & duplicate
+  "Copy": "คัดลอก",
+  "Cut": "ตัด",
+  "Paste": "วาง",
+  "Duplicate": "ทำซ้ำ",
+  "Copied": "คัดลอกแล้ว",
+  "Duplicate page": "ทำซ้ำหน้านี้",
+  "Duplicate page {n}": "ทำซ้ำหน้า {n}",
 };

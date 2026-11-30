@@ -320,6 +320,36 @@ export class NotebookDoc {
     }
   }
 
+  /** Duplicates a page (with its strokes, items, paper/PDF reference) immediately after it. Undoable. */
+  duplicatePage(id: string): string | null {
+    const p = this.page(id);
+    if (!p) return null;
+    this.maybeRebalance();
+    const fresh = this.page(id);
+    if (!fresh) return null;
+    const i = this.pages.findIndex((x) => x.id === id);
+    const order = orderBetween(this.pages[i]?.order, this.pages[i + 1]?.order);
+    const snap = this.snapshot(fresh);
+    const now = new Date().toISOString();
+    const clonedStrokes = this.getStrokes(id).map((s) => ({
+      ...s,
+      id: inkId(),
+      points: s.points.map((pt) => ({ ...pt })),
+    }));
+    const clonedItems = this.getItems(id).map((it) => ({ ...it, id: inkId() }));
+    const copy: NotebookPage = {
+      ...snap,
+      id: inkId(),
+      order,
+      strokes: encodeStrokes(clonedStrokes),
+      items: clonedItems,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.pageChange([], [copy]);
+    return copy.id;
+  }
+
   movePage(id: string, toIndex: number) {
     const p = this.page(id);
     if (!p) return;

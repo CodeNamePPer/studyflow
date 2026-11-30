@@ -1,5 +1,7 @@
 "use client";
 
+import { getRepository } from "@/lib/data";
+import { buildClip, getNotebookClipboard, instantiateClip, setNotebookClipboard } from "@/lib/ink/clipboard";
 import { eraseFromStroke, lassoSelect, strokesHit, translateStroke, type Pt } from "@/lib/ink/hit";
 import { itemChange, strokeChange } from "@/lib/ink/history";
 import { itemBounds, lassoSelectItems, translateItem, type PageItem } from "@/lib/ink/items";
@@ -7,6 +9,7 @@ import { HIGHLIGHTER_ALPHA, inkId, strokeBounds, unionBounds, type Bounds, type 
 import { MM_PT, onRulerBody, projectOntoLine, RULER_WIDTH, rulerDegrees, rulerEdgeAt, snapRulerAngle, type Ruler } from "@/lib/ink/ruler";
 import { adjustShape, recognizeShape, shapePoints, type Shape, type ShapeOptions } from "@/lib/ink/shape";
 import { hasPressure, strokeOutline } from "@/lib/ink/stroke";
+import type { ImageStore } from "../image/imageStore";
 import type { NotebookDoc } from "./NotebookDoc";
 
 /*
@@ -1181,6 +1184,90 @@ export class InkEngine {
       items: textIds.size ? itemChange(sel.pageId, items, textIds, recoloredItems) : undefined,
     });
     this.markLive();
+  }
+
+  copySelection(): boolean {
+    const sel = this.selection;
+    if (!sel) return false;
+    const strokes = this.doc.getStrokes(sel.pageId).filter((s) => sel.ids.has(s.id));
+    const items = this.doc.getItems(sel.pageId).filter((it) => sel.itemIds.has(it.id));
+    const clip = buildClip(strokes, items, this.doc.noteId, sel.pageId);
+    if (!clip) return false;
+    setNotebookClipboard(clip);
+    return true;
+  }
+
+  cutSelection(): boolean {
+    if (!this.copySelection()) return false;
+    this.deleteSelection();
+    return true;
+  }
+
+  duplicateSelection(): boolean {
+    const sel = this.selection;
+    if (!sel) return false;
+    const page = this.doc.page(sel.pageId);
+    if (!page) return false;
+    const strokes = this.doc.getStrokes(sel.pageId).filter((s) => sel.ids.has(s.id));
+    const items = this.doc.getItems(sel.pageId).filter((it) => sel.itemIds.has(it.id));
+    const clip = buildClip(strokes, items, this.doc.noteId, sel.pageId);
+    if (!clip) return false;
+    const dup = instantiateClip(clip, sel.pageId, page.width, page.height, 1);
+    this.doc.applyContent({
+      kind: "content",
+      pageId: sel.pageId,
+      strokes: dup.strokes.length ? { kind: "strokes", pageId: sel.pageId, removed: [], added: dup.strokes } : undefined,
+      items: dup.items.length ? { kind: "items", pageId: sel.pageId, removed: [], added: dup.items } : undefined,
+    });
+    this.setSelection({
+      pageId: sel.pageId,
+      ids: new Set(dup.strokes.map((s) => s.id)),
+      itemIds: new Set(dup.items.map((it) => it.id)),
+      bounds: dup.bounds,
+    });
+    return true;
+  }
+
+  async pasteClipboard(targetPageId: string | null, imageStore?: ImageStore): Promise<boolean> {
+    const clip = getNotebookClipboard();
+    if (!clip) return false;
+    const pageId = targetPageId ?? this.selection?.pageId ?? this.currentId ?? this.doc.pages[0]?.id;
+    const page = pageId ? this.doc.page(pageId) : undefined;
+    if (!page) return false;
+
+    const nextCount = clip.pasteCount + 1;
+    setNotebookClipboard({ ...clip, pasteCount: nextCount });
+    const pasted = instantiateClip(clip, page.id, page.width, page.height, nextCount);
+
+    // Pasting an image into another notebook copies its binary under a fresh id owned by the target note
+    if (clip.sourceNoteId !== this.doc.noteId) {
+      const repo = getRepository();
+      for (let i = 0; i < pasted.items.length; i++) {
+        const it = pasted.items[i];
+        if (it.kind !== "image") continue;
+        const blob = await repo.getImageBlob(it.imageId);
+        if (!blob) continue;
+        const newImageId = inkId();
+        imageStore?.prime(newImageId, blob);
+        await repo.putImage(newImageId, this.doc.noteId, blob);
+        pasted.items[i] = { ...it, imageId: newImageId };
+      }
+    }
+    if (this.disposed) return false;
+
+    this.doc.applyContent({
+      kind: "content",
+      pageId: page.id,
+      strokes: pasted.strokes.length ? { kind: "strokes", pageId: page.id, removed: [], added: pasted.strokes } : undefined,
+      items: pasted.items.length ? { kind: "items", pageId: page.id, removed: [], added: pasted.items } : undefined,
+    });
+    this.setSelection({
+      pageId: page.id,
+      ids: new Set(pasted.strokes.map((s) => s.id)),
+      itemIds: new Set(pasted.items.map((it) => it.id)),
+      bounds: pasted.bounds,
+    });
+    return true;
   }
 
   undo() {

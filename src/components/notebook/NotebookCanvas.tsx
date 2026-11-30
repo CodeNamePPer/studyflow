@@ -29,6 +29,10 @@ export interface CanvasApi {
   deleteSelection: () => void;
   recolorSelection: (color: string) => void;
   clearSelection: () => void;
+  copySelection: () => boolean;
+  cutSelection: () => boolean;
+  duplicateSelection: () => boolean;
+  pasteSelection: (targetPageId: string | null) => Promise<boolean>;
   styleActiveText: (patch: { color?: string; fontSize?: number }) => void;
   commitActiveText: () => void;
   selectImage: (pageId: string, itemId: string) => void;
@@ -374,6 +378,10 @@ export function NotebookCanvas({
       deleteSelection: () => engine?.deleteSelection(),
       recolorSelection: (c) => engine?.recolorSelection(c),
       clearSelection: () => engine?.clearSelection(),
+      copySelection: () => engine?.copySelection() ?? false,
+      cutSelection: () => engine?.cutSelection() ?? false,
+      duplicateSelection: () => engine?.duplicateSelection() ?? false,
+      pasteSelection: (pageId) => engine?.pasteClipboard(pageId, imageStore) ?? Promise.resolve(false),
       styleActiveText,
       commitActiveText,
       selectImage: (pageId, itemId) => {
@@ -383,7 +391,7 @@ export function NotebookCanvas({
       },
       pageAtClient: (x, y) => engine?.pageAtClient(x, y) ?? null,
     }),
-    [engine, commitActiveText, setActiveImageState, styleActiveText],
+    [engine, commitActiveText, imageStore, setActiveImageState, styleActiveText],
   );
 
   const byId = useMemo(() => new Map(pages.map((p) => [p.id, p])), [pages]);
