@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, FileUp, Layers, Plus, SlidersHorizontal, X } from "lucide-react";
+import { ArrowLeft, FileUp, Layers, Plus, Share, SlidersHorizontal, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { SaveIndicator } from "@/components/notes/parts";
 import { Button } from "@/components/ui/Button";
@@ -14,6 +14,7 @@ import { toast } from "@/store/useToast";
 import { useUniverseStore } from "@/store/useUniverseStore";
 import { type ToolState } from "./engine/InkEngine";
 import { NotebookDoc, type SaveState } from "./engine/NotebookDoc";
+import { ExportDialog } from "./export/ExportDialog";
 import { NotebookCanvas, type CanvasApi } from "./NotebookCanvas";
 import { PageSorter } from "./PageSorter";
 import { PaperPickerDialog, PaperPreviewIcon, templateLabel } from "./PaperPicker";
@@ -126,6 +127,7 @@ function NotebookWorkspace({
   const [ruler, setRuler] = useState(false);
   const [panel, setPanel] = useState<"pages" | "details" | null>(null);
   const [editingPaperId, setEditingPaperId] = useState<string | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
   const [importing, setImporting] = useState<{ done: number; total: number } | null>(null);
 
   // Title: debounced 400 ms after typing stops, flushed on unmount
@@ -320,6 +322,16 @@ function NotebookWorkspace({
           />
           <Button
             size="sm"
+            variant="ghost"
+            onClick={() => setExportOpen(true)}
+            title={t("Export")}
+            aria-label={t("Export")}
+          >
+            <Share size={16} strokeWidth={2} />
+            <span className="hidden md:inline">{t("Export")}</span>
+          </Button>
+          <Button
+            size="sm"
             variant={panel === "pages" ? "primary" : "ghost"}
             onClick={() => setPanel((p) => (p === "pages" ? null : "pages"))}
             title={t("Pages")}
@@ -430,6 +442,15 @@ function NotebookWorkspace({
         onSelect={(patch) => editingPaperPage && doc.setPaper(editingPaperPage.id, patch)}
         onApplyAll={() => editingPaperPage && doc.setAllPagesPaper({ template: editingPaperPage.template, paperColor: editingPaperPage.paperColor ?? "white" })}
         onClose={() => setEditingPaperId(null)}
+      />
+
+      <ExportDialog
+        open={exportOpen}
+        doc={doc}
+        pdfStore={pdfStore}
+        currentPageId={currentPageId}
+        title={title ?? note.title}
+        onClose={() => setExportOpen(false)}
       />
     </div>
   );
