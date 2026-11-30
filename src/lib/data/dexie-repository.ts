@@ -24,6 +24,7 @@ class UniverseDB extends Dexie {
   notebookPages!: EntityTable<NotebookPage, "id">;
   pdfAssets!: EntityTable<PdfAsset, "id">;
   pdfBlobs!: EntityTable<PdfBlob, "id">;
+  imageBlobs!: EntityTable<ImageBlob, "id">;
 
   constructor() {
     super("todo-universe");
@@ -80,6 +81,20 @@ class UniverseDB extends Dexie {
       pdfAssets: "id, noteId",
       pdfBlobs: "id",
     });
+    // v6: inserted notebook images (stored as Blobs, never base64 in the page row)
+    this.version(6).stores({
+      universes: "id, updatedAt",
+      nodes: "id, universeId, date, gcalEventId",
+      edges: "id, universeId, source, target",
+      semesters: "id",
+      events: "id, spaceId",
+      notes: "id, spaceId, updatedAt",
+      noteLinks: "id, noteId, taskId",
+      notebookPages: "id, noteId",
+      pdfAssets: "id, noteId",
+      pdfBlobs: "id",
+      imageBlobs: "id, noteId",
+    });
   }
 }
 
@@ -89,12 +104,20 @@ export interface PdfBlob {
   blob: Blob;
 }
 
-/** Pages and PDFs of these notes (inside a transaction that includes those tables). */
+/** A stored notebook image binary. */
+export interface ImageBlob {
+  id: string;
+  noteId: string;
+  blob: Blob;
+}
+
+/** Pages, PDFs and images of these notes (inside a transaction that includes those tables). */
 async function deleteNotebookData(d: UniverseDB, noteIds: string[]) {
   if (!noteIds.length) return;
   const pdfIds = (await d.pdfAssets.where("noteId").anyOf(noteIds).primaryKeys()) as string[];
   await d.pdfBlobs.bulkDelete(pdfIds);
   await d.pdfAssets.bulkDelete(pdfIds);
+  await d.imageBlobs.where("noteId").anyOf(noteIds).delete();
   await d.notebookPages.where("noteId").anyOf(noteIds).delete();
 }
 
@@ -119,7 +142,7 @@ export const dexieRepository: Repository = {
   },
   async deleteUniverse(id) {
     const d = getDb();
-    const tables = [d.universes, d.nodes, d.edges, d.events, d.notes, d.noteLinks, d.notebookPages, d.pdfAssets, d.pdfBlobs];
+    const tables = [d.universes, d.nodes, d.edges, d.events, d.notes, d.noteLinks, d.notebookPages, d.pdfAssets, d.pdfBlobs, d.imageBlobs];
     await d.transaction("rw", tables, async () => {
       const taskIds = (await d.nodes.where("universeId").equals(id).primaryKeys()) as string[];
       const noteIds = (await d.notes.where("spaceId").equals(id).primaryKeys()) as string[];
@@ -205,7 +228,7 @@ export const dexieRepository: Repository = {
   async deleteNotes(ids) {
     if (!ids.length) return;
     const d = getDb();
-    await d.transaction("rw", [d.notes, d.noteLinks, d.notebookPages, d.pdfAssets, d.pdfBlobs], async () => {
+    await d.transaction("rw", [d.notes, d.noteLinks, d.notebookPages, d.pdfAssets, d.pdfBlobs, d.imageBlobs], async () => {
       await d.noteLinks.where("noteId").anyOf(ids).delete();
       await deleteNotebookData(d, ids);
       await d.notes.bulkDelete(ids);
@@ -251,6 +274,13 @@ export const dexieRepository: Repository = {
     return (await getDb().pdfBlobs.get(id))?.blob;
   },
 
+  async putImage(id, noteId, blob) {
+    await getDb().imageBlobs.put({ id, noteId, blob });
+  },
+  async getImageBlob(id) {
+    return (await getDb().imageBlobs.get(id))?.blob;
+  },
+
   async exportAll() {
     const d = getDb();
     const [universes, nodes, edges, semesters, events, notes, noteLinks, notebookPages, pdfAssets] = await Promise.all([
@@ -287,7 +317,7 @@ export const dexieRepository: Repository = {
     const noteLinks = (data.noteLinks ?? []).map((l) => normalizeNoteLink(l as unknown as Record<string, unknown>));
     const pages = (data.notebookPages ?? []).map((p) => normalizePage(p as unknown as Record<string, unknown>));
     const assets = (data.pdfAssets ?? []).map((a) => normalizePdfAsset(a as unknown as Record<string, unknown>));
-    const tables = [d.universes, d.nodes, d.edges, d.semesters, d.events, d.notes, d.noteLinks, d.notebookPages, d.pdfAssets, d.pdfBlobs];
+    const tables = [d.universes, d.nodes, d.edges, d.semesters, d.events, d.notes, d.noteLinks, d.notebookPages, d.pdfAssets, d.pdfBlobs, d.imageBlobs];
     await d.transaction("rw", tables, async () => {
       if (mode === "replace") {
         await Promise.all([
@@ -301,6 +331,7 @@ export const dexieRepository: Repository = {
           d.notebookPages.clear(),
           d.pdfAssets.clear(),
           d.pdfBlobs.clear(),
+          d.imageBlobs.clear(),
         ]);
       }
       await d.universes.bulkPut(universes);

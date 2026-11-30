@@ -6,6 +6,12 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
       "port": 3000
+    },
+    {
+      "name": "todo-universe-qa",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["next", "start", "--port", "3100"],
+      "port": 3100
     }
   ]
 }

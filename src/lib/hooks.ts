@@ -38,3 +38,14 @@ export function useNow(): number | null {
     () => null,
   );
 }
+
+const noop = () => () => {};
+
+/** "⌘" on Apple devices, "Ctrl" elsewhere, for shortcut hints ("Ctrl" while prerendering). */
+export function useModKey(): string {
+  return useSyncExternalStore(
+    noop,
+    () => (/Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘" : "Ctrl"),
+    () => "Ctrl",
+  );
+}

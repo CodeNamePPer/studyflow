@@ -16,13 +16,15 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  Search,
   Settings2,
   UserRound,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { UniverseDialog } from "@/components/gallery/UniverseDialog";
 import { SubjectDialog } from "@/components/subjects/SubjectDialog";
-import { useNow } from "@/lib/hooks";
+import { SpaceBadge, tint } from "@/components/ui/SpaceBadge";
+import { useModKey, useNow } from "@/lib/hooks";
 import { currentSemester } from "@/lib/study";
 import type { Universe } from "@/lib/types";
 import { useAuth } from "@/store/useAuth";
@@ -72,12 +74,17 @@ function SpaceLink({
         href={href}
         onClick={onClick}
         aria-current={active ? "page" : undefined}
-        className={`flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors ${
-          active ? "bg-paper font-medium shadow-ink-sm" : "text-ink/80 hover:bg-paper/60"
+        style={active ? { background: tint(space.color, 12), boxShadow: `inset 3px 0 0 ${space.color || "var(--muted)"}` } : undefined}
+        className={`flex h-8 items-center gap-2 rounded-md px-2 text-sm transition-colors ${
+          active ? "font-medium" : "text-ink/80 hover:bg-paper/60"
         }`}
       >
-        <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: space.color }} />
-        {space.type === "subject" && space.code && <span className="tabular shrink-0 text-xs font-semibold text-muted">{space.code}</span>}
+        <SpaceBadge space={space} size="xs" />
+        {space.type === "subject" && space.code && (
+          <span className="tabular shrink-0 text-xs font-semibold" style={{ color: space.color || undefined }}>
+            {space.code}
+          </span>
+        )}
         <span className="truncate">{space.name}</span>
         {due > 0 && <span className="tabular ml-auto text-xs text-muted">{due}</span>}
       </Link>
@@ -126,6 +133,7 @@ export function Sidebar() {
   const nodes = useUniverseStore((s) => s.nodes);
   const createUniverse = useUniverseStore((s) => s.createUniverse);
   const setQuickAdd = useUI((s) => s.setQuickAdd);
+  const setSearchOpen = useUI((s) => s.setSearchOpen);
   const openSettings = useUI((s) => s.openSettings);
   const sidebarMode = useUI((s) => s.sidebarMode);
   const setSidebarMode = useUI((s) => s.setSidebarMode);
@@ -139,6 +147,7 @@ export function Sidebar() {
   const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const now = useNow();
+  const modKey = useModKey();
   const inProject = pathname.startsWith("/projects/") && pathname !== "/projects";
 
   // Close the mobile slide-over drawer whenever the route changes
@@ -241,6 +250,19 @@ export function Sidebar() {
         <Plus size={16} strokeWidth={2} />
         {t("Add task")}
         <kbd className="ml-auto rounded border border-paper/25 px-1.5 text-[11px] font-normal text-paper/70">Q</kbd>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          if (isDrawer) setMobileSidebar(false);
+          setSearchOpen(true);
+        }}
+        className="-mt-2 mb-4 flex h-9 items-center gap-2 rounded-md border border-line bg-paper/60 px-3 text-sm text-muted transition-colors hover:bg-paper hover:text-ink"
+      >
+        <Search size={16} strokeWidth={2} />
+        {t("Search")}
+        <kbd className="ml-auto hidden rounded border border-line px-1.5 text-[11px] lg:inline">{modKey} K</kbd>
       </button>
 
       <nav aria-label={t("Main")} className="space-y-0.5">
@@ -363,6 +385,16 @@ export function Sidebar() {
         <Plus size={17} strokeWidth={2} />
       </button>
 
+      <button
+        type="button"
+        onClick={() => setSearchOpen(true)}
+        aria-label={t("Search")}
+        title={`${t("Search")} (${modKey} K)`}
+        className="-mt-2 mb-3 grid h-9 w-9 place-items-center rounded-md text-muted transition-colors hover:bg-paper/60 hover:text-ink"
+      >
+        <Search size={17} strokeWidth={2} />
+      </button>
+
       <nav aria-label={t("Main")} className="flex flex-col items-center gap-1">
         <RailIconLink href="/" label={t("Today")} active={pathname === "/"}>
           <CalendarCheck2 size={17} strokeWidth={2} />
@@ -397,11 +429,10 @@ export function Sidebar() {
               title={space.type === "subject" && space.code ? `${space.code} · ${space.name}` : space.name}
               aria-label={space.name}
               aria-current={active ? "page" : undefined}
-              className={`grid h-8 w-8 shrink-0 place-items-center rounded-md transition-colors ${
-                active ? "bg-paper shadow-ink-sm" : "hover:bg-paper/60"
-              }`}
+              style={active ? { background: tint(space.color, 14), boxShadow: `inset 0 0 0 1.5px ${space.color || "var(--muted)"}` } : undefined}
+              className={`grid h-9 w-9 shrink-0 place-items-center rounded-md transition-colors ${active ? "" : "hover:bg-paper/60"}`}
             >
-              <span aria-hidden className="h-2.5 w-2.5 rounded-full" style={{ background: space.color }} />
+              <SpaceBadge space={space} size="sm" />
             </Link>
           );
         })}
@@ -533,10 +564,22 @@ export function Sidebar() {
           onClick={() => setMobileSidebar(true)}
           aria-label={t("Open sidebar")}
           title={t("Open sidebar")}
-          className="fixed left-3 top-2.5 z-30 grid h-8 w-8 place-items-center rounded-md border border-line bg-paper/90 text-muted shadow-ink-sm backdrop-blur transition-colors hover:text-ink lg:hidden"
+          style={{ top: "calc(var(--mobile-top) + 0.5rem)" }}
+          className="fixed left-3 z-30 grid h-8 w-8 place-items-center rounded-md border border-line bg-paper/90 text-muted shadow-ink-sm backdrop-blur transition-colors hover:text-ink lg:hidden"
         >
           <PanelLeft size={17} strokeWidth={2} />
         </button>
+      )}
+      {!inProject && pathname !== "/search" && (
+        <Link
+          href="/search"
+          aria-label={t("Search")}
+          title={t("Search")}
+          style={{ top: "calc(var(--mobile-top) + 0.5rem)" }}
+          className="fixed left-[3.25rem] z-30 grid h-8 w-8 place-items-center rounded-md border border-line bg-paper/90 text-muted shadow-ink-sm backdrop-blur transition-colors hover:text-ink lg:hidden"
+        >
+          <Search size={16} strokeWidth={2} />
+        </Link>
       )}
 
       {/* Mobile / tablet slide-over drawer with iOS spring curve */}
@@ -558,7 +601,7 @@ export function Sidebar() {
               animate={{ x: 0 }}
               exit={{ x: "-100%" }}
               transition={IOS_TRANSITION}
-              className="fixed inset-y-0 left-0 z-50 flex w-60 max-w-[84vw] flex-col border-r border-line bg-sunken shadow-ink-lg lg:hidden"
+              className="pt-safe pb-safe fixed inset-y-0 left-0 z-50 flex w-60 max-w-[84vw] flex-col border-r border-line bg-sunken shadow-ink-lg lg:hidden"
             >
               {fullContent(true)}
             </motion.aside>

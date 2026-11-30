@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { CardShape } from "@/lib/types";
 import { detectLang, normalizeLang, type Lang } from "@/lib/i18n";
+import type { TextSize } from "@/lib/ink/items";
 import { normalizeHighlighter, normalizeTheme, type ThemeId } from "@/lib/themes";
 
 export type CanvasBg = "stars" | "dots" | "grid" | "plain";
@@ -36,6 +37,7 @@ export interface Settings {
   calendarView: CalendarViewId;
   calendarFilters: CalendarFilterSettings;
   google: { clientId: string; calendarId: string; autoSync: boolean };
+  /** Notion integration secret: kept for this browser session only (sessionStorage), never in localStorage */
   notionToken: string;
   /** shows Subjects, semesters, classes and exams; off = projects only */
   studentMode: boolean;
@@ -47,7 +49,7 @@ export interface Settings {
   inkFingerDraws: boolean;
 }
 
-export type InkToolId = "pen" | "highlighter" | "eraser" | "lasso";
+export type InkToolId = "pen" | "highlighter" | "text" | "eraser" | "lasso";
 export interface InkSettings {
   tool: InkToolId;
   penColor: string;
@@ -58,6 +60,10 @@ export interface InkSettings {
   /** stroke = wipes whole lines; partial = rubs out only what it touches */
   eraser: "stroke" | "partial";
   eraserSize: number;
+  /** draw and hold at the end of a stroke → it snaps to a line, rectangle, ellipse… */
+  shapes: boolean;
+  textColor: string;
+  textSize: TextSize;
 }
 
 export const PEN_COLORS = ["#0f172a", "#ffffff", "#2563eb", "#dc2626", "#16a34a", "#9333ea", "#ea580c"];
@@ -74,6 +80,9 @@ export const DEFAULT_INK: InkSettings = {
   highlighterSize: HIGHLIGHTER_SIZES[1],
   eraser: "stroke",
   eraserSize: ERASER_SIZES[1],
+  shapes: true,
+  textColor: PEN_COLORS[0],
+  textSize: "m",
 };
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -81,14 +90,18 @@ function normalizeInk(raw: unknown): InkSettings {
   const p = (raw ?? {}) as Partial<InkSettings>;
   const pick = (v: unknown, list: number[], fallback: number) => (typeof v === "number" && list.includes(v) ? v : fallback);
   const rawPenColor = typeof p.penColor === "string" && HEX.test(p.penColor) ? p.penColor : DEFAULT_INK.penColor;
+  const rawTextColor = typeof p.textColor === "string" && HEX.test(p.textColor) ? p.textColor : DEFAULT_INK.textColor;
   return {
-    tool: (["pen", "highlighter", "eraser", "lasso"] as const).find((t) => t === p.tool) ?? "pen",
+    tool: (["pen", "highlighter", "text", "eraser", "lasso"] as const).find((t) => t === p.tool) ?? "pen",
     penColor: rawPenColor.toLowerCase() === "#1f2937" ? PEN_COLORS[0] : rawPenColor,
     penSize: pick(p.penSize, PEN_SIZES, DEFAULT_INK.penSize),
     highlighterColor: typeof p.highlighterColor === "string" && HEX.test(p.highlighterColor) ? p.highlighterColor : DEFAULT_INK.highlighterColor,
     highlighterSize: pick(p.highlighterSize, HIGHLIGHTER_SIZES, DEFAULT_INK.highlighterSize),
     eraser: p.eraser === "partial" ? "partial" : "stroke",
     eraserSize: pick(p.eraserSize, ERASER_SIZES, DEFAULT_INK.eraserSize),
+    shapes: p.shapes !== false,
+    textColor: rawTextColor,
+    textSize: p.textSize === "s" || p.textSize === "l" ? p.textSize : "m",
   };
 }
 
@@ -116,6 +129,39 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 export const SETTINGS_KEY = "todo-universe:settings";
+const NOTION_TOKEN_KEY = "todo-universe:notion-token";
+
+function sessionToken(): string {
+  try {
+    return sessionStorage.getItem(NOTION_TOKEN_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function saveSessionToken(token: string) {
+  try {
+    if (token) sessionStorage.setItem(NOTION_TOKEN_KEY, token);
+    else sessionStorage.removeItem(NOTION_TOKEN_KEY);
+  } catch {
+    /* storage blocked: the token lives in memory until the tab closes */
+  }
+}
+
+/** Older versions saved the Notion secret with the other settings in localStorage: take it out of there. */
+function dropLegacyToken() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw) as { state?: Record<string, unknown> };
+    if (saved.state && "notionToken" in saved.state) {
+      delete saved.state.notionToken;
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(saved));
+    }
+  } catch {
+    /* unreadable settings are replaced on the next save */
+  }
+}
 
 interface SettingsState extends Settings {
   set: (patch: Partial<Settings>) => void;
@@ -127,7 +173,10 @@ export const useSettings = create<SettingsState>()(
   persist(
     (set, get) => ({
       ...DEFAULT_SETTINGS,
-      set: (patch) => set(patch),
+      set: (patch) => {
+        if (patch.notionToken !== undefined) saveSessionToken(patch.notionToken);
+        set(patch);
+      },
       setGoogle: (patch) => set({ google: { ...get().google, ...patch } }),
       reset: () => set({ ...DEFAULT_SETTINGS, google: get().google, notionToken: get().notionToken, language: get().language }),
     }),
@@ -141,13 +190,19 @@ export const useSettings = create<SettingsState>()(
         delete out.set;
         delete out.setGoogle;
         delete out.reset;
+        delete out.notionToken;
         return out as Settings;
       },
       merge: (persisted, current) => {
-        const p = (persisted ?? {}) as Partial<Settings>;
+        const { notionToken: legacyToken, ...p } = (persisted ?? {}) as Partial<Settings>;
+        if (typeof legacyToken === "string") {
+          if (legacyToken && !sessionToken()) saveSessionToken(legacyToken);
+          dropLegacyToken();
+        }
         return {
           ...current,
           ...p,
+          notionToken: sessionToken(),
           // settings saved by the manga-era app use other theme/accent values
           theme: normalizeTheme(p.theme),
           accent: normalizeHighlighter(p.accent),

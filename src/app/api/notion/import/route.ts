@@ -35,6 +35,9 @@ export async function POST(req: Request) {
       includeContent?: boolean;
     };
     if (!body.dataSourceId || !body.titleProp) throw new NotionError("Pick a database and its title column.");
+    // the id goes into a Notion API path: only a Notion id (uuid, with or without dashes) is allowed
+    if (!/^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i.test(body.dataSourceId))
+      throw new NotionError("That isn’t a Notion database id.");
 
     const pages: Page[] = [];
     let cursor = "";

@@ -90,7 +90,7 @@ export function Attachments({ node }: { node: TaskNode }) {
         </button>
       </form>
       {node.links.some((l) => l.kind === "canva") && (
-        <p className="mt-1.5 text-[11px] leading-snug text-ink/55">
+        <p className="mt-1.5 text-[11px] leading-snug text-muted">
           {t("Preview blank? In Canva, set Share → Access to “Anyone with the link”.")}
         </p>
       )}

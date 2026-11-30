@@ -6,6 +6,8 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { ColorPicker, Field, inputClass } from "@/components/ui/Pickers";
+import { SpaceBadge, SUBJECT_AUTO_ICONS } from "@/components/ui/SpaceBadge";
+import { Icon, SUBJECT_ICONS } from "@/lib/icons";
 import { WEEKDAYS } from "@/lib/study";
 import { SPACE_COLORS } from "@/lib/themes";
 import type { Semester, StudyEvent, Universe } from "@/lib/types";
@@ -61,11 +63,18 @@ function SubjectForm({
   const t = useT();
   const semesters = useUniverseStore((s) => s.semesters);
   const events = useUniverseStore((s) => s.events);
+  const universes = useUniverseStore((s) => s.universes);
   const { createUniverse, updateUniverse, setClasses } = useUniverseStore.getState();
 
   const [name, setName] = useState(initial?.name ?? "");
   const [code, setCode] = useState(initial?.code ?? "");
-  const [color, setColor] = useState(initial?.color ?? SPACE_COLORS[2]);
+  // a new subject starts on a color no other subject uses yet, so they're easy to tell apart
+  const [color, setColor] = useState(() => {
+    if (initial) return initial.color;
+    const used = new Set(Object.values(universes).filter((u) => u.type === "subject").map((u) => u.color));
+    return SPACE_COLORS.find((c) => !used.has(c)) ?? SPACE_COLORS[2];
+  });
+  const [icon, setIcon] = useState(initial && !SUBJECT_AUTO_ICONS.has(initial.icon) ? initial.icon : "");
   const [teacher, setTeacher] = useState(initial?.teacher ?? "");
   const [room, setRoom] = useState(initial?.room ?? "");
   const [semester, setSemester] = useState<string | null>(initial ? initial.semesterId : semesterId);
@@ -93,13 +102,14 @@ function SubjectForm({
       name: name.trim(),
       code: code.trim().toUpperCase(),
       color,
+      icon: icon || "book-open", // "book-open" = auto (badge shows the code)
       teacher: teacher.trim(),
       room: room.trim(),
       semesterId: semester,
     };
     let id = initial?.id;
     if (initial) await updateUniverse(initial.id, fields);
-    else id = await createUniverse({ ...fields, type: "subject", description: "", icon: "book-open" });
+    else id = await createUniverse({ ...fields, type: "subject", description: "" });
     // a class without its own room uses the subject's usual room, so keep it blank here
     await setClasses(
       id!,
@@ -139,6 +149,33 @@ function SubjectForm({
         <span className="text-sm font-medium">{t("Color")}</span>
         <p className="text-xs text-muted">{t("Used for this subject everywhere: Today, the calendar and your task lists.")}</p>
         <ColorPicker value={color} colors={SPACE_COLORS} onChange={setColor} label={t("Subject color")} />
+      </div>
+
+      <div className="space-y-1.5">
+        <span className="text-sm font-medium">{t("Icon")}</span>
+        <p className="text-xs text-muted">{t("Shown next to the subject in the sidebar and on its card. Auto uses the course code.")}</p>
+        <div role="radiogroup" aria-label={t("Subject icon")} className="grid grid-cols-8 gap-1 sm:grid-cols-[repeat(15,minmax(0,1fr))]">
+          {["", ...SUBJECT_ICONS].map((ic) => {
+            const selected = icon === ic;
+            const preview = { ...(initial ?? ({} as Universe)), type: "subject" as const, icon: ic, color, code, name: name || "?" };
+            return (
+              <button
+                key={ic || "auto"}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                aria-label={ic || t("Auto")}
+                title={ic || t("Auto (from code)")}
+                onClick={() => setIcon(ic)}
+                className={`grid aspect-square place-items-center rounded-md border transition ${
+                  selected ? "border-ink" : "border-transparent hover:bg-ink/5"
+                }`}
+              >
+                {selected || !ic ? <SpaceBadge space={preview} size="sm" /> : <Icon name={ic} size={16} className="text-muted" />}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">

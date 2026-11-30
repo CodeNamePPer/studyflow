@@ -124,9 +124,9 @@ export function ListView({ api }: { api: WorkspaceApi }) {
                 ) : (
                   <span className={`font-sfx text-base ${id === "overdue" ? "text-danger" : ""}`}>{t(title)}</span>
                 )}
-                <span className="text-sm font-medium text-ink/50">{items.length}</span>
+                <span className="text-sm font-medium text-muted">{items.length}</span>
               </h2>
-              {!items.length && empty && <p className="text-sm text-ink/55">{t(empty)}</p>}
+              {!items.length && empty && <p className="text-sm text-muted">{t(empty)}</p>}
               {!collapsed && (
                 <ul className="space-y-2">
                   <AnimatePresence initial={false}>
@@ -159,12 +159,12 @@ export function ListView({ api }: { api: WorkspaceApi }) {
                             />
                             {n.color && <span className="h-6 w-1.5 shrink-0 rounded-full border border-line" style={{ background: n.color }} />}
                             <div className="min-w-0 flex-1">
-                              <p className={`truncate text-[15px] font-semibold ${n.status === "done" ? "text-ink/55 line-through" : ""}`}>
+                              <p className={`truncate text-[15px] font-semibold ${n.status === "done" ? "text-muted line-through" : ""}`}>
                                 <Icon name={n.icon} size={15} className="mr-1.5 inline -translate-y-px" />
                                 {n.title || t("Untitled")}
                               </p>
                               {isBlocked && waits.length > 0 && (
-                                <p className="flex items-center gap-1 truncate text-xs font-medium text-ink/60">
+                                <p className="flex items-center gap-1 truncate text-xs font-medium text-muted">
                                   <Lock size={11} strokeWidth={2} /> {t("Waiting on {tasks}", { tasks: waits.join(", ") })}
                                 </p>
                               )}
@@ -176,7 +176,7 @@ export function ListView({ api }: { api: WorkspaceApi }) {
                             )}
                             {n.links.length > 0 && (
                               <span
-                                className="flex shrink-0 items-center gap-0.5 text-xs font-medium text-ink/60"
+                                className="flex shrink-0 items-center gap-0.5 text-xs font-medium text-muted"
                                 title={t("{n} attachment(s)", { n: n.links.length })}
                               >
                                 <Paperclip size={12} strokeWidth={2} />
@@ -205,7 +205,7 @@ export function ListView({ api }: { api: WorkspaceApi }) {
         })}
 
         {nodes.filter((n) => n.kind === "task").length === 0 && (
-          <p className="mt-10 text-center text-sm font-medium text-ink/55">{t("No tasks yet. Type one above to get started.")}</p>
+          <p className="mt-10 text-center text-sm font-medium text-muted">{t("No tasks yet. Type one above to get started.")}</p>
         )}
       </div>
     </div>

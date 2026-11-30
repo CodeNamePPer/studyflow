@@ -26,7 +26,11 @@ export async function requireUser() {
 }
 
 export function tokenFrom(req: Request) {
-  const token = req.headers.get("x-notion-token")?.trim() || process.env.NOTION_TOKEN?.trim();
+  // the server's own NOTION_TOKEN is spent only for signed-in users (requireUser); a deployment
+  // without Clerk has no one to check, so there it is used in local development only
+  const serverToken =
+    clerkConfigured || process.env.NODE_ENV !== "production" ? process.env.NOTION_TOKEN?.trim() : undefined;
+  const token = req.headers.get("x-notion-token")?.trim() || serverToken;
   if (!token) throw new NotionError("Add your Notion integration secret in Settings → Connections.", 400);
   return token;
 }

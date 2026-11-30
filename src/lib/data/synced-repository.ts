@@ -5,7 +5,7 @@ import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import type { BackupFile, Note, NotebookPage, NoteTaskLink, PdfAsset, Semester, StudyEvent, TaskEdge, TaskNode, Universe } from "@/lib/types";
 import { useAuth } from "@/store/useAuth";
 import { toast } from "@/store/useToast";
-import type { PdfBlob } from "./dexie-repository";
+import type { ImageBlob, PdfBlob } from "./dexie-repository";
 import {
   fromEventRow,
   fromLinkRow,
@@ -28,7 +28,7 @@ import {
   toTaskRow,
   type Row,
 } from "./mappers";
-import { emitNotebookRemote, PDF_BUCKET, pdfPath } from "./notebook-events";
+import { emitNotebookRemote, IMAGE_BUCKET, imagePath, PDF_BUCKET, pdfPath } from "./notebook-events";
 import {
   normalizeEvent,
   normalizeNode,
@@ -56,7 +56,7 @@ type Table = "spaces" | "tasks" | "task_links" | "semesters" | "events" | "notes
  */
 interface OutboxOp {
   seq?: number;
-  table: Table | "storage";
+  table: Table | "storage" | "image_storage";
   op: "upsert" | "delete" | "upload" | "remove";
   rows?: Row[];
   ids?: string[];
@@ -73,6 +73,7 @@ class CacheDB extends Dexie {
   notebookPages!: EntityTable<NotebookPage, "id">;
   pdfAssets!: EntityTable<PdfAsset, "id">;
   pdfBlobs!: EntityTable<PdfBlob, "id">;
+  imageBlobs!: EntityTable<ImageBlob, "id">;
   outbox!: EntityTable<OutboxOp, "seq">;
   constructor(name: string) {
     super(name);
@@ -112,6 +113,21 @@ class CacheDB extends Dexie {
       notebookPages: "id, noteId",
       pdfAssets: "id, noteId",
       pdfBlobs: "id",
+      outbox: "++seq",
+    });
+    // v5: notebook image binaries
+    this.version(5).stores({
+      universes: "id, updatedAt",
+      nodes: "id, universeId",
+      edges: "id, universeId, source, target",
+      semesters: "id",
+      events: "id, spaceId",
+      notes: "id, spaceId, updatedAt",
+      noteLinks: "id, noteId, taskId",
+      notebookPages: "id, noteId",
+      pdfAssets: "id, noteId",
+      pdfBlobs: "id",
+      imageBlobs: "id, noteId",
       outbox: "++seq",
     });
   }
@@ -163,14 +179,16 @@ export function createSyncedRepository(
 
   const setPending = async () => useAuth.getState().set({ pending: await db.outbox.count() });
 
-  /** Cached pages and PDFs of these notes; returns the pdf ids (inside a transaction with those tables). */
+  /** Cached pages, PDFs and images of these notes; returns the pdf & image ids (inside a transaction with those tables). */
   const deleteNotebookCache = async (noteIds: string[]) => {
-    if (!noteIds.length) return [] as string[];
+    if (!noteIds.length) return { pdfIds: [] as string[], imageIds: [] as string[] };
     const pdfIds = (await db.pdfAssets.where("noteId").anyOf(noteIds).primaryKeys()) as string[];
+    const imageIds = (await db.imageBlobs.where("noteId").anyOf(noteIds).primaryKeys()) as string[];
     await db.pdfBlobs.bulkDelete(pdfIds);
     await db.pdfAssets.bulkDelete(pdfIds);
+    await db.imageBlobs.bulkDelete(imageIds);
     await db.notebookPages.where("noteId").anyOf(noteIds).delete();
-    return pdfIds;
+    return { pdfIds, imageIds };
   };
 
   /** Rows of one notebook from the server, or null when offline / changes are still queued. */
@@ -215,6 +233,8 @@ export function createSyncedRepository(
           let error: { message: string } | null = null;
           if (first.table === "storage") {
             error = await runStorage(first.op, [...new Set(batch.flatMap((o) => o.ids ?? []))]);
+          } else if (first.table === "image_storage") {
+            error = await runImageStorage(first.op, [...new Set(batch.flatMap((o) => o.ids ?? []))]);
           } else if (first.op === "upsert") {
             // later edits of the same row replace earlier ones
             const byId = new Map<string, Row>();
@@ -290,6 +310,29 @@ export function createSyncedRepository(
     } catch (e) {
       console.warn("PDF upload check failed:", e);
     }
+  };
+
+  /** Image file uploads and removals. Network failures throw (the op stays queued); other errors are returned. */
+  const runImageStorage = async (op: OutboxOp["op"], imageIds: string[]): Promise<{ message: string } | null> => {
+    const bucket = sb.storage.from(IMAGE_BUCKET);
+    if (op === "remove") {
+      const { error } = await bucket.remove(imageIds.map((id) => imagePath(userId, id)));
+      if (error && isNetworkError(error)) throw error;
+      return error;
+    }
+    for (const id of imageIds) {
+      const file = (await db.imageBlobs.get(id))?.blob;
+      if (!file) continue;
+      const { error } = await bucket.upload(imagePath(userId, id), file, {
+        upsert: true,
+        contentType: file.type || "image/webp",
+      });
+      if (error) {
+        if (isNetworkError(error)) throw error;
+        return error;
+      }
+    }
+    return null;
   };
 
   const onOnline = () => void flush();
@@ -488,13 +531,14 @@ export function createSyncedRepository(
     },
     async deleteUniverse(id) {
       let pdfIds: string[] = [];
-      const tables = [db.universes, db.nodes, db.edges, db.events, db.notes, db.noteLinks, db.notebookPages, db.pdfAssets, db.pdfBlobs];
+      let imageIds: string[] = [];
+      const tables = [db.universes, db.nodes, db.edges, db.events, db.notes, db.noteLinks, db.notebookPages, db.pdfAssets, db.pdfBlobs, db.imageBlobs];
       await db.transaction("rw", tables, async () => {
         const taskIds = (await db.nodes.where("universeId").equals(id).primaryKeys()) as string[];
         const noteIds = (await db.notes.where("spaceId").equals(id).primaryKeys()) as string[];
         await db.noteLinks.where("taskId").anyOf(taskIds).delete();
         await db.noteLinks.where("noteId").anyOf(noteIds).delete();
-        pdfIds = await deleteNotebookCache(noteIds);
+        ({ pdfIds, imageIds } = await deleteNotebookCache(noteIds));
         await db.notes.bulkDelete(noteIds);
         await db.nodes.where("universeId").equals(id).delete();
         await db.edges.where("universeId").equals(id).delete();
@@ -503,6 +547,7 @@ export function createSyncedRepository(
       });
       await enqueue({ table: "spaces", op: "delete", ids: [id] }); // tasks, links, events + notes cascade on the server
       if (pdfIds.length) await enqueue({ table: "storage", op: "remove", ids: pdfIds }); // files don't cascade
+      if (imageIds.length) await enqueue({ table: "image_storage", op: "remove", ids: imageIds });
     },
 
     async listNodes(universeId) {
@@ -592,13 +637,15 @@ export function createSyncedRepository(
     async deleteNotes(ids) {
       if (!ids.length) return;
       let pdfIds: string[] = [];
-      await db.transaction("rw", [db.notes, db.noteLinks, db.notebookPages, db.pdfAssets, db.pdfBlobs], async () => {
+      let imageIds: string[] = [];
+      await db.transaction("rw", [db.notes, db.noteLinks, db.notebookPages, db.pdfAssets, db.pdfBlobs, db.imageBlobs], async () => {
         await db.noteLinks.where("noteId").anyOf(ids).delete();
-        pdfIds = await deleteNotebookCache(ids);
+        ({ pdfIds, imageIds } = await deleteNotebookCache(ids));
         await db.notes.bulkDelete(ids);
       });
       await enqueue({ table: "notes", op: "delete", ids }); // links, pages and PDF rows cascade on the server
       if (pdfIds.length) await enqueue({ table: "storage", op: "remove", ids: pdfIds });
+      if (imageIds.length) await enqueue({ table: "image_storage", op: "remove", ids: imageIds });
     },
 
     async listPages(noteId) {
@@ -678,6 +725,22 @@ export function createSyncedRepository(
       return data;
     },
 
+    async putImage(id, noteId, file) {
+      await db.imageBlobs.put({ id, noteId, blob: file });
+      await enqueue({ table: "image_storage", op: "upload", ids: [id] });
+    },
+    async getImageBlob(id) {
+      const cached = (await db.imageBlobs.get(id))?.blob;
+      if (cached || !navigator.onLine) return cached;
+      const { data, error } = await sb.storage.from(IMAGE_BUCKET).download(imagePath(userId, id));
+      if (error || !data) {
+        console.warn("Image download failed:", error);
+        return undefined;
+      }
+      await db.imageBlobs.put({ id, noteId: "", blob: data });
+      return data;
+    },
+
     async listNoteLinks() {
       await initialSync();
       const rows = await db.noteLinks.toArray();
@@ -731,7 +794,7 @@ export function createSyncedRepository(
       if (mode === "replace") {
         const existing = await db.universes.toCollection().primaryKeys();
         const existingNotes = await db.notes.toCollection().primaryKeys();
-        const tables = [db.universes, db.nodes, db.edges, db.semesters, db.events, db.notes, db.noteLinks, db.notebookPages, db.pdfAssets, db.pdfBlobs];
+        const tables = [db.universes, db.nodes, db.edges, db.semesters, db.events, db.notes, db.noteLinks, db.notebookPages, db.pdfAssets, db.pdfBlobs, db.imageBlobs];
         await db.transaction("rw", tables, async () => {
           await Promise.all(tables.map((t) => t.clear()));
         });

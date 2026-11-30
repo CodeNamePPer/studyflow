@@ -41,6 +41,22 @@ import {
   Utensils,
   Wallet,
   Zap,
+  Server,
+  Cpu,
+  Calculator,
+  FlaskConical,
+  Globe,
+  Network,
+  Sigma,
+  Languages,
+  Atom,
+  Shield,
+  Terminal,
+  Scale,
+  ChartLine,
+  Microscope,
+  Smartphone,
+  Cloud,
   type LucideIcon,
   type LucideProps,
 } from "lucide-react";
@@ -89,9 +105,33 @@ export const ICON_SET: Record<string, LucideIcon> = {
   inbox: Inbox,
   database: Database,
   "file-text": FileText,
+  // study subjects
+  server: Server,
+  cpu: Cpu,
+  terminal: Terminal,
+  network: Network,
+  cloud: Cloud,
+  smartphone: Smartphone,
+  shield: Shield,
+  calculator: Calculator,
+  sigma: Sigma,
+  "chart-line": ChartLine,
+  atom: Atom,
+  "flask-conical": FlaskConical,
+  microscope: Microscope,
+  globe: Globe,
+  languages: Languages,
+  scale: Scale,
 };
 
 export const ICONS = Object.keys(ICON_SET);
+
+/** Icons that suit a subject, offered first in the subject picker. */
+export const SUBJECT_ICONS = [
+  "code", "database", "server", "cpu", "terminal", "network", "cloud", "smartphone", "shield", "laptop",
+  "calculator", "sigma", "chart-line", "atom", "flask-conical", "microscope", "brain", "globe", "languages",
+  "scale", "palette", "music", "pen-tool", "briefcase", "wallet", "file-text", "lightbulb", "target",
+];
 export const DEFAULT_ICON = "list-todo";
 
 /** Emoji from older data and imports, mapped to the closest Lucide icon. */
