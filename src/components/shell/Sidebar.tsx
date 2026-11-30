@@ -23,6 +23,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { UniverseDialog } from "@/components/gallery/UniverseDialog";
 import { SubjectDialog } from "@/components/subjects/SubjectDialog";
+import { SpaceBadge, tint } from "@/components/ui/SpaceBadge";
 import { useModKey, useNow } from "@/lib/hooks";
 import { currentSemester } from "@/lib/study";
 import type { Universe } from "@/lib/types";
@@ -73,12 +74,17 @@ function SpaceLink({
         href={href}
         onClick={onClick}
         aria-current={active ? "page" : undefined}
-        className={`flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors ${
-          active ? "bg-paper font-medium shadow-ink-sm" : "text-ink/80 hover:bg-paper/60"
+        style={active ? { background: tint(space.color, 12), boxShadow: `inset 3px 0 0 ${space.color || "var(--muted)"}` } : undefined}
+        className={`flex h-8 items-center gap-2 rounded-md px-2 text-sm transition-colors ${
+          active ? "font-medium" : "text-ink/80 hover:bg-paper/60"
         }`}
       >
-        <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ background: space.color }} />
-        {space.type === "subject" && space.code && <span className="tabular shrink-0 text-xs font-semibold text-muted">{space.code}</span>}
+        <SpaceBadge space={space} size="xs" />
+        {space.type === "subject" && space.code && (
+          <span className="tabular shrink-0 text-xs font-semibold" style={{ color: space.color || undefined }}>
+            {space.code}
+          </span>
+        )}
         <span className="truncate">{space.name}</span>
         {due > 0 && <span className="tabular ml-auto text-xs text-muted">{due}</span>}
       </Link>
@@ -423,11 +429,10 @@ export function Sidebar() {
               title={space.type === "subject" && space.code ? `${space.code} · ${space.name}` : space.name}
               aria-label={space.name}
               aria-current={active ? "page" : undefined}
-              className={`grid h-8 w-8 shrink-0 place-items-center rounded-md transition-colors ${
-                active ? "bg-paper shadow-ink-sm" : "hover:bg-paper/60"
-              }`}
+              style={active ? { background: tint(space.color, 14), boxShadow: `inset 0 0 0 1.5px ${space.color || "var(--muted)"}` } : undefined}
+              className={`grid h-9 w-9 shrink-0 place-items-center rounded-md transition-colors ${active ? "" : "hover:bg-paper/60"}`}
             >
-              <span aria-hidden className="h-2.5 w-2.5 rounded-full" style={{ background: space.color }} />
+              <SpaceBadge space={space} size="sm" />
             </Link>
           );
         })}

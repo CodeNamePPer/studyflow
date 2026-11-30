@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { CalendarRange, ChevronRight, Clock, FolderKanban, GraduationCap, Pencil, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { SpaceBadge, tint } from "@/components/ui/SpaceBadge";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useNow } from "@/lib/hooks";
 import { currentSemester, nextClass, upcomingExams, WEEKDAYS_SHORT } from "@/lib/study";
@@ -189,13 +190,22 @@ function SubjectCard({ subject, today, now }: { subject: Universe; today: string
     <li>
       <Link
         href={`/subjects/${subject.id}`}
-        className="group flex h-full flex-col rounded-[10px] border border-line bg-paper p-4 transition-colors hover:border-ink/30"
+        style={{ "--subject": subject.color || "var(--muted)" } as React.CSSProperties}
+        className="group relative flex h-full flex-col overflow-hidden rounded-[10px] border border-line bg-paper p-4 pl-5 transition-colors hover:border-[color-mix(in_srgb,var(--subject)_55%,transparent)]"
       >
+        <span aria-hidden className="absolute inset-y-0 left-0 w-1 bg-[var(--subject)]" />
         <span className="flex items-start gap-3">
-          <span aria-hidden className="mt-1 h-3 w-3 shrink-0 rounded-full" style={{ background: subject.color }} />
+          <SpaceBadge space={subject} size="lg" />
           <span className="min-w-0 flex-1">
-            {subject.code && <span className="tabular block text-xs font-semibold tracking-wide text-muted">{subject.code}</span>}
-            <span className="block truncate text-[16px] font-medium leading-snug">{subject.name}</span>
+            {subject.code && (
+              <span
+                className="tabular inline-block rounded px-1.5 py-px text-[11px] font-semibold tracking-wide"
+                style={{ background: tint(subject.color, 14), color: subject.color }}
+              >
+                {subject.code}
+              </span>
+            )}
+            <span className="mt-0.5 block truncate text-[16px] font-medium leading-snug">{subject.name}</span>
             {subject.teacher && <span className="block truncate text-sm text-muted">{subject.teacher}</span>}
           </span>
           <ChevronRight size={18} strokeWidth={2} className="mt-1 shrink-0 text-muted opacity-0 transition-opacity group-hover:opacity-100" />
