@@ -559,7 +559,8 @@ export function Sidebar() {
           onClick={() => setMobileSidebar(true)}
           aria-label={t("Open sidebar")}
           title={t("Open sidebar")}
-          className="fixed left-3 top-2.5 z-30 grid h-8 w-8 place-items-center rounded-md border border-line bg-paper/90 text-muted shadow-ink-sm backdrop-blur transition-colors hover:text-ink lg:hidden"
+          style={{ top: "calc(var(--mobile-top) + 0.5rem)" }}
+          className="fixed left-3 z-30 grid h-8 w-8 place-items-center rounded-md border border-line bg-paper/90 text-muted shadow-ink-sm backdrop-blur transition-colors hover:text-ink lg:hidden"
         >
           <PanelLeft size={17} strokeWidth={2} />
         </button>
@@ -569,7 +570,8 @@ export function Sidebar() {
           href="/search"
           aria-label={t("Search")}
           title={t("Search")}
-          className="fixed left-[3.25rem] top-2.5 z-30 grid h-8 w-8 place-items-center rounded-md border border-line bg-paper/90 text-muted shadow-ink-sm backdrop-blur transition-colors hover:text-ink lg:hidden"
+          style={{ top: "calc(var(--mobile-top) + 0.5rem)" }}
+          className="fixed left-[3.25rem] z-30 grid h-8 w-8 place-items-center rounded-md border border-line bg-paper/90 text-muted shadow-ink-sm backdrop-blur transition-colors hover:text-ink lg:hidden"
         >
           <Search size={16} strokeWidth={2} />
         </Link>
@@ -594,7 +596,7 @@ export function Sidebar() {
               animate={{ x: 0 }}
               exit={{ x: "-100%" }}
               transition={IOS_TRANSITION}
-              className="fixed inset-y-0 left-0 z-50 flex w-60 max-w-[84vw] flex-col border-r border-line bg-sunken shadow-ink-lg lg:hidden"
+              className="pt-safe pb-safe fixed inset-y-0 left-0 z-50 flex w-60 max-w-[84vw] flex-col border-r border-line bg-sunken shadow-ink-lg lg:hidden"
             >
               {fullContent(true)}
             </motion.aside>

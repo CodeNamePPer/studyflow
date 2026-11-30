@@ -76,7 +76,7 @@ export function NotebookView({ note, space, details }: Props) {
 
   if (!loaded || loaded.noteId !== note.id) {
     return (
-      <div className="fixed inset-x-0 top-0 bottom-16 z-20 flex items-center justify-center bg-desk lg:bottom-0 lg:left-[var(--sidebar-w)]">
+      <div className="pt-safe fixed inset-x-0 top-0 bottom-[calc(64px+env(safe-area-inset-bottom,0px))] z-20 flex items-center justify-center bg-desk lg:bottom-0 lg:left-[var(--sidebar-w)]">
         <p className="text-sm text-muted">{t("Opening notebook…")}</p>
       </div>
     );
@@ -360,8 +360,9 @@ function NotebookWorkspace({
   const editingPaperPage = editingPaperId ? doc.page(editingPaperId) : undefined;
 
   return (
-    <div className="fixed inset-x-0 top-0 bottom-16 z-20 flex flex-col bg-desk lg:bottom-0 lg:left-[var(--sidebar-w)]">
-      <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-line bg-paper pl-14 pr-2 sm:gap-2 sm:pr-3">
+    <div className="fixed inset-x-0 top-0 bottom-[calc(64px+env(safe-area-inset-bottom,0px))] z-20 flex flex-col bg-desk lg:bottom-0 lg:left-[var(--sidebar-w)]">
+      <header className="pt-safe shrink-0 border-b border-line bg-paper">
+        <div className="flex h-12 items-center gap-1.5 pl-14 pr-2 sm:gap-2 sm:pr-3">
         <Link href={backHref} className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-sm text-muted hover:bg-ink/5 hover:text-ink sm:px-2">
           <ArrowLeft size={16} strokeWidth={2} />
           <span className="hidden sm:inline">{t("Notes")}</span>
@@ -481,6 +482,7 @@ function NotebookWorkspace({
             <SlidersHorizontal size={16} strokeWidth={2} />
             <span className="hidden md:inline">{t("Details")}</span>
           </Button>
+        </div>
         </div>
       </header>
 

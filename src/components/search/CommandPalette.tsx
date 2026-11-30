@@ -49,7 +49,7 @@ export function CommandPalette() {
     <AnimatePresence>
       {open && (
         <motion.div
-          className="fixed inset-0 z-[60] flex items-start justify-center bg-black/45 sm:px-4 sm:pt-[12vh]"
+          className="pt-safe fixed inset-0 z-[60] flex items-start justify-center bg-black/45 sm:px-4 sm:pt-[12vh]"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}

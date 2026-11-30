@@ -146,7 +146,8 @@ export function TopBar(props: ToolbarProps) {
   const setSidebarMode = useUI((s) => s.setSidebarMode);
   const setMobileSidebar = useUI((s) => s.setMobileSidebar);
   return (
-    <header className="relative z-20 flex h-14 shrink-0 items-center gap-1.5 border-b border-line bg-paper px-2 text-ink sm:gap-3 sm:px-4">
+    <header className="pt-safe relative z-20 shrink-0 border-b border-line bg-paper text-ink">
+      <div className="flex h-14 items-center gap-1.5 px-2 sm:gap-3 sm:px-4">
       <button
         type="button"
         onClick={() => setMobileSidebar(true)}
@@ -209,6 +210,7 @@ export function TopBar(props: ToolbarProps) {
         <Button size="icon" variant="ghost" onClick={onSettings} aria-label={t("Settings")} title={t("Settings")} className="lg:hidden">
           <Settings2 size={20} strokeWidth={2} />
         </Button>
+      </div>
       </div>
     </header>
   );

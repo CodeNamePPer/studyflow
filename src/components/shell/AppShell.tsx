@@ -77,7 +77,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-dvh bg-desk text-ink" style={{ "--sidebar-w": sidebarW } as React.CSSProperties}>
       <Sidebar />
-      <main className={`min-w-0 flex-1 ${inProject ? "" : "pb-24 lg:pb-0"}`}>{children}</main>
+      <main className={`min-w-0 flex-1 ${inProject ? "" : "pt-safe pb-24 lg:pb-0"}`}>{children}</main>
       {!inProject && <BottomNav />}
       <QuickAdd />
       <TaskPeek />

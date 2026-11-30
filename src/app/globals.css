@@ -329,3 +329,16 @@ html[data-motion="off"] *::after {
 .pb-safe {
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
+
+/* Mobile top clearance for iPhone Dynamic Island / status bar blur; 0 on desktop. */
+:root {
+  --mobile-top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
+}
+@media (min-width: 1024px) {
+  :root {
+    --mobile-top: 0px;
+  }
+}
+.pt-safe {
+  padding-top: var(--mobile-top);
+}
