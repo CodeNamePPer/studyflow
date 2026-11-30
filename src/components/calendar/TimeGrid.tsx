@@ -174,7 +174,7 @@ export function TimeGrid({ dates, tasks, blocked, items = [], stripeOf, onOpen, 
     <div ref={rootRef} className="flex min-h-0 flex-1 flex-col">
       {/* day headings + all-day row */}
       <div className="grid border-b border-line" style={{ gridTemplateColumns: `${GUTTER}px repeat(${days}, minmax(0, 1fr))` }}>
-        <div className="flex items-end justify-end pb-1 pr-1.5 text-[10px] font-medium text-ink/50">{t("all day")}</div>
+        <div className="flex items-end justify-end pb-1 pr-1.5 text-[10px] font-medium text-muted">{t("all day")}</div>
         {dates.map((d) => {
           const dt = parseDate(d);
           const allDay = shown.filter((n) => n.date === d && !n.startTime);
@@ -186,7 +186,7 @@ export function TimeGrid({ dates, tasks, blocked, items = [], stripeOf, onOpen, 
               onClick={(e) => e.target === e.currentTarget && onCreate({ date: d })}
             >
               <div className="pointer-events-none mb-1 flex items-baseline gap-1.5 px-0.5">
-                <span className="text-xs font-medium uppercase text-ink/55">{formatDate(d, { weekday: "short" })}</span>
+                <span className="text-xs font-medium uppercase text-muted">{formatDate(d, { weekday: "short" })}</span>
                 <span
                   className={`grid h-7 min-w-7 place-items-center rounded-full px-1 text-sm font-semibold ${
                     d === today ? "bg-accent text-on-accent" : ""
@@ -223,7 +223,7 @@ export function TimeGrid({ dates, tasks, blocked, items = [], stripeOf, onOpen, 
           {/* hour labels */}
           <div className="relative">
             {Array.from({ length: 24 }, (_, h) => (
-              <span key={h} className="absolute right-1.5 -translate-y-1/2 text-[10px] font-medium text-ink/50" style={{ top: h * HOUR_H }}>
+              <span key={h} className="absolute right-1.5 -translate-y-1/2 text-[10px] font-medium text-muted" style={{ top: h * HOUR_H }}>
                 {h ? formatTime(fromMinutes(h * 60), use24h) : ""}
               </span>
             ))}

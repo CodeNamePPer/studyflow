@@ -27,3 +27,7 @@ export function emitNotebookRemote(change: NotebookRemoteChange) {
 /** Storage bucket for imported PDFs; files live at `<user id>/<pdf id>.pdf`. */
 export const PDF_BUCKET = "note-pdfs";
 export const pdfPath = (userId: string, pdfId: string) => `${userId}/${pdfId}.pdf`;
+
+/** Storage bucket for notebook images; files live at `<user id>/<image id>`. */
+export const IMAGE_BUCKET = "note-images";
+export const imagePath = (userId: string, imageId: string) => `${userId}/${imageId}`;

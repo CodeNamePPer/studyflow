@@ -1,8 +1,10 @@
 "use client";
 
-import { ChevronDown, ChevronUp, Eraser, GripVertical, Hand, Highlighter, Lasso, PenLine, Redo2, Trash2, Undo2, X, ZoomIn, ZoomOut } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { ChevronDown, ChevronUp, ClipboardPaste, Copy, CopyPlus, Eraser, GripVertical, Hand, Highlighter, Lasso, PenLine, Redo2, Ruler, Scissors, Shapes, Trash2, Type, Undo2, X, ZoomIn, ZoomOut } from "lucide-react";
+import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useT } from "@/lib/i18n/useT";
+import { getNotebookClipboard, subscribeNotebookClipboard } from "@/lib/ink/clipboard";
+import { closestTextSize, TEXT_FONT_PT, type TextBoxItem, type TextSize } from "@/lib/ink/items";
 import {
   ERASER_SIZES,
   HIGHLIGHTER_COLORS,
@@ -24,6 +26,14 @@ interface Props {
   onDeleteSelection: () => void;
   onRecolorSelection: (color: string) => void;
   onClearSelection: () => void;
+  onCopySelection: () => void;
+  onCutSelection: () => void;
+  onPasteSelection: () => void;
+  onDuplicateSelection: () => void;
+  activeText: TextBoxItem | null;
+  onStyleText: (patch: { color?: string; fontSize?: number }) => void;
+  ruler: boolean;
+  onRuler: () => void;
 }
 
 interface DragState {
@@ -39,8 +49,27 @@ interface DragState {
 }
 
 /** Floating, draggable and collapsible tool strip: tools, colour/size, undo / redo. */
-export function Toolbar({ canUndo, canRedo, onUndo, onRedo, onZoom, selection, onDeleteSelection, onRecolorSelection, onClearSelection }: Props) {
+export function Toolbar({
+  canUndo,
+  canRedo,
+  onUndo,
+  onRedo,
+  onZoom,
+  selection,
+  onDeleteSelection,
+  onRecolorSelection,
+  onClearSelection,
+  onCopySelection,
+  onCutSelection,
+  onPasteSelection,
+  onDuplicateSelection,
+  activeText,
+  onStyleText,
+  ruler,
+  onRuler,
+}: Props) {
   const t = useT();
+  const hasClipboard = !!useSyncExternalStore(subscribeNotebookClipboard, getNotebookClipboard, () => null);
   const ink = useSettings((s) => s.ink);
   const fingerDraws = useSettings((s) => s.inkFingerDraws);
   const setSettings = useSettings((s) => s.set);
@@ -83,12 +112,22 @@ export function Toolbar({ canUndo, canRedo, onUndo, onRedo, onZoom, selection, o
   const tools: { id: InkToolId; label: string; icon: ReactNode }[] = [
     { id: "pen", label: t("Pen"), icon: <PenLine size={18} strokeWidth={2} /> },
     { id: "highlighter", label: t("Highlighter"), icon: <Highlighter size={18} strokeWidth={2} /> },
+    { id: "text", label: t("Text"), icon: <Type size={18} strokeWidth={2} /> },
     { id: "eraser", label: t("Eraser"), icon: <Eraser size={18} strokeWidth={2} /> },
     { id: "lasso", label: t("Lasso"), icon: <Lasso size={18} strokeWidth={2} /> },
   ];
 
   const activeTool = tools.find((x) => x.id === ink.tool) ?? tools[0];
-  const activeColor = ink.tool === "highlighter" ? ink.highlighterColor : ink.tool === "pen" ? ink.penColor : null;
+  const activeColor =
+    ink.tool === "highlighter"
+      ? ink.highlighterColor
+      : ink.tool === "pen"
+        ? ink.penColor
+        : ink.tool === "text"
+          ? (activeText?.color ?? ink.textColor)
+          : null;
+  const shownTextColor = activeText?.color ?? ink.textColor;
+  const shownTextSize: TextSize = activeText ? closestTextSize(activeText.fontSize) : ink.textSize;
 
   return (
     <div
@@ -150,8 +189,23 @@ export function Toolbar({ canUndo, canRedo, onUndo, onRedo, onZoom, selection, o
           <Divider />
 
           {selection ? (
-            <div className="flex items-center gap-1 px-1">
+            <div className="flex flex-wrap items-center gap-0.5 px-1">
               <span className="tabular px-1 text-[13px] text-muted">{t("{n} selected", { n: selection.count })}</span>
+              <IconToggle label={t("Copy")} onClick={onCopySelection}>
+                <Copy size={17} strokeWidth={2} />
+              </IconToggle>
+              <IconToggle label={t("Cut")} onClick={onCutSelection}>
+                <Scissors size={17} strokeWidth={2} />
+              </IconToggle>
+              <IconToggle label={t("Duplicate")} onClick={onDuplicateSelection}>
+                <CopyPlus size={17} strokeWidth={2} />
+              </IconToggle>
+              {hasClipboard && (
+                <IconToggle label={t("Paste")} onClick={onPasteSelection}>
+                  <ClipboardPaste size={17} strokeWidth={2} />
+                </IconToggle>
+              )}
+              <Divider />
               {PEN_COLORS.map((c) => (
                 <Swatch key={c} color={c} label={t("Make it this colour")} onClick={() => onRecolorSelection(c)} />
               ))}
@@ -171,6 +225,8 @@ export function Toolbar({ canUndo, canRedo, onUndo, onRedo, onZoom, selection, o
               size={ink.penSize}
               onSize={(penSize) => set({ penSize })}
               dot={(s) => 2 + s * 1.6}
+              shapes={ink.shapes}
+              onShapes={(shapes) => set({ shapes })}
             />
           ) : ink.tool === "highlighter" ? (
             <Options
@@ -181,7 +237,47 @@ export function Toolbar({ canUndo, canRedo, onUndo, onRedo, onZoom, selection, o
               size={ink.highlighterSize}
               onSize={(highlighterSize) => set({ highlighterSize })}
               dot={(s) => 4 + s / 2.5}
+              shapes={ink.shapes}
+              onShapes={(shapes) => set({ shapes })}
             />
+          ) : ink.tool === "text" ? (
+            <div className="flex items-center gap-1 px-1">
+              <div role="radiogroup" aria-label={t("Colour")} className="flex items-center gap-0.5">
+                {PEN_COLORS.map((c) => (
+                  <Swatch
+                    key={c}
+                    color={c}
+                    selected={c === shownTextColor}
+                    label={t("Colour")}
+                    onClick={() => {
+                      set({ textColor: c });
+                      onStyleText({ color: c });
+                    }}
+                  />
+                ))}
+              </div>
+              <div role="radiogroup" aria-label={t("Text size")} className="flex rounded-md border border-line p-0.5 text-[13px]">
+                {(["s", "m", "l"] as const).map((sz) => (
+                  <button
+                    key={sz}
+                    type="button"
+                    role="radio"
+                    aria-checked={shownTextSize === sz}
+                    aria-label={sz === "s" ? t("Small") : sz === "m" ? t("Medium") : t("Large")}
+                    title={sz === "s" ? t("Small") : sz === "m" ? t("Medium") : t("Large")}
+                    onClick={() => {
+                      set({ textSize: sz });
+                      onStyleText({ fontSize: TEXT_FONT_PT[sz] });
+                    }}
+                    className={`grid h-8 w-8 place-items-center rounded font-semibold uppercase ${
+                      shownTextSize === sz ? "bg-sunken text-ink" : "text-muted hover:text-ink"
+                    }`}
+                  >
+                    {sz.toUpperCase()}
+                  </button>
+                ))}
+              </div>
+            </div>
           ) : ink.tool === "eraser" ? (
             <div className="flex items-center gap-1 px-1">
               <div role="radiogroup" aria-label={t("Eraser")} className="flex rounded-md border border-line p-0.5 text-[13px]">
@@ -201,7 +297,14 @@ export function Toolbar({ canUndo, canRedo, onUndo, onRedo, onZoom, selection, o
               <SizeDots sizes={ERASER_SIZES} size={ink.eraserSize} onSize={(eraserSize) => set({ eraserSize })} dot={(s) => 4 + s / 2.2} />
             </div>
           ) : (
-            <span className="px-2 text-[13px] text-muted">{t("Circle strokes to select them, then drag to move.")}</span>
+            <div className="flex items-center gap-1 px-1">
+              <span className="px-1 text-[13px] text-muted">{t("Circle strokes to select them, then drag to move.")}</span>
+              {hasClipboard && (
+                <IconToggle label={t("Paste")} onClick={onPasteSelection}>
+                  <ClipboardPaste size={17} strokeWidth={2} />
+                </IconToggle>
+              )}
+            </div>
           )}
 
           <Divider />
@@ -217,6 +320,9 @@ export function Toolbar({ canUndo, canRedo, onUndo, onRedo, onZoom, selection, o
           </IconToggle>
           <IconToggle label={t("Zoom in")} onClick={() => onZoom(1.25)}>
             <ZoomIn size={18} strokeWidth={2} />
+          </IconToggle>
+          <IconToggle label={ruler ? t("Hide ruler") : t("Show ruler")} pressed={ruler} onClick={onRuler}>
+            <Ruler size={18} strokeWidth={2} />
           </IconToggle>
           <IconToggle
             label={fingerDraws ? t("Finger draws (tap to make fingers scroll)") : t("Finger scrolls (tap to draw with a finger)")}
@@ -242,6 +348,8 @@ function Options({
   size,
   onSize,
   dot,
+  shapes,
+  onShapes,
 }: {
   colors: string[];
   color: string;
@@ -250,6 +358,8 @@ function Options({
   size: number;
   onSize: (s: number) => void;
   dot: (s: number) => number;
+  shapes: boolean;
+  onShapes: (on: boolean) => void;
 }) {
   const t = useT();
   return (
@@ -260,6 +370,13 @@ function Options({
         ))}
       </div>
       <SizeDots sizes={sizes} size={size} onSize={onSize} dot={dot} color={color} />
+      <IconToggle
+        label={shapes ? t("Shape recognition on: draw and hold to snap to a shape") : t("Shape recognition off")}
+        pressed={shapes}
+        onClick={() => onShapes(!shapes)}
+      >
+        <Shapes size={18} strokeWidth={2} />
+      </IconToggle>
     </div>
   );
 }

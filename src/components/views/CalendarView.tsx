@@ -48,7 +48,7 @@ export function CalendarView({ api }: { api: WorkspaceApi }) {
         </button>
         <h2 className="font-sfx text-xl  sm:text-2xl">{rangeLabel}</h2>
         {undated > 0 && (
-          <button type="button" onClick={() => setSettings({ view: "list" })} className="ml-auto text-xs font-medium text-ink/60 underline underline-offset-2 hover:text-ink">
+          <button type="button" onClick={() => setSettings({ view: "list" })} className="ml-auto text-xs font-medium text-muted underline underline-offset-2 hover:text-ink">
             {plural(t, undated, "{n} task without a date", "{n} tasks without a date")}
           </button>
         )}

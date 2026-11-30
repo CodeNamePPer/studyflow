@@ -1,5 +1,6 @@
 import { A4, type Note, type NotebookPage, type NoteTaskLink, type PaperColor, type PaperTemplate, type PdfAsset, type Semester, type StudyEvent, type TaskNode, type TaskStatus, type Universe } from "@/lib/types";
 import { toIconName } from "@/lib/icons";
+import { normalizeItems } from "@/lib/ink/items";
 
 const LEGACY_STATUS: Record<string, TaskStatus> = {
   locked: "todo",
@@ -151,6 +152,7 @@ export function normalizePage(raw: Record<string, unknown>): NotebookPage {
     pdfId,
     pdfPage: pdfId && typeof r.pdfPage === "number" && r.pdfPage >= 1 ? Math.floor(r.pdfPage) : null,
     strokes: str(r.strokes),
+    items: normalizeItems(r.items),
     createdAt: stamp(r.createdAt),
     updatedAt: stamp(r.updatedAt),
   };

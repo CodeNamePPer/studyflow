@@ -16,13 +16,14 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  Search,
   Settings2,
   UserRound,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { UniverseDialog } from "@/components/gallery/UniverseDialog";
 import { SubjectDialog } from "@/components/subjects/SubjectDialog";
-import { useNow } from "@/lib/hooks";
+import { useModKey, useNow } from "@/lib/hooks";
 import { currentSemester } from "@/lib/study";
 import type { Universe } from "@/lib/types";
 import { useAuth } from "@/store/useAuth";
@@ -126,6 +127,7 @@ export function Sidebar() {
   const nodes = useUniverseStore((s) => s.nodes);
   const createUniverse = useUniverseStore((s) => s.createUniverse);
   const setQuickAdd = useUI((s) => s.setQuickAdd);
+  const setSearchOpen = useUI((s) => s.setSearchOpen);
   const openSettings = useUI((s) => s.openSettings);
   const sidebarMode = useUI((s) => s.sidebarMode);
   const setSidebarMode = useUI((s) => s.setSidebarMode);
@@ -139,6 +141,7 @@ export function Sidebar() {
   const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const now = useNow();
+  const modKey = useModKey();
   const inProject = pathname.startsWith("/projects/") && pathname !== "/projects";
 
   // Close the mobile slide-over drawer whenever the route changes
@@ -241,6 +244,19 @@ export function Sidebar() {
         <Plus size={16} strokeWidth={2} />
         {t("Add task")}
         <kbd className="ml-auto rounded border border-paper/25 px-1.5 text-[11px] font-normal text-paper/70">Q</kbd>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          if (isDrawer) setMobileSidebar(false);
+          setSearchOpen(true);
+        }}
+        className="-mt-2 mb-4 flex h-9 items-center gap-2 rounded-md border border-line bg-paper/60 px-3 text-sm text-muted transition-colors hover:bg-paper hover:text-ink"
+      >
+        <Search size={16} strokeWidth={2} />
+        {t("Search")}
+        <kbd className="ml-auto hidden rounded border border-line px-1.5 text-[11px] lg:inline">{modKey} K</kbd>
       </button>
 
       <nav aria-label={t("Main")} className="space-y-0.5">
@@ -361,6 +377,16 @@ export function Sidebar() {
         className="mb-4 grid h-9 w-9 place-items-center rounded-md bg-ink text-paper transition-colors hover:bg-ink/85"
       >
         <Plus size={17} strokeWidth={2} />
+      </button>
+
+      <button
+        type="button"
+        onClick={() => setSearchOpen(true)}
+        aria-label={t("Search")}
+        title={`${t("Search")} (${modKey} K)`}
+        className="-mt-2 mb-3 grid h-9 w-9 place-items-center rounded-md text-muted transition-colors hover:bg-paper/60 hover:text-ink"
+      >
+        <Search size={17} strokeWidth={2} />
       </button>
 
       <nav aria-label={t("Main")} className="flex flex-col items-center gap-1">
@@ -533,10 +559,22 @@ export function Sidebar() {
           onClick={() => setMobileSidebar(true)}
           aria-label={t("Open sidebar")}
           title={t("Open sidebar")}
-          className="fixed left-3 top-2.5 z-30 grid h-8 w-8 place-items-center rounded-md border border-line bg-paper/90 text-muted shadow-ink-sm backdrop-blur transition-colors hover:text-ink lg:hidden"
+          style={{ top: "calc(var(--mobile-top) + 0.5rem)" }}
+          className="fixed left-3 z-30 grid h-8 w-8 place-items-center rounded-md border border-line bg-paper/90 text-muted shadow-ink-sm backdrop-blur transition-colors hover:text-ink lg:hidden"
         >
           <PanelLeft size={17} strokeWidth={2} />
         </button>
+      )}
+      {!inProject && pathname !== "/search" && (
+        <Link
+          href="/search"
+          aria-label={t("Search")}
+          title={t("Search")}
+          style={{ top: "calc(var(--mobile-top) + 0.5rem)" }}
+          className="fixed left-[3.25rem] z-30 grid h-8 w-8 place-items-center rounded-md border border-line bg-paper/90 text-muted shadow-ink-sm backdrop-blur transition-colors hover:text-ink lg:hidden"
+        >
+          <Search size={16} strokeWidth={2} />
+        </Link>
       )}
 
       {/* Mobile / tablet slide-over drawer with iOS spring curve */}
@@ -558,7 +596,7 @@ export function Sidebar() {
               animate={{ x: 0 }}
               exit={{ x: "-100%" }}
               transition={IOS_TRANSITION}
-              className="fixed inset-y-0 left-0 z-50 flex w-60 max-w-[84vw] flex-col border-r border-line bg-sunken shadow-ink-lg lg:hidden"
+              className="pt-safe pb-safe fixed inset-y-0 left-0 z-50 flex w-60 max-w-[84vw] flex-col border-r border-line bg-sunken shadow-ink-lg lg:hidden"
             >
               {fullContent(true)}
             </motion.aside>

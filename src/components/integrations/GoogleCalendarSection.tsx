@@ -68,7 +68,7 @@ export function GoogleCalendarSection() {
         </span>
         <div className="min-w-0 flex-1">
           <h3 className="text-base font-semibold">{t("Google Calendar")}</h3>
-          <p className="text-xs text-ink/60">
+          <p className="text-xs text-muted">
             {connected
               ? lastSync
                 ? t("Connected, last synced {time}", {
@@ -139,7 +139,7 @@ export function GoogleCalendarSection() {
               className={`${inputClass} text-sm`}
               aria-describedby="cal-hint"
             />
-            <span id="cal-hint" className="block text-[11px] text-ink/55">
+            <span id="cal-hint" className="block text-[11px] text-muted">
               {t("“primary” is your main calendar. For another one, paste its Calendar ID from Google Calendar settings.")}
             </span>
           </label>
@@ -178,7 +178,7 @@ export function GoogleCalendarSection() {
                           className="h-4 w-4 accent-[var(--accent)]"
                         />
                         <span className="truncate font-medium">{ev.summary || t("(No title)")}</span>
-                        <span className="ml-auto shrink-0 text-xs text-ink/55">{when}</span>
+                        <span className="ml-auto shrink-0 text-xs text-muted">{when}</span>
                       </label>
                     </li>
                   );

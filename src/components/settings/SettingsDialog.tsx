@@ -30,7 +30,7 @@ function Row({ title, hint, children }: { title: string; hint?: string; children
     <div className="space-y-2 border-b border-line py-4 first:pt-1 last:border-0">
       <div>
         <h3 className="text-sm font-semibold">{title}</h3>
-        {hint && <p className="text-xs leading-snug text-ink/60">{hint}</p>}
+        {hint && <p className="text-xs leading-snug text-muted">{hint}</p>}
       </div>
       {children}
     </div>

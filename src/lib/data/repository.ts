@@ -49,6 +49,11 @@ export interface Repository {
   /** The file, from this device or (signed in) downloaded once and kept. */
   getPdfBlob(id: string): Promise<Blob | undefined>;
 
+  /** Saves an inserted image binary (signed in: uploaded in the background). */
+  putImage(id: string, noteId: string, file: Blob): Promise<void>;
+  /** The image binary, from this device or (signed in) downloaded once and kept. */
+  getImageBlob(id: string): Promise<Blob | undefined>;
+
   exportAll(): Promise<BackupFile>;
   importAll(data: BackupFile, mode: "replace" | "merge"): Promise<void>;
 }

@@ -83,7 +83,7 @@ export function CalendarPage() {
   const opened = openId ? nodes[openId] : undefined;
 
   return (
-    <div className="flex h-[calc(100dvh-6rem)] flex-col bg-paper text-ink lg:h-dvh">
+    <div className="flex h-[calc(100dvh-6rem-var(--mobile-top))] flex-col bg-paper text-ink lg:h-dvh">
       <header className={`flex flex-wrap items-center gap-2 border-b border-line py-2 pl-14 pr-3 sm:pr-4 ${sidebarClosed ? "" : "lg:pl-4"}`}>
         <h1 className="mr-1 text-lg font-semibold">{t("Calendar")}</h1>
         <button type="button" onClick={() => setAnchor(new Date())} className="h-9 rounded-md border border-line px-3 text-sm font-medium hover:bg-ink/5">

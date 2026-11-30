@@ -17,6 +17,9 @@ const PALETTES: Record<PaperColor, PaperPalette> = {
   dark: { bg: "#1c222d", rule: "#3d4a61", margin: "rgba(239, 107, 107, 0.40)", grid: "#364257", dot: "#6b7c96" },
 };
 
+/** The paper's colours (export draws the same paper as the screen). */
+export const paperPalette = (paperColor: PaperColor = "white"): PaperPalette => PALETTES[paperColor] ?? PALETTES.white;
+
 /**
  * Paper patterns as CSS backgrounds, scaled to native screen CSS pixels when `scale` is given
  * so 1px grid/rule lines stay crisp instead of blurred by a CSS scale transform.

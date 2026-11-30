@@ -10,13 +10,13 @@
   --paper: #ffffff; /* surfaces: panels, editor, sheets */
   --sunken: #eeeeeb; /* sidebar, inputs, blocked */
   --ink: #1d1e22; /* text, primary buttons */
-  --muted: #6a6d75; /* meta text */
+  --muted: #62656d; /* meta text (AA on desk, paper and sunken) */
   --line: #e2e2de; /* hairlines */
   --accent: #f5cc2e; /* highlighter */
   --on-accent: #1d1e22;
   --success: #2e9e6b;
   --warning: #c97a14;
-  --danger: #d43f3f;
+  --danger: #bd3636;
   --focus: #3d5afe;
   --canvas: #f1f1ee; /* plan (tree) view background */
   --canvas-dot: rgb(29 30 34 / 0.12);
@@ -106,6 +106,32 @@ body {
   :focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
+  }
+}
+
+/*
+  Touch screens: every control gets a hit area of at least 44×44px (spec 08 · Responsive) without
+  changing how it looks. In the base layer with zero specificity, so a position set by a utility
+  (fixed / absolute / sticky) or an inline style always wins. React Flow and BlockNote keep their own.
+*/
+@layer base {
+  @media (pointer: coarse) {
+    :where(button, a[href], select, summary, [role="button"], [role="tab"], [role="switch"], [role="checkbox"], [role="menuitem"]):not(
+        :where(.react-flow *, .bn-container *)
+      ) {
+      position: relative;
+    }
+    :where(button, a[href], select, summary, [role="button"], [role="tab"], [role="switch"], [role="checkbox"], [role="menuitem"]):not(
+        :where(.react-flow *, .bn-container *)
+      )::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: max(100%, 44px);
+      height: max(100%, 44px);
+      transform: translate(-50%, -50%);
+    }
   }
 }
 
@@ -302,4 +328,17 @@ html[data-motion="off"] *::after {
 
 .pb-safe {
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+/* Mobile top clearance for iPhone Dynamic Island / status bar blur; 0 on desktop. */
+:root {
+  --mobile-top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
+}
+@media (min-width: 1024px) {
+  :root {
+    --mobile-top: 0px;
+  }
+}
+.pt-safe {
+  padding-top: var(--mobile-top);
 }

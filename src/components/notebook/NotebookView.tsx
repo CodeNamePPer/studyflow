@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, FileUp, Layers, Plus, SlidersHorizontal, X } from "lucide-react";
+import { ArrowLeft, FileUp, ImagePlus, Layers, Plus, Share, SlidersHorizontal, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { SaveIndicator } from "@/components/notes/parts";
 import { Button } from "@/components/ui/Button";
 import { getRepository } from "@/lib/data";
 import { useT } from "@/lib/i18n/useT";
+import { getNotebookClipboard } from "@/lib/ink/clipboard";
+import { fitImageOnPage, type ImageItem, type TextBoxItem } from "@/lib/ink/items";
 import { inkId } from "@/lib/ink/model";
 import type { Note, PdfAsset, Universe } from "@/lib/types";
 import { useSettings } from "@/store/useSettings";
@@ -14,6 +16,8 @@ import { toast } from "@/store/useToast";
 import { useUniverseStore } from "@/store/useUniverseStore";
 import { type ToolState } from "./engine/InkEngine";
 import { NotebookDoc, type SaveState } from "./engine/NotebookDoc";
+import { ExportDialog } from "./export/ExportDialog";
+import { ImageStore, prepareImageForNotebook } from "./image/imageStore";
 import { NotebookCanvas, type CanvasApi } from "./NotebookCanvas";
 import { PageSorter } from "./PageSorter";
 import { PaperPickerDialog, PaperPreviewIcon, templateLabel } from "./PaperPicker";
@@ -39,14 +43,15 @@ interface Props {
 
 export function NotebookView({ note, space, details }: Props) {
   const t = useT();
-  const [loaded, setLoaded] = useState<{ noteId: string; doc: NotebookDoc; pdfStore: PdfStore } | null>(null);
+  const [loaded, setLoaded] = useState<{ noteId: string; doc: NotebookDoc; pdfStore: PdfStore; imageStore: ImageStore } | null>(null);
 
   // React Activity keeps visited pages mounted while hidden and runs effect cleanups,
-  // so rebuild both NotebookDoc and PdfStore inside the effect when shown again.
+  // so rebuild NotebookDoc, PdfStore and ImageStore inside the effect when shown again.
   useEffect(() => {
     let active = true;
     let loadedDoc: NotebookDoc | null = null;
     const store = new PdfStore();
+    const imgStore = new ImageStore();
     void NotebookDoc.load(note.id)
       .then((doc) => {
         if (!active) {
@@ -54,7 +59,7 @@ export function NotebookView({ note, space, details }: Props) {
           return;
         }
         loadedDoc = doc;
-        setLoaded({ noteId: note.id, doc, pdfStore: store });
+        setLoaded({ noteId: note.id, doc, pdfStore: store, imageStore: imgStore });
       })
       .catch((e) => {
         console.error("Notebook load failed", e);
@@ -63,6 +68,7 @@ export function NotebookView({ note, space, details }: Props) {
     return () => {
       active = false;
       store.dispose();
+      imgStore.dispose();
       void loadedDoc?.dispose();
       setLoaded(null);
     };
@@ -70,13 +76,23 @@ export function NotebookView({ note, space, details }: Props) {
 
   if (!loaded || loaded.noteId !== note.id) {
     return (
-      <div className="fixed inset-x-0 top-0 bottom-16 z-20 flex items-center justify-center bg-desk lg:bottom-0 lg:left-[var(--sidebar-w)]">
+      <div className="pt-safe fixed inset-x-0 top-0 bottom-[calc(64px+env(safe-area-inset-bottom,0px))] z-20 flex items-center justify-center bg-desk lg:bottom-0 lg:left-[var(--sidebar-w)]">
         <p className="text-sm text-muted">{t("Opening notebook…")}</p>
       </div>
     );
   }
 
-  return <NotebookWorkspace key={note.id} note={note} space={space} details={details} doc={loaded.doc} pdfStore={loaded.pdfStore} />;
+  return (
+    <NotebookWorkspace
+      key={note.id}
+      note={note}
+      space={space}
+      details={details}
+      doc={loaded.doc}
+      pdfStore={loaded.pdfStore}
+      imageStore={loaded.imageStore}
+    />
+  );
 }
 
 function NotebookWorkspace({
@@ -85,7 +101,8 @@ function NotebookWorkspace({
   details,
   doc,
   pdfStore,
-}: Props & { doc: NotebookDoc; pdfStore: PdfStore }) {
+  imageStore,
+}: Props & { doc: NotebookDoc; pdfStore: PdfStore; imageStore: ImageStore }) {
   const t = useT();
   useSyncExternalStore(doc.subscribe, doc.getVersion);
   const updateNote = useUniverseStore((s) => s.updateNote);
@@ -100,12 +117,15 @@ function NotebookWorkspace({
       eraser: ink.eraser,
       eraserSize: ink.eraserSize,
       fingerDraws,
+      shapes: ink.shapes,
     }),
     [ink, fingerDraws],
   );
 
   const canvas = useRef<CanvasApi>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const imgFileRef = useRef<HTMLInputElement>(null);
+  const [draggingImage, setDraggingImage] = useState(false);
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -121,9 +141,12 @@ function NotebookWorkspace({
   }, [currentPageId]);
 
   const [selection, setSelection] = useState<{ count: number } | null>(null);
+  const [activeText, setActiveText] = useState<TextBoxItem | null>(null);
   const [wheelAt, setWheelAt] = useState<WheelAnchor | null>(null);
+  const [ruler, setRuler] = useState(false);
   const [panel, setPanel] = useState<"pages" | "details" | null>(null);
   const [editingPaperId, setEditingPaperId] = useState<string | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
   const [importing, setImporting] = useState<{ done: number; total: number } | null>(null);
 
   // Title: debounced 400 ms after typing stops, flushed on unmount
@@ -164,11 +187,28 @@ function NotebookWorkspace({
     };
   }, [doc]);
 
-  // Undo / redo keyboard shortcuts
+  const pasteFromClipboard = useCallback(() => {
+    if (!getNotebookClipboard()) return;
+    // Switch to lasso so the pasted strokes/items stay selected and immediately draggable
+    const cur = useSettings.getState().ink;
+    if (cur.tool !== "lasso") useSettings.getState().set({ ink: { ...cur, tool: "lasso" } });
+    requestAnimationFrame(() => {
+      void canvas.current?.pasteSelection(currentPageRef.current);
+    });
+  }, []);
+
+  // Undo / redo & lasso copy / cut / duplicate / delete keyboard shortcuts
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       if (isTyping(e.target) || document.querySelector("[role=dialog]")) return;
+      if ((e.key === "Delete" || e.key === "Backspace") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (selection) {
+          e.preventDefault();
+          canvas.current?.deleteSelection();
+        }
+        return;
+      }
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const k = e.key.toLowerCase();
       if (k === "z") {
         e.preventDefault();
@@ -177,11 +217,20 @@ function NotebookWorkspace({
       } else if (k === "y" && !e.shiftKey) {
         e.preventDefault();
         canvas.current?.redo();
+      } else if (k === "c" && !e.shiftKey && selection) {
+        e.preventDefault();
+        if (canvas.current?.copySelection()) toast(t("Copied"));
+      } else if (k === "x" && !e.shiftKey && selection) {
+        e.preventDefault();
+        canvas.current?.cutSelection();
+      } else if (k === "d" && !e.shiftKey && selection) {
+        e.preventDefault();
+        canvas.current?.duplicateSelection();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [selection, t]);
 
   const importPdf = useCallback(
     async (file: File) => {
@@ -220,6 +269,66 @@ function NotebookWorkspace({
     [doc, t],
   );
 
+  const insertImage = useCallback(
+    async (file: Blob, dropClient?: { x: number; y: number }) => {
+      try {
+        const prepared = await prepareImageForNotebook(file);
+        if (!mountedRef.current) return;
+        const hit = dropClient ? canvas.current?.pageAtClient(dropClient.x, dropClient.y) : null;
+        const page = (hit ? doc.page(hit.pageId) : undefined) ?? (currentPageRef.current ? doc.page(currentPageRef.current) : undefined) ?? doc.pages[0];
+        if (!page) return;
+        const imageId = inkId();
+        imageStore.prime(imageId, prepared.blob);
+        await getRepository().putImage(imageId, doc.noteId, prepared.blob);
+        if (!mountedRef.current) return;
+        const fit = fitImageOnPage(prepared.width, prepared.height, page.width, page.height, hit?.pt);
+        const item: ImageItem = {
+          id: inkId(),
+          kind: "image",
+          imageId,
+          mime: prepared.mime,
+          aspect: fit.aspect,
+          x: fit.x,
+          y: fit.y,
+          w: fit.w,
+          h: fit.h,
+        };
+        doc.applyItems({ kind: "items", pageId: page.id, removed: [], added: [item] });
+        canvas.current?.selectImage(page.id, item.id);
+      } catch (e) {
+        console.error("Image insert failed", e);
+        toast(t("Couldn’t load that image."), "error");
+      }
+    },
+    [doc, imageStore, t],
+  );
+
+  // Paste image from OS clipboard, or paste notebook selection from the in-app clipboard
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if (isTyping(e.target) || document.querySelector("[role=dialog]")) return;
+      const items = e.clipboardData?.items;
+      if (items) {
+        for (const it of items) {
+          if (it.kind === "file" && it.type.startsWith("image/")) {
+            const f = it.getAsFile();
+            if (f) {
+              e.preventDefault();
+              void insertImage(f);
+              return;
+            }
+          }
+        }
+      }
+      if (getNotebookClipboard()) {
+        e.preventDefault();
+        pasteFromClipboard();
+      }
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [insertImage, pasteFromClipboard]);
+
   // Pick up any PDF file queued from the Notes list when creating a notebook from PDF
   useEffect(() => {
     const file = pendingPdfImports.get(doc.noteId);
@@ -251,8 +360,9 @@ function NotebookWorkspace({
   const editingPaperPage = editingPaperId ? doc.page(editingPaperId) : undefined;
 
   return (
-    <div className="fixed inset-x-0 top-0 bottom-16 z-20 flex flex-col bg-desk lg:bottom-0 lg:left-[var(--sidebar-w)]">
-      <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-line bg-paper pl-14 pr-2 sm:gap-2 sm:pr-3">
+    <div className="fixed inset-x-0 top-0 bottom-[calc(64px+env(safe-area-inset-bottom,0px))] z-20 flex flex-col bg-desk lg:bottom-0 lg:left-[var(--sidebar-w)]">
+      <header className="pt-safe shrink-0 border-b border-line bg-paper">
+        <div className="flex h-12 items-center gap-1.5 pl-14 pr-2 sm:gap-2 sm:pr-3">
         <Link href={backHref} className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-sm text-muted hover:bg-ink/5 hover:text-ink sm:px-2">
           <ArrowLeft size={16} strokeWidth={2} />
           <span className="hidden sm:inline">{t("Notes")}</span>
@@ -297,6 +407,27 @@ function NotebookWorkspace({
           <Button
             size="sm"
             variant="ghost"
+            onClick={() => imgFileRef.current?.click()}
+            title={t("Insert image")}
+            aria-label={t("Insert image")}
+          >
+            <ImagePlus size={16} strokeWidth={2} />
+            <span className="hidden md:inline">{t("Insert image")}</span>
+          </Button>
+          <input
+            ref={imgFileRef}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void insertImage(f);
+              e.target.value = "";
+            }}
+          />
+          <Button
+            size="sm"
+            variant="ghost"
             disabled={!!importing}
             onClick={() => fileRef.current?.click()}
             title={t("Import PDF")}
@@ -316,6 +447,19 @@ function NotebookWorkspace({
               e.target.value = "";
             }}
           />
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              canvas.current?.commitActiveText();
+              setExportOpen(true);
+            }}
+            title={t("Export")}
+            aria-label={t("Export")}
+          >
+            <Share size={16} strokeWidth={2} />
+            <span className="hidden md:inline">{t("Export")}</span>
+          </Button>
           <Button
             size="sm"
             variant={panel === "pages" ? "primary" : "ghost"}
@@ -339,20 +483,52 @@ function NotebookWorkspace({
             <span className="hidden md:inline">{t("Details")}</span>
           </Button>
         </div>
+        </div>
       </header>
 
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        <div className="relative min-w-0 flex-1">
+        <div
+          className="relative min-w-0 flex-1"
+          onDragOver={(e) => {
+            if ([...e.dataTransfer.items].some((it) => it.kind === "file" && it.type.startsWith("image/"))) {
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "copy";
+              if (!draggingImage) setDraggingImage(true);
+            }
+          }}
+          onDragLeave={(e) => {
+            if (e.currentTarget === e.target || !e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              setDraggingImage(false);
+            }
+          }}
+          onDrop={(e) => {
+            setDraggingImage(false);
+            const img = [...e.dataTransfer.files].find((f) => f.type.startsWith("image/"));
+            if (!img) return;
+            e.preventDefault();
+            void insertImage(img, { x: e.clientX, y: e.clientY });
+          }}
+        >
           <NotebookCanvas
             ref={canvas}
             doc={doc}
             pages={doc.pages}
             pdfStore={pdfStore}
+            imageStore={imageStore}
             tool={tool}
+            textColor={ink.textColor}
+            textSize={ink.textSize}
+            ruler={ruler}
             onCurrentPage={setCurrentPageId}
             onSelection={setSelection}
             onToolWheel={setWheelAt}
+            onActiveText={setActiveText}
           />
+          {draggingImage && (
+            <div className="pointer-events-none absolute inset-3 z-40 flex items-center justify-center rounded-2xl border-2 border-dashed border-[#3e63dd] bg-paper/75 backdrop-blur-[1px]">
+              <p className="rounded-lg bg-paper px-4 py-2 text-sm font-semibold text-ink shadow-md">{t("Drop image to insert")}</p>
+            </div>
+          )}
           <div className="pointer-events-none absolute inset-2 z-10 flex items-start justify-center">
             <Toolbar
               canUndo={doc.canUndo}
@@ -364,6 +540,16 @@ function NotebookWorkspace({
               onDeleteSelection={() => canvas.current?.deleteSelection()}
               onRecolorSelection={(c) => canvas.current?.recolorSelection(c)}
               onClearSelection={() => canvas.current?.clearSelection()}
+              onCopySelection={() => {
+                if (canvas.current?.copySelection()) toast(t("Copied"));
+              }}
+              onCutSelection={() => canvas.current?.cutSelection()}
+              onPasteSelection={pasteFromClipboard}
+              onDuplicateSelection={() => canvas.current?.duplicateSelection()}
+              activeText={activeText}
+              onStyleText={(patch) => canvas.current?.styleActiveText(patch)}
+              ruler={ruler}
+              onRuler={() => setRuler((r) => !r)}
             />
           </div>
           <ToolWheel
@@ -373,6 +559,7 @@ function NotebookWorkspace({
             canRedo={doc.canRedo}
             onUndo={() => canvas.current?.undo()}
             onRedo={() => canvas.current?.redo()}
+            onStyleText={(patch) => canvas.current?.styleActiveText(patch)}
           />
         </div>
 
@@ -410,7 +597,7 @@ function NotebookWorkspace({
               {details}
               <p className="rounded-md border border-line bg-sunken/70 p-3 text-xs leading-relaxed text-muted">
                 {t(
-                  "Apple Pencil in iPad Safari supports pressure, tilt, hover and 240 Hz ink, plus 2-finger tap to undo and 3-finger tap to redo. Pencil Pro squeeze, double-tap, haptics and barrel roll require a native app.",
+                  "Apple Pencil in iPad Safari supports pressure, hover and 240 Hz ink, plus 2-finger tap to undo and 3-finger tap to redo. Pencil Pro squeeze, double-tap, haptics and barrel roll require a native app.",
                 )}
               </p>
             </div>
@@ -425,6 +612,15 @@ function NotebookWorkspace({
         onSelect={(patch) => editingPaperPage && doc.setPaper(editingPaperPage.id, patch)}
         onApplyAll={() => editingPaperPage && doc.setAllPagesPaper({ template: editingPaperPage.template, paperColor: editingPaperPage.paperColor ?? "white" })}
         onClose={() => setEditingPaperId(null)}
+      />
+
+      <ExportDialog
+        open={exportOpen}
+        doc={doc}
+        pdfStore={pdfStore}
+        currentPageId={currentPageId}
+        title={title ?? note.title}
+        onClose={() => setExportOpen(false)}
       />
     </div>
   );

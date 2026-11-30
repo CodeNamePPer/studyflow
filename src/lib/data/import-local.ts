@@ -47,5 +47,14 @@ export async function copyIntoAccount(data: BackupFile) {
     const file = await localRepository.getPdfBlob(asset.id);
     if (file) await repo.putPdf(asset, file);
   }
+  const seenImages = new Set<string>();
+  for (const page of data.notebookPages ?? []) {
+    for (const item of page.items ?? []) {
+      if (item.kind !== "image" || seenImages.has(item.imageId)) continue;
+      seenImages.add(item.imageId);
+      const blob = await localRepository.getImageBlob(item.imageId);
+      if (blob) await repo.putImage(item.imageId, page.noteId, blob);
+    }
+  }
   await useUniverseStore.getState().reload();
 }

@@ -5,6 +5,8 @@ import { useEffect, type ReactNode } from "react";
 import { useUI } from "@/store/useUI";
 import { useUniverseStore } from "@/store/useUniverseStore";
 import { ImportLocalPrompt } from "@/components/auth/ImportLocalPrompt";
+import { CommandPalette } from "@/components/search/CommandPalette";
+import { TaskPeek } from "@/components/search/TaskPeek";
 import { BottomNav } from "./BottomNav";
 import { QuickAdd } from "./QuickAdd";
 import { Sidebar } from "./Sidebar";
@@ -23,38 +25,63 @@ export function AppShell({ children }: { children: ReactNode }) {
   const setQuickAdd = useUI((s) => s.setQuickAdd);
   const sidebarMode = useUI((s) => s.sidebarMode);
   const cycleSidebar = useUI((s) => s.cycleSidebar);
+  const setSearchOpen = useUI((s) => s.setSearchOpen);
+  const peekTask = useUI((s) => s.peekTask);
   const inProject = pathname.startsWith("/projects/");
 
   useEffect(() => {
     init();
   }, [init]);
 
-  // Q opens Quick Add from anywhere; Ctrl+\ (or Cmd+\) cycles the sidebar (open → rail → closed)
+  // a task opened from search belongs to the page it was opened on
+  useEffect(() => {
+    peekTask(null);
+  }, [pathname, peekTask]);
+
+  // Q opens Quick Add from anywhere; Ctrl+\ (or Cmd+\) cycles the sidebar (open → rail → closed);
+  // Ctrl/Cmd+K (or /) opens search, by key position too so it works on a Thai keyboard layout.
+  // Inside the note editor Ctrl+K stays the editor's "add link".
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (typeof e.key !== "string") return;
+      const key = e.key.toLowerCase();
       if ((e.ctrlKey || e.metaKey) && e.key === "\\") {
         e.preventDefault();
         cycleSidebar();
         return;
       }
-      if (e.key.toLowerCase() !== "q" || e.metaKey || e.ctrlKey || e.altKey) return;
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (key === "k" || e.code === "KeyK")) {
+        if (e.target instanceof HTMLElement && e.target.isContentEditable) return;
+        e.preventDefault();
+        const { searchOpen } = useUI.getState();
+        if (!searchOpen && document.querySelector("[role=dialog]")) return;
+        setSearchOpen(!searchOpen);
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (isTyping(e.target) || document.querySelector("[role=dialog]")) return;
-      e.preventDefault();
-      setQuickAdd(true);
+      if (key === "q") {
+        e.preventDefault();
+        setQuickAdd(true);
+      } else if (e.key === "/" || (e.code === "Slash" && !e.shiftKey)) {
+        e.preventDefault();
+        setSearchOpen(true);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [setQuickAdd, cycleSidebar]);
+  }, [setQuickAdd, cycleSidebar, setSearchOpen]);
 
   const sidebarW = sidebarMode === "open" ? "15rem" : sidebarMode === "rail" ? "4rem" : "0rem";
 
   return (
     <div className="flex min-h-dvh bg-desk text-ink" style={{ "--sidebar-w": sidebarW } as React.CSSProperties}>
       <Sidebar />
-      <main className={`min-w-0 flex-1 ${inProject ? "" : "pb-24 lg:pb-0"}`}>{children}</main>
+      <main className={`min-w-0 flex-1 ${inProject ? "" : "pt-safe pb-24 lg:pb-0"}`}>{children}</main>
       {!inProject && <BottomNav />}
       <QuickAdd />
+      <TaskPeek />
+      <CommandPalette />
       <ImportLocalPrompt />
     </div>
   );

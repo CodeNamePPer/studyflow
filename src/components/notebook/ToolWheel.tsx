@@ -1,8 +1,9 @@
 "use client";
 
-import { Eraser, Highlighter, Lasso, PenLine, Redo2, Undo2, X } from "lucide-react";
+import { Eraser, Highlighter, Lasso, PenLine, Redo2, Type, Undo2, X } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 import { useT } from "@/lib/i18n/useT";
+import { TEXT_FONT_PT } from "@/lib/ink/items";
 import {
   ERASER_SIZES,
   HIGHLIGHTER_COLORS,
@@ -27,6 +28,7 @@ interface Props {
   canRedo: boolean;
   onUndo: () => void;
   onRedo: () => void;
+  onStyleText?: (patch: { color?: string; fontSize?: number }) => void;
 }
 
 const SIZE = 264;
@@ -37,7 +39,7 @@ const RING_R = 96;
  * Apple Pencil Pro-style radial tool wheel: pops up right at the pointer when holding
  * the nib still (~360 ms) or pressing a barrel/right button, giving quick tool, colour, size and undo/redo picks.
  */
-export function ToolWheel({ anchor, onClose, canUndo, canRedo, onUndo, onRedo }: Props) {
+export function ToolWheel({ anchor, onClose, canUndo, canRedo, onUndo, onRedo, onStyleText }: Props) {
   const t = useT();
   const ink = useSettings((s) => s.ink);
   const setSettings = useSettings((s) => s.set);
@@ -58,6 +60,7 @@ export function ToolWheel({ anchor, onClose, canUndo, canRedo, onUndo, onRedo }:
   const cx = Math.max(pad, Math.min(anchor.vw - pad, anchor.x));
   const cy = Math.max(pad, Math.min(anchor.vh - pad, anchor.y));
 
+  const step = 360 / 7;
   const ringActions: {
     id: string;
     deg: number;
@@ -77,15 +80,23 @@ export function ToolWheel({ anchor, onClose, canUndo, canRedo, onUndo, onRedo }:
     },
     {
       id: "highlighter",
-      deg: -30,
+      deg: -90 + step,
       label: t("Highlighter"),
       active: ink.tool === "highlighter",
       icon: <Highlighter size={18} strokeWidth={2} />,
       onClick: () => set({ tool: "highlighter" }),
     },
     {
+      id: "text",
+      deg: -90 + step * 2,
+      label: t("Text"),
+      active: ink.tool === "text",
+      icon: <Type size={18} strokeWidth={2} />,
+      onClick: () => set({ tool: "text" }),
+    },
+    {
       id: "eraser",
-      deg: 30,
+      deg: -90 + step * 3,
       label: t("Eraser"),
       active: ink.tool === "eraser",
       icon: <Eraser size={18} strokeWidth={2} />,
@@ -96,7 +107,7 @@ export function ToolWheel({ anchor, onClose, canUndo, canRedo, onUndo, onRedo }:
     },
     {
       id: "lasso",
-      deg: 90,
+      deg: -90 + step * 4,
       label: t("Lasso"),
       active: ink.tool === "lasso",
       icon: <Lasso size={18} strokeWidth={2} />,
@@ -104,7 +115,7 @@ export function ToolWheel({ anchor, onClose, canUndo, canRedo, onUndo, onRedo }:
     },
     {
       id: "redo",
-      deg: 150,
+      deg: -90 + step * 5,
       label: t("Redo"),
       disabled: !canRedo,
       icon: <Redo2 size={18} strokeWidth={2} />,
@@ -112,7 +123,7 @@ export function ToolWheel({ anchor, onClose, canUndo, canRedo, onUndo, onRedo }:
     },
     {
       id: "undo",
-      deg: -150,
+      deg: -90 + step * 6,
       label: t("Undo"),
       disabled: !canUndo,
       icon: <Undo2 size={18} strokeWidth={2} />,
@@ -120,8 +131,14 @@ export function ToolWheel({ anchor, onClose, canUndo, canRedo, onUndo, onRedo }:
     },
   ];
 
-  const colors = ink.tool === "highlighter" ? HIGHLIGHTER_COLORS : ink.tool === "pen" ? PEN_COLORS : null;
-  const activeColor = ink.tool === "highlighter" ? ink.highlighterColor : ink.penColor;
+  const colors =
+    ink.tool === "highlighter"
+      ? HIGHLIGHTER_COLORS
+      : ink.tool === "pen" || ink.tool === "text"
+        ? PEN_COLORS
+        : null;
+  const activeColor =
+    ink.tool === "highlighter" ? ink.highlighterColor : ink.tool === "text" ? ink.textColor : ink.penColor;
   const sizes = ink.tool === "highlighter" ? HIGHLIGHTER_SIZES : ink.tool === "eraser" ? ERASER_SIZES : ink.tool === "pen" ? PEN_SIZES : null;
   const activeSize = ink.tool === "highlighter" ? ink.highlighterSize : ink.tool === "eraser" ? ink.eraserSize : ink.penSize;
   const dotSize = (s: number) =>
@@ -178,7 +195,13 @@ export function ToolWheel({ anchor, onClose, canUndo, canRedo, onUndo, onRedo }:
                     role="radio"
                     aria-checked={selected}
                     aria-label={t("Colour")}
-                    onClick={() => set(ink.tool === "highlighter" ? { highlighterColor: c } : { penColor: c })}
+                    onClick={() => {
+                      if (ink.tool === "highlighter") set({ highlighterColor: c });
+                      else if (ink.tool === "text") {
+                        set({ textColor: c });
+                        onStyleText?.({ color: c });
+                      } else set({ penColor: c });
+                    }}
                     className={`h-5 w-5 rounded-full transition-transform ${
                       selected ? "scale-110 ring-2 ring-ink ring-offset-1 ring-offset-paper" : "ring-1 ring-black/20 hover:scale-105"
                     }`}
@@ -186,6 +209,27 @@ export function ToolWheel({ anchor, onClose, canUndo, canRedo, onUndo, onRedo }:
                   />
                 );
               })}
+            </div>
+          )}
+
+          {ink.tool === "text" && (
+            <div role="radiogroup" aria-label={t("Text size")} className="flex rounded-full border border-line bg-paper p-0.5 text-[11px]">
+              {(["s", "m", "l"] as const).map((sz) => (
+                <button
+                  key={sz}
+                  type="button"
+                  role="radio"
+                  aria-checked={ink.textSize === sz}
+                  aria-label={sz === "s" ? t("Small") : sz === "m" ? t("Medium") : t("Large")}
+                  onClick={() => {
+                    set({ textSize: sz });
+                    onStyleText?.({ fontSize: TEXT_FONT_PT[sz] });
+                  }}
+                  className={`rounded-full px-2 py-0.5 font-semibold uppercase ${ink.textSize === sz ? "bg-ink text-paper" : "text-muted"}`}
+                >
+                  {sz.toUpperCase()}
+                </button>
+              ))}
             </div>
           )}
 
