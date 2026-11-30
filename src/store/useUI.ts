@@ -17,6 +17,12 @@ interface UIState {
   cycleSidebar: () => void;
   mobileSidebarOpen: boolean;
   setMobileSidebar: (open: boolean) => void;
+  /** Ctrl/⌘+K command palette */
+  searchOpen: boolean;
+  setSearchOpen: (open: boolean) => void;
+  /** a task opened from search, shown in a panel over whatever page is open */
+  peekTaskId: string | null;
+  peekTask: (id: string | null) => void;
 }
 
 export const useUI = create<UIState>((set, get) => ({
@@ -34,4 +40,8 @@ export const useUI = create<UIState>((set, get) => ({
   },
   mobileSidebarOpen: false,
   setMobileSidebar: (mobileSidebarOpen) => set({ mobileSidebarOpen }),
+  searchOpen: false,
+  setSearchOpen: (searchOpen) => set({ searchOpen }),
+  peekTaskId: null,
+  peekTask: (peekTaskId) => set({ peekTaskId }),
 }));
