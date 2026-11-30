@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ChevronUp, Eraser, GripVertical, Hand, Highlighter, Lasso, PenLine, Redo2, Shapes, Trash2, Undo2, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronDown, ChevronUp, Eraser, GripVertical, Hand, Highlighter, Lasso, PenLine, Redo2, Ruler, Shapes, Trash2, Undo2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { useT } from "@/lib/i18n/useT";
 import {
@@ -24,6 +24,8 @@ interface Props {
   onDeleteSelection: () => void;
   onRecolorSelection: (color: string) => void;
   onClearSelection: () => void;
+  ruler: boolean;
+  onRuler: () => void;
 }
 
 interface DragState {
@@ -39,7 +41,7 @@ interface DragState {
 }
 
 /** Floating, draggable and collapsible tool strip: tools, colour/size, undo / redo. */
-export function Toolbar({ canUndo, canRedo, onUndo, onRedo, onZoom, selection, onDeleteSelection, onRecolorSelection, onClearSelection }: Props) {
+export function Toolbar({ canUndo, canRedo, onUndo, onRedo, onZoom, selection, onDeleteSelection, onRecolorSelection, onClearSelection, ruler, onRuler }: Props) {
   const t = useT();
   const ink = useSettings((s) => s.ink);
   const fingerDraws = useSettings((s) => s.inkFingerDraws);
@@ -221,6 +223,9 @@ export function Toolbar({ canUndo, canRedo, onUndo, onRedo, onZoom, selection, o
           </IconToggle>
           <IconToggle label={t("Zoom in")} onClick={() => onZoom(1.25)}>
             <ZoomIn size={18} strokeWidth={2} />
+          </IconToggle>
+          <IconToggle label={ruler ? t("Hide ruler") : t("Show ruler")} pressed={ruler} onClick={onRuler}>
+            <Ruler size={18} strokeWidth={2} />
           </IconToggle>
           <IconToggle
             label={fingerDraws ? t("Finger draws (tap to make fingers scroll)") : t("Finger scrolls (tap to draw with a finger)")}

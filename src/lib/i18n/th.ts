@@ -642,6 +642,8 @@ export const TH: Record<string, string> = {
   "Finger scrolls (tap to draw with a finger)": "นิ้วใช้เลื่อนหน้า (แตะเพื่อสลับเป็นวาดด้วยนิ้ว)",
   "Shape recognition on: draw and hold to snap to a shape": "เปิดการจดจำรูปทรง: วาดแล้วกดค้างไว้เพื่อให้เป็นรูปทรงเรียบร้อย",
   "Shape recognition off": "ปิดการจดจำรูปทรง",
+  "Show ruler": "แสดงไม้บรรทัด",
+  "Hide ruler": "ซ่อนไม้บรรทัด",
   "Colour": "สี",
   "Thin": "เล็ก",
   "Thick": "ใหญ่",

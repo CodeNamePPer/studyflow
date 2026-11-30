@@ -23,6 +23,8 @@ interface Props {
   pages: NotebookPage[];
   pdfStore: PdfStore;
   tool: ToolState;
+  /** show the ruler overlay */
+  ruler: boolean;
   onCurrentPage: (id: string | null) => void;
   onSelection: (sel: { count: number } | null) => void;
   onToolWheel?: (pt: { x: number; y: number; vw: number; vh: number }) => void;
@@ -41,10 +43,11 @@ function layout(pages: NotebookPage[]) {
   return { rects, width: w + PAGE_GAP * 2, height: y };
 }
 
-export function NotebookCanvas({ doc, pages, pdfStore, tool, onCurrentPage, onSelection, onToolWheel, ref }: Props) {
+export function NotebookCanvas({ doc, pages, pdfStore, tool, ruler, onCurrentPage, onSelection, onToolWheel, ref }: Props) {
   const viewport = useRef<HTMLDivElement>(null);
   const stack = useRef<HTMLDivElement>(null);
   const live = useRef<HTMLCanvasElement>(null);
+  const overlay = useRef<HTMLCanvasElement>(null);
   const [engine, setEngine] = useState<InkEngine | null>(null);
   const [visible, setVisible] = useState<Set<string>>(() => new Set());
   const [renderScale, setRenderScale] = useState(1);
@@ -58,12 +61,13 @@ export function NotebookCanvas({ doc, pages, pdfStore, tool, onCurrentPage, onSe
   });
 
   useEffect(() => {
-    if (!viewport.current || !stack.current || !live.current) return;
+    if (!viewport.current || !stack.current || !live.current || !overlay.current) return;
     const e = new InkEngine(
       doc,
       viewport.current,
       stack.current,
       live.current,
+      overlay.current,
       {
         onVisible: (ids) => setVisible(new Set(ids)),
         onRenderScale: setRenderScale,
@@ -88,6 +92,10 @@ export function NotebookCanvas({ doc, pages, pdfStore, tool, onCurrentPage, onSe
   useLayoutEffect(() => {
     engine?.syncRenderScale(renderScale);
   }, [engine, renderScale]);
+
+  useEffect(() => {
+    engine?.setRuler(ruler);
+  }, [engine, ruler]);
 
   // switching away from the lasso drops the selection
   useEffect(() => {
@@ -126,6 +134,7 @@ export function NotebookCanvas({ doc, pages, pdfStore, tool, onCurrentPage, onSe
         })}
       </div>
       <canvas ref={live} className="pointer-events-none absolute inset-0 h-full w-full" />
+      <canvas ref={overlay} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" />
     </div>
   );
 }

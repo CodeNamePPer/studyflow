@@ -123,6 +123,7 @@ function NotebookWorkspace({
 
   const [selection, setSelection] = useState<{ count: number } | null>(null);
   const [wheelAt, setWheelAt] = useState<WheelAnchor | null>(null);
+  const [ruler, setRuler] = useState(false);
   const [panel, setPanel] = useState<"pages" | "details" | null>(null);
   const [editingPaperId, setEditingPaperId] = useState<string | null>(null);
   const [importing, setImporting] = useState<{ done: number; total: number } | null>(null);
@@ -350,6 +351,7 @@ function NotebookWorkspace({
             pages={doc.pages}
             pdfStore={pdfStore}
             tool={tool}
+            ruler={ruler}
             onCurrentPage={setCurrentPageId}
             onSelection={setSelection}
             onToolWheel={setWheelAt}
@@ -365,6 +367,8 @@ function NotebookWorkspace({
               onDeleteSelection={() => canvas.current?.deleteSelection()}
               onRecolorSelection={(c) => canvas.current?.recolorSelection(c)}
               onClearSelection={() => canvas.current?.clearSelection()}
+              ruler={ruler}
+              onRuler={() => setRuler((r) => !r)}
             />
           </div>
           <ToolWheel

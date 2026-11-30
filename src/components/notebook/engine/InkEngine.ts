@@ -3,6 +3,7 @@
 import { eraseFromStroke, lassoSelect, strokesHit, translateStroke, type Pt } from "@/lib/ink/hit";
 import { strokeChange } from "@/lib/ink/history";
 import { HIGHLIGHTER_ALPHA, inkId, strokeBounds, unionBounds, type Bounds, type InkPoint, type InkStroke, type InkTool } from "@/lib/ink/model";
+import { MM_PT, onRulerBody, projectOntoLine, RULER_WIDTH, rulerDegrees, rulerEdgeAt, snapRulerAngle, type Ruler } from "@/lib/ink/ruler";
 import { adjustShape, recognizeShape, shapePoints, type Shape, type ShapeOptions } from "@/lib/ink/shape";
 import { hasPressure, strokeOutline } from "@/lib/ink/stroke";
 import type { NotebookDoc } from "./NotebookDoc";
@@ -137,6 +138,8 @@ type Active =
       hold: { x: number; y: number };
       /** set once the stroke snapped: `points` stay the hand-drawn stroke, this is what's shown */
       shape: { base: Shape; from: Pt; to: Pt; opts: ShapeOptions; points: InkPoint[] } | null;
+      /** started at the ruler: every point goes onto this line (page points) */
+      lock: { o: Pt; dir: Pt } | null;
     }
   | {
       kind: "erase";
@@ -153,6 +156,16 @@ type Active =
 interface TouchPt {
   x: number;
   y: number;
+}
+
+/** Moving (one pointer) or rotating (two) the ruler; positions in viewport px. */
+interface RulerGesture {
+  pointers: Map<number, TouchPt>;
+  touch: boolean;
+  t0: number;
+  /** the ruler before the gesture (a pen landing right after a palm puts it back) */
+  start: Ruler;
+  base: { cx: number; cy: number; raw: number; a: TouchPt; b: TouchPt | null };
 }
 
 interface Gesture {
@@ -202,6 +215,14 @@ export class InkEngine {
   /** Shift held, or fingers put down after a shape snapped: constrain the shape */
   private shift = false;
   private constrainTouches = new Set<number>();
+  private ruler: Ruler | null = null;
+  private lastRuler: Ruler | null = null;
+  /** the ruler's angle before snapping to 0/45/90° */
+  private rulerRaw = 0;
+  private rulerCtx: CanvasRenderingContext2D;
+  private rulerDirty = false;
+  private rulerScale = 0;
+  private rulerGesture: RulerGesture | null = null;
   private ro: ResizeObserver;
   private disposed = false;
 
@@ -210,10 +231,13 @@ export class InkEngine {
     private viewport: HTMLElement,
     private stack: HTMLElement,
     private live: HTMLCanvasElement,
+    /** the ruler, over everything else */
+    private overlay: HTMLCanvasElement,
     private cb: EngineCallbacks,
     private getTool: () => ToolState,
   ) {
     this.liveCtx = live.getContext("2d", { desynchronized: true }) as CanvasRenderingContext2D;
+    this.rulerCtx = overlay.getContext("2d") as CanvasRenderingContext2D;
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(viewport);
     viewport.addEventListener("pointerdown", this.onDown);
@@ -262,6 +286,8 @@ export class InkEngine {
     this.pages.clear();
     this.live.width = 0;
     this.live.height = 0;
+    this.overlay.width = 0;
+    this.overlay.height = 0;
     this.doc.setBusy(false);
   }
 
@@ -357,6 +383,7 @@ export class InkEngine {
     this.clamp();
     this.applyTransform();
     if (this.selection || this.cursor || this.active) this.markLive();
+    if (this.ruler && this.cam.s !== this.rulerScale) this.markRuler(); // its mm marks follow the zoom
     this.updateVisible();
     if (this.settleTimer) clearTimeout(this.settleTimer);
     this.settleTimer = setTimeout(this.settle, SETTLE_MS);
@@ -401,9 +428,12 @@ export class InkEngine {
     const d = deviceRatio();
     this.live.width = Math.round(r.width * d);
     this.live.height = Math.round(r.height * d);
+    this.overlay.width = this.live.width;
+    this.overlay.height = this.live.height;
     if (!this.fitted) this.fit();
     this.applyCamera();
     this.markLive();
+    if (this.ruler) this.placeRuler(this.ruler);
   }
 
   /** viewport (or client, when `local`) coordinates → stack points */
@@ -469,6 +499,10 @@ export class InkEngine {
     if (this.liveDirty) {
       this.liveDirty = false;
       this.drawLive();
+    }
+    if (this.rulerDirty) {
+      this.rulerDirty = false;
+      this.drawRuler();
     }
   };
 
@@ -592,7 +626,8 @@ export class InkEngine {
     }
     if (e.pointerType === "touch") return this.touchDown(e);
     if (e.pointerType === "mouse" && e.button !== 0) return;
-    if (this.active) return;
+    if (this.active || this.rulerGesture) return;
+    if (e.pointerType === "mouse" && this.onRuler(e)) return this.startRulerGesture(e, false);
     if (e.pointerType === "pen") {
       this.penDown = true;
       this.palmReject();
@@ -620,8 +655,10 @@ export class InkEngine {
     }
     const tool = this.getTool();
     const pen = e.pointerType === "pen";
-    const pt = this.pagePoint(e, rect, pen);
+    let pt = this.pagePoint(e, rect, pen);
     if (tool.tool === "pen" || tool.tool === "highlighter") {
+      const lock = this.rulerLock(e, rect, tool.size);
+      if (lock) pt = lockPoint(pt, lock);
       this.active = {
         kind: "draw",
         pointerId: e.pointerId,
@@ -634,6 +671,7 @@ export class InkEngine {
         pen,
         hold: { x: e.clientX, y: e.clientY },
         shape: null,
+        lock,
       };
       this.cursor = null;
       this.armShape(e);
@@ -661,6 +699,7 @@ export class InkEngine {
     if (this.holdOrigin?.pointerId === e.pointerId && Math.hypot(e.clientX - this.holdOrigin.x, e.clientY - this.holdOrigin.y) > 7) {
       this.clearHold();
     }
+    if (this.rulerGesture?.pointers.has(e.pointerId)) return this.rulerMove(e);
     if (e.pointerType === "touch") {
       if (this.active?.pointerId === e.pointerId) this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
       else if (this.touches.has(e.pointerId)) return this.touchMove(e);
@@ -680,8 +719,8 @@ export class InkEngine {
         this.updateShape();
         return;
       }
-      for (const ev of events) a.points.push(this.pagePoint(ev, a.rect, a.pen));
-      a.predicted = (e.getPredictedEvents?.() ?? []).slice(0, 2).map((ev) => this.pagePoint(ev, a.rect, a.pen));
+      for (const ev of events) a.points.push(lockPoint(this.pagePoint(ev, a.rect, a.pen), a.lock));
+      a.predicted = (e.getPredictedEvents?.() ?? []).slice(0, 2).map((ev) => lockPoint(this.pagePoint(ev, a.rect, a.pen), a.lock));
       if (Math.hypot(e.clientX - a.hold.x, e.clientY - a.hold.y) > SHAPE_HOLD_SLOP) this.armShape(e);
     } else if (a.kind === "erase") {
       for (const ev of events) {
@@ -706,6 +745,12 @@ export class InkEngine {
 
   private onUp = (e: PointerEvent) => {
     if (this.holdOrigin?.pointerId === e.pointerId) this.clearHold();
+    const rg = this.rulerGesture;
+    if (rg?.pointers.delete(e.pointerId)) {
+      if (rg.pointers.size) this.rebaseRuler();
+      else this.rulerGesture = null;
+      return;
+    }
     if (e.pointerType === "touch") {
       if (this.constrainTouches.delete(e.pointerId)) {
         this.updateShape();
@@ -826,7 +871,7 @@ export class InkEngine {
   /** The pointer moved on (or the stroke began): wait for it to settle here. */
   private armShape(e: PointerEvent) {
     const a = this.active;
-    if (a?.kind !== "draw" || a.shape) return;
+    if (a?.kind !== "draw" || a.shape || a.lock) return;
     a.hold = { x: e.clientX, y: e.clientY };
     this.clearShapeTimer();
     if (this.getTool().shapes) this.shapeTimer = setTimeout(this.snapShape, SHAPE_HOLD_MS);
@@ -876,6 +921,168 @@ export class InkEngine {
     this.shift = false;
     this.updateShape();
   };
+
+  /* ---------- ruler ---------- */
+
+  /** Show or hide the ruler (it comes back where it was). */
+  setRuler(on: boolean) {
+    if (on === !!this.ruler) return;
+    this.rulerGesture = null;
+    if (on) {
+      const r = this.lastRuler ?? { cx: this.vw / 2, cy: this.vh / 2, angle: 0 };
+      this.rulerRaw = r.angle;
+      this.placeRuler(r);
+    } else {
+      this.lastRuler = this.ruler;
+      this.ruler = null;
+      this.markRuler();
+    }
+  }
+
+  /** Move the ruler, keeping its centre on screen (its ends then always stay off screen). */
+  private placeRuler(r: Ruler) {
+    this.ruler = {
+      cx: Math.max(0, Math.min(this.vw, r.cx)),
+      cy: Math.max(0, Math.min(this.vh, r.cy)),
+      angle: r.angle,
+    };
+    this.markRuler();
+  }
+
+  private markRuler() {
+    this.rulerDirty = true;
+    this.requestFrame();
+  }
+
+  private localPt(e: { clientX: number; clientY: number }): TouchPt {
+    return { x: e.clientX - this.vpLeft, y: e.clientY - this.vpTop };
+  }
+
+  private onRuler(e: { clientX: number; clientY: number }) {
+    return !!this.ruler && onRulerBody(this.ruler, this.localPt(e));
+  }
+
+  private startRulerGesture(e: PointerEvent, touch: boolean) {
+    if (!this.ruler) return;
+    e.preventDefault();
+    try {
+      this.viewport.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    this.clearHold();
+    this.momentum = null;
+    this.rulerGesture = {
+      pointers: new Map([[e.pointerId, this.localPt(e)]]),
+      touch,
+      t0: performance.now(),
+      start: { ...this.ruler },
+      base: { cx: 0, cy: 0, raw: 0, a: { x: 0, y: 0 }, b: null },
+    };
+    this.rebaseRuler();
+  }
+
+  /** Pointers changed: measure the rest of the gesture from here. */
+  private rebaseRuler() {
+    const rg = this.rulerGesture;
+    const r = this.ruler;
+    if (!rg || !r) return;
+    const [a, b] = [...rg.pointers.values()];
+    rg.base = { cx: r.cx, cy: r.cy, raw: this.rulerRaw, a: { ...a }, b: b ? { ...b } : null };
+  }
+
+  private rulerMove(e: PointerEvent) {
+    const rg = this.rulerGesture;
+    if (!rg || !this.ruler) return;
+    rg.pointers.set(e.pointerId, this.localPt(e));
+    const [a, b] = [...rg.pointers.values()];
+    const base = rg.base;
+    if (!b || !base.b) {
+      this.placeRuler({ cx: base.cx + a.x - base.a.x, cy: base.cy + a.y - base.a.y, angle: this.ruler.angle });
+      return;
+    }
+    // two fingers: turn by as much as the line between them turned, about their midpoint, which it follows
+    const turnBy = Math.atan2(b.y - a.y, b.x - a.x) - Math.atan2(base.b.y - base.a.y, base.b.x - base.a.x);
+    const raw = base.raw + turnBy;
+    const angle = snapRulerAngle(raw);
+    const by = angle - base.raw; // the turn actually shown (after snapping)
+    const m0 = { x: (base.a.x + base.b.x) / 2, y: (base.a.y + base.b.y) / 2 };
+    const m1 = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const dx = base.cx - m0.x;
+    const dy = base.cy - m0.y;
+    this.rulerRaw = raw;
+    this.placeRuler({ cx: m1.x + dx * Math.cos(by) - dy * Math.sin(by), cy: m1.y + dx * Math.sin(by) + dy * Math.cos(by), angle });
+  }
+
+  /** A pen / highlighter stroke starting on or near the ruler follows its edge. */
+  private rulerLock(e: PointerEvent, rect: PageRect, size: number) {
+    if (!this.ruler) return null;
+    const edge = rulerEdgeAt(this.ruler, this.localPt(e));
+    if (!edge) return null;
+    const p = this.toStack(edge.point.x, edge.point.y, true);
+    // the nib runs along the edge: the line's centre sits half a stroke outside it
+    const o = { x: p.x - rect.x + (edge.normal.x * size) / 2, y: p.y - rect.y + (edge.normal.y * size) / 2 };
+    return { o, dir: edge.dir };
+  }
+
+  private drawRuler() {
+    const ctx = this.rulerCtx;
+    const d = deviceRatio();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, this.overlay.width, this.overlay.height);
+    const r = this.ruler;
+    if (!r) return;
+    this.rulerScale = this.cam.s;
+    const half = Math.hypot(this.vw, this.vh) + 40;
+    const w = RULER_WIDTH;
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+    ctx.translate(r.cx, r.cy);
+    ctx.rotate(r.angle);
+
+    ctx.fillStyle = "rgba(241, 245, 249, 0.84)";
+    ctx.fillRect(-half, -w / 2, half * 2, w);
+    ctx.strokeStyle = "rgba(15, 23, 42, 0.5)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(-half, -w / 2, half * 2, w);
+
+    // mm / 5 mm / cm marks on both edges at the page's real size, 0 in the middle
+    const mm = MM_PT * this.cam.s;
+    const every = mm >= 4 ? 1 : mm * 5 >= 4 ? 5 : 10;
+    const n = Math.floor(half / mm / every) * every;
+    ctx.beginPath();
+    for (let i = -n; i <= n; i += every) {
+      const x = i * mm;
+      const len = i % 10 === 0 ? 14 : i % 5 === 0 ? 10 : 6;
+      ctx.moveTo(x, -w / 2);
+      ctx.lineTo(x, -w / 2 + len);
+      ctx.moveTo(x, w / 2);
+      ctx.lineTo(x, w / 2 - len);
+    }
+    ctx.strokeStyle = "rgba(15, 23, 42, 0.7)";
+    ctx.stroke();
+    const cm = mm * 10;
+    const labelEvery = cm >= 18 ? 1 : cm * 5 >= 18 ? 5 : 10;
+    ctx.fillStyle = "rgba(15, 23, 42, 0.75)";
+    ctx.font = "10px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    const nc = Math.floor(half / cm / labelEvery) * labelEvery;
+    for (let i = -nc; i <= nc; i += labelEvery) ctx.fillText(String(Math.abs(i)), i * cm, -w / 2 + 16);
+
+    // the angle, where the ruler passes closest to the middle of the screen
+    const u = (this.vw / 2 - r.cx) * Math.cos(r.angle) + (this.vh / 2 - r.cy) * Math.sin(r.angle);
+    const label = `${rulerDegrees(r.angle)}°`;
+    ctx.font = "600 12px system-ui, sans-serif";
+    const tw = ctx.measureText(label).width + 16;
+    ctx.fillStyle = "rgba(15, 23, 42, 0.86)";
+    ctx.beginPath();
+    ctx.roundRect(u - tw / 2, 0, tw, 20, 10);
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, u, 10);
+  }
+
 
   /* ---------- selection ---------- */
 
@@ -951,6 +1158,11 @@ export class InkEngine {
       this.cam = { ...g.startCam };
       this.applyCamera();
     }
+    const rg = this.rulerGesture;
+    if (rg?.touch) {
+      if (performance.now() - rg.t0 < 1000) this.placeRuler(rg.start);
+      this.rulerGesture = null;
+    }
     this.gesture = null;
     this.touches.clear();
     this.syncBusy();
@@ -975,6 +1187,17 @@ export class InkEngine {
     } catch {
       // ignore
     }
+    const rg = this.rulerGesture;
+    if (rg) {
+      // a second finger rotates the ruler
+      if (rg.touch && rg.pointers.size < 2) {
+        rg.pointers.set(e.pointerId, this.localPt(e));
+        this.rebaseRuler();
+      }
+      return;
+    }
+    // a fingertip (not a palm) on the ruler moves it, even when fingers draw
+    if (!this.gesture && !this.active && e.width <= 55 && e.height <= 55 && this.onRuler(e)) return this.startRulerGesture(e, true);
     this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (!this.gesture) {
       this.gesture = { t0: performance.now(), maxTouches: 0, moved: 0, panning: false, startCam: { ...this.cam }, pinch: null, samples: [] };
@@ -1091,6 +1314,14 @@ export class InkEngine {
 
   private onWheel = (e: WheelEvent) => {
     e.preventDefault();
+    if (this.ruler && !e.ctrlKey && !e.metaKey && this.onRuler(e)) {
+      // the wheel over the ruler turns it
+      const unit = e.deltaMode === 1 ? 16 : 1;
+      const dy = (Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX) * unit;
+      this.rulerRaw += (Math.max(-2, Math.min(2, dy * 0.05)) * Math.PI) / 180;
+      this.placeRuler({ ...this.ruler, angle: snapRulerAngle(this.rulerRaw) });
+      return;
+    }
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? this.vh : 1;
     const dx = e.deltaX * unit;
     const dy = e.deltaY * unit;
@@ -1115,6 +1346,13 @@ const inside = (b: Bounds, p: Pt) => p.x >= b.minX && p.x <= b.maxX && p.y >= b.
 function boundsOf(strokes: InkStroke[], ids: string[]): Bounds {
   const set = new Set(ids);
   return unionBounds(strokes.filter((s) => set.has(s.id)).map(cachedBounds)) ?? { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+}
+
+/** Puts a point onto the ruler line, keeping its pressure. */
+function lockPoint(p: InkPoint, lock: { o: Pt; dir: Pt } | null): InkPoint {
+  if (!lock) return p;
+  const q = projectOntoLine(p, lock.o, lock.dir);
+  return { x: q.x, y: q.y, p: p.p };
 }
 
 /** Drops points closer than 0.15 pt to the previous one (240 Hz input repeats a lot when slow). */
