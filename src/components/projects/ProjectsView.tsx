@@ -151,7 +151,8 @@ function ProjectRow({
   }, [menu]);
 
   return (
-    <li className="relative first:rounded-t-[10px] last:rounded-b-[10px]">
+    // lift the open row above its siblings — each row is `relative`, so later rows would paint over the menu
+    <li className={`relative first:rounded-t-[10px] last:rounded-b-[10px] ${menu ? "z-20" : ""}`}>
       <Link
         href={`/projects/${universe.id}`}
         className="flex items-center gap-4 px-4 py-3.5 pr-14 transition-colors hover:bg-sunken/60"
