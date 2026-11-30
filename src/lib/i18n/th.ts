@@ -762,4 +762,11 @@ export const TH: Record<string, string> = {
   "Move text box": "ย้ายกล่องข้อความ",
   "Delete text box": "ลบกล่องข้อความ",
   "Resize text box width": "ปรับความกว้างกล่องข้อความ",
+
+  // notebook images
+  "Insert image": "แทรกรูปภาพ",
+  "Drop image to insert": "วางรูปภาพเพื่อแทรกลงในหน้า",
+  "Image unavailable": "ยังไม่มีรูปภาพบนเครื่องนี้",
+  "Delete image": "ลบรูปภาพ",
+  "Resize image": "ปรับขนาดรูปภาพ",
 };

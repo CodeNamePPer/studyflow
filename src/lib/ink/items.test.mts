@@ -4,7 +4,9 @@ import { describe, it } from "node:test";
 import { applyItemChange, itemChange } from "./history.ts";
 import {
   closestTextSize,
+  downscaleSize,
   estimateTextHeight,
+  fitImageOnPage,
   itemBounds,
   itemCorners,
   lassoSelectItems,
@@ -38,14 +40,37 @@ describe("items: normalize & presets", () => {
       { kind: "text", id: "t2", x: "bad", w: 5, color: "red", fontSize: 500 },
     ]);
     assert.equal(out.length, 2);
+    assert.equal(out[0].kind, "text");
     assert.equal(out[0].id, "t1");
-    assert.equal(out[0].text, "ภาษาไทย");
-    assert.equal(out[0].color, "#2563eb");
+    if (out[0].kind === "text") {
+      assert.equal(out[0].text, "ภาษาไทย");
+      assert.equal(out[0].color, "#2563eb");
+    }
+    assert.equal(out[1].kind, "text");
     assert.equal(out[1].id, "t2");
     assert.equal(out[1].x, 0);
     assert.equal(out[1].w, 48); // clamped to MIN_TEXT_WIDTH
-    assert.equal(out[1].color, "#0f172a"); // fallback hex
-    assert.equal(out[1].fontSize, 200);
+    if (out[1].kind === "text") {
+      assert.equal(out[1].color, "#0f172a"); // fallback hex
+      assert.equal(out[1].fontSize, 200);
+    }
+  });
+
+  it("normalizes image items and computes downscale & fit sizes", () => {
+    const out = normalizeItems([
+      { kind: "image", id: "i1", imageId: "bin1", mime: "image/jpeg", aspect: 2, x: 20, y: 30, w: 200, h: 100 },
+      { kind: "image", id: "i2", imageId: "", w: 100, h: 100 }, // missing imageId dropped
+    ]);
+    assert.equal(out.length, 1);
+    assert.equal(out[0].kind, "image");
+    assert.equal(out[0].imageId, "bin1");
+
+    assert.deepEqual(downscaleSize(4000, 2000, 2000), { width: 2000, height: 1000 });
+    assert.deepEqual(downscaleSize(800, 600, 2000), { width: 800, height: 600 });
+
+    const fit = fitImageOnPage(1600, 800, 595, 842);
+    assert.ok(fit.w <= 595 * 0.65 + 1);
+    assert.ok(Math.abs(fit.w / fit.h - 2) < 0.02);
   });
 
   it("maps font sizes to closest S/M/L preset", () => {
@@ -110,9 +135,9 @@ describe("items: history", () => {
     const ch = itemChange("p", [a, b, c], ["b"], [{ ...b, text: "edited" }]);
     const after = applyItemChange([a, b, c], ch, "forward");
     assert.deepEqual(after.map((i) => i.id), ["a", "c", "b"]);
-    assert.equal(after[2].text, "edited");
+    assert.equal(after[2].kind === "text" && after[2].text, "edited");
     const back = applyItemChange(after, ch, "back");
     assert.deepEqual(back.map((i) => i.id), ["a", "b", "c"]);
-    assert.equal(back[1].text, "Hello สวัสดี");
+    assert.equal(back[1].kind === "text" && back[1].text, "Hello สวัสดี");
   });
 });

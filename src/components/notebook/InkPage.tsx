@@ -6,7 +6,8 @@ import type { PageItem } from "@/lib/ink/items";
 import type { NotebookPage } from "@/lib/types";
 import { pagePixelScale, type InkEngine, type PageRect } from "./engine/InkEngine";
 import type { NotebookDoc } from "./engine/NotebookDoc";
-import { PageItemsLayer } from "./PageItemsLayer";
+import type { ImageStore } from "./image/imageStore";
+import { PageImagesLayer, PageItemsLayer } from "./PageItemsLayer";
 import { paperStyle } from "./paper";
 import type { PdfStatus, PdfStore } from "./pdf/pdfStore";
 
@@ -19,6 +20,7 @@ interface Props {
   renderScale: number;
   engine: InkEngine | null;
   pdfStore: PdfStore;
+  imageStore: ImageStore;
   itemsInteractive: boolean;
   activeItemId: string | null;
   onActivateItem: (pageId: string, itemId: string) => void;
@@ -27,7 +29,7 @@ interface Props {
   onTransformCommit: (pageId: string, before: PageItem, after: PageItem) => void;
 }
 
-/** One page in the stack: paper (CSS), the PDF page under it, its ink canvas, and its page items. */
+/** One page in the stack: paper (CSS), the PDF page under it, images, its ink canvas, and its page items. */
 export const InkPage = memo(function InkPage({
   doc,
   page,
@@ -36,6 +38,7 @@ export const InkPage = memo(function InkPage({
   renderScale,
   engine,
   pdfStore,
+  imageStore,
   itemsInteractive,
   activeItemId,
   onActivateItem,
@@ -57,6 +60,7 @@ export const InkPage = memo(function InkPage({
     >
       <div className="absolute inset-0 overflow-hidden rounded-[3px]">
         {mounted && page.pdfId && page.pdfPage && <PdfLayer pdfId={page.pdfId} pdfPage={page.pdfPage} k={k} store={pdfStore} />}
+        {mounted && <PageImagesLayer doc={doc} pageId={page.id} renderScale={renderScale} imageStore={imageStore} />}
         {mounted && engine && <InkLayer pageId={page.id} w={rect.w} h={rect.h} k={k} engine={engine} />}
       </div>
       {mounted && (

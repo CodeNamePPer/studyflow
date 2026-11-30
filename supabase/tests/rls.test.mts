@@ -102,6 +102,7 @@ async function seed(user: string, p: string) {
   await run("insert into public.note_pages (id, note_id) values ($1, $2)", [`${p}_page`, `${p}_note`]);
   await run("insert into public.pdf_assets (id, note_id) values ($1, $2)", [`${p}_pdf`, `${p}_note`]);
   await run("insert into storage.objects (bucket_id, name) values ('note-pdfs', $1)", [`${user}/${p}_pdf.pdf`]);
+  await run("insert into storage.objects (bucket_id, name) values ('note-images', $1)", [`${user}/${p}_img`]);
 }
 
 // Every user table, with the id of A's row in it.
@@ -261,6 +262,22 @@ describe("storage: note-pdfs", () => {
 
   it("files outside a user folder are refused", async () => {
     await refused(B, "insert into storage.objects (bucket_id, name) values ('note-pdfs', 'loose.pdf')");
+  });
+});
+
+describe("storage: note-images", () => {
+  it("each user sees only their own folder", async () => {
+    const seen = await rows(B, "select name from storage.objects where bucket_id = 'note-images'");
+    assert.deepEqual(seen.map((r) => r.name), [`${B}/b_img`]);
+  });
+
+  it("B cannot rename or delete A's image", async () => {
+    assert.equal(await affected(B, "update storage.objects set name = name where name = $1", [`${A}/a_img`]), 0);
+    assert.equal(await affected(B, "delete from storage.objects where name = $1", [`${A}/a_img`]), 0);
+  });
+
+  it("images outside a user folder are refused", async () => {
+    await refused(B, "insert into storage.objects (bucket_id, name) values ('note-images', 'loose.jpg')");
   });
 });
 

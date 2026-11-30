@@ -16,6 +16,7 @@ import { inkId } from "@/lib/ink/model";
 import type { NotebookPage } from "@/lib/types";
 import { InkEngine, PAGE_GAP, type PageRect, type ToolState } from "./engine/InkEngine";
 import type { NotebookDoc } from "./engine/NotebookDoc";
+import type { ImageStore } from "./image/imageStore";
 import { InkPage } from "./InkPage";
 import type { PdfStore } from "./pdf/pdfStore";
 
@@ -30,12 +31,15 @@ export interface CanvasApi {
   clearSelection: () => void;
   styleActiveText: (patch: { color?: string; fontSize?: number }) => void;
   commitActiveText: () => void;
+  selectImage: (pageId: string, itemId: string) => void;
+  pageAtClient: (clientX: number, clientY: number) => { pageId: string; pt: Pt } | null;
 }
 
 interface Props {
   doc: NotebookDoc;
   pages: NotebookPage[];
   pdfStore: PdfStore;
+  imageStore: ImageStore;
   tool: ToolState;
   textColor: string;
   textSize: TextSize;
@@ -72,6 +76,7 @@ export function NotebookCanvas({
   doc,
   pages,
   pdfStore,
+  imageStore,
   tool,
   textColor,
   textSize,
@@ -92,6 +97,13 @@ export function NotebookCanvas({
 
   const [editing, setEditing] = useState<EditingText | null>(null);
   const editingRef = useRef<EditingText | null>(null);
+  const [activeImage, setActiveImage] = useState<{ pageId: string; itemId: string } | null>(null);
+  const activeImageRef = useRef<{ pageId: string; itemId: string } | null>(null);
+
+  const setActiveImageState = useCallback((next: { pageId: string; itemId: string } | null) => {
+    activeImageRef.current = next;
+    setActiveImage(next);
+  }, []);
 
   const setEditingState = useCallback(
     (next: EditingText | null) => {
@@ -151,6 +163,10 @@ export function NotebookCanvas({
 
   const handleTextTap = useCallback(
     (pageId: string, pt: Pt) => {
+      if (activeImageRef.current) {
+        setActiveImageState(null);
+        return;
+      }
       if (editingRef.current) {
         commitActiveText();
         return;
@@ -176,24 +192,30 @@ export function NotebookCanvas({
       doc.setItemsLive(pageId, [...doc.getItems(pageId), draft]);
       setEditingState({ pageId, itemId: draft.id, initial: null, initialIndex: -1 });
     },
-    [commitActiveText, doc, setEditingState],
+    [commitActiveText, doc, setActiveImageState, setEditingState],
   );
 
   const handleActivateItem = useCallback(
     (pageId: string, itemId: string) => {
-      if (editingRef.current?.itemId === itemId) return;
+      if (editingRef.current?.itemId === itemId || activeImageRef.current?.itemId === itemId) return;
       commitActiveText();
+      setActiveImageState(null);
       const list = doc.getItems(pageId);
       const idx = list.findIndex((x) => x.id === itemId);
       const item = idx >= 0 ? list[idx] : undefined;
-      if (!item || item.kind !== "text") return;
-      setEditingState({ pageId, itemId, initial: { ...item }, initialIndex: idx });
+      if (!item) return;
+      if (item.kind === "text") {
+        setEditingState({ pageId, itemId, initial: { ...item }, initialIndex: idx });
+      } else {
+        setActiveImageState({ pageId, itemId });
+      }
     },
-    [commitActiveText, doc, setEditingState],
+    [commitActiveText, doc, setActiveImageState, setEditingState],
   );
 
   const handleDeleteItem = useCallback(
     (pageId: string, itemId: string) => {
+      if (activeImageRef.current?.itemId === itemId) setActiveImageState(null);
       const e = editingRef.current;
       if (e && e.pageId === pageId && e.itemId === itemId) {
         setEditingState(null);
@@ -209,8 +231,17 @@ export function NotebookCanvas({
       }
       doc.applyItems(itemChange(pageId, doc.getItems(pageId), [itemId]));
     },
-    [doc, setEditingState],
+    [doc, setActiveImageState, setEditingState],
   );
+
+  const handleDoneItem = useCallback(() => {
+    commitActiveText();
+    setActiveImageState(null);
+  }, [commitActiveText, setActiveImageState]);
+
+  const handleCanvasPointerDown = useCallback(() => {
+    if (activeImageRef.current) setActiveImageState(null);
+  }, [setActiveImageState]);
 
   const handleTransformCommit = useCallback(
     (pageId: string, before: PageItem, after: PageItem) => {
@@ -229,7 +260,14 @@ export function NotebookCanvas({
         }
         return;
       }
-      doc.applyItems(itemChange(pageId, doc.getItems(pageId), [before.id], [after]));
+      const list = doc.getItems(pageId);
+      const idx = list.findIndex((x) => x.id === after.id);
+      doc.record({
+        kind: "items",
+        pageId,
+        removed: [{ index: idx >= 0 ? idx : list.length, item: before }],
+        added: [{ ...after }],
+      });
     },
     [doc],
   );
@@ -263,10 +301,10 @@ export function NotebookCanvas({
 
   // the engine reads the tool on each stroke; keep the latest without rebuilding it
   const toolRef = useRef(tool);
-  const cbRef = useRef({ onCurrentPage, onSelection, onToolWheel, handleTextTap });
+  const cbRef = useRef({ onCurrentPage, onSelection, onToolWheel, handleTextTap, handleCanvasPointerDown });
   useEffect(() => {
     toolRef.current = tool;
-    cbRef.current = { onCurrentPage, onSelection, onToolWheel, handleTextTap };
+    cbRef.current = { onCurrentPage, onSelection, onToolWheel, handleTextTap, handleCanvasPointerDown };
   });
 
   useEffect(() => {
@@ -284,6 +322,7 @@ export function NotebookCanvas({
         onSelection: (s) => cbRef.current.onSelection(s),
         onToolWheel: (pt) => cbRef.current.onToolWheel?.(pt),
         onTextTap: (pageId, pt) => cbRef.current.handleTextTap(pageId, pt),
+        onCanvasPointerDown: () => cbRef.current.handleCanvasPointerDown(),
       },
       () => toolRef.current,
     );
@@ -321,10 +360,12 @@ export function NotebookCanvas({
     () => ({
       undo: () => {
         if (editingRef.current) commitActiveText();
+        setActiveImageState(null);
         engine?.undo();
       },
       redo: () => {
         if (editingRef.current) commitActiveText();
+        setActiveImageState(null);
         engine?.redo();
       },
       scrollToPage: (id) => engine?.scrollToPage(id),
@@ -335,8 +376,14 @@ export function NotebookCanvas({
       clearSelection: () => engine?.clearSelection(),
       styleActiveText,
       commitActiveText,
+      selectImage: (pageId, itemId) => {
+        commitActiveText();
+        engine?.clearSelection();
+        setActiveImageState({ pageId, itemId });
+      },
+      pageAtClient: (x, y) => engine?.pageAtClient(x, y) ?? null,
     }),
-    [engine, commitActiveText, styleActiveText],
+    [engine, commitActiveText, setActiveImageState, styleActiveText],
   );
 
   const byId = useMemo(() => new Map(pages.map((p) => [p.id, p])), [pages]);
@@ -355,6 +402,12 @@ export function NotebookCanvas({
       <div ref={stack} className="absolute left-0 top-0 origin-top-left" style={{ width: width * renderScale, height: height * renderScale }}>
         {rects.map((r) => {
           const page = byId.get(r.id);
+          const activeId =
+            editing?.pageId === r.id
+              ? editing.itemId
+              : activeImage?.pageId === r.id
+                ? activeImage.itemId
+                : null;
           return page ? (
             <InkPage
               key={r.id}
@@ -365,11 +418,12 @@ export function NotebookCanvas({
               renderScale={renderScale}
               engine={engine}
               pdfStore={pdfStore}
+              imageStore={imageStore}
               itemsInteractive={itemsInteractive}
-              activeItemId={editing?.pageId === r.id ? editing.itemId : null}
+              activeItemId={activeId}
               onActivateItem={handleActivateItem}
               onDeleteItem={handleDeleteItem}
-              onDoneItem={commitActiveText}
+              onDoneItem={handleDoneItem}
               onTransformCommit={handleTransformCommit}
             />
           ) : null;

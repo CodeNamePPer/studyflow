@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, FileUp, Layers, Plus, Share, SlidersHorizontal, X } from "lucide-react";
+import { ArrowLeft, FileUp, ImagePlus, Layers, Plus, Share, SlidersHorizontal, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { SaveIndicator } from "@/components/notes/parts";
 import { Button } from "@/components/ui/Button";
 import { getRepository } from "@/lib/data";
 import { useT } from "@/lib/i18n/useT";
-import type { TextBoxItem } from "@/lib/ink/items";
+import { fitImageOnPage, type ImageItem, type TextBoxItem } from "@/lib/ink/items";
 import { inkId } from "@/lib/ink/model";
 import type { Note, PdfAsset, Universe } from "@/lib/types";
 import { useSettings } from "@/store/useSettings";
@@ -16,6 +16,7 @@ import { useUniverseStore } from "@/store/useUniverseStore";
 import { type ToolState } from "./engine/InkEngine";
 import { NotebookDoc, type SaveState } from "./engine/NotebookDoc";
 import { ExportDialog } from "./export/ExportDialog";
+import { ImageStore, prepareImageForNotebook } from "./image/imageStore";
 import { NotebookCanvas, type CanvasApi } from "./NotebookCanvas";
 import { PageSorter } from "./PageSorter";
 import { PaperPickerDialog, PaperPreviewIcon, templateLabel } from "./PaperPicker";
@@ -41,14 +42,15 @@ interface Props {
 
 export function NotebookView({ note, space, details }: Props) {
   const t = useT();
-  const [loaded, setLoaded] = useState<{ noteId: string; doc: NotebookDoc; pdfStore: PdfStore } | null>(null);
+  const [loaded, setLoaded] = useState<{ noteId: string; doc: NotebookDoc; pdfStore: PdfStore; imageStore: ImageStore } | null>(null);
 
   // React Activity keeps visited pages mounted while hidden and runs effect cleanups,
-  // so rebuild both NotebookDoc and PdfStore inside the effect when shown again.
+  // so rebuild NotebookDoc, PdfStore and ImageStore inside the effect when shown again.
   useEffect(() => {
     let active = true;
     let loadedDoc: NotebookDoc | null = null;
     const store = new PdfStore();
+    const imgStore = new ImageStore();
     void NotebookDoc.load(note.id)
       .then((doc) => {
         if (!active) {
@@ -56,7 +58,7 @@ export function NotebookView({ note, space, details }: Props) {
           return;
         }
         loadedDoc = doc;
-        setLoaded({ noteId: note.id, doc, pdfStore: store });
+        setLoaded({ noteId: note.id, doc, pdfStore: store, imageStore: imgStore });
       })
       .catch((e) => {
         console.error("Notebook load failed", e);
@@ -65,6 +67,7 @@ export function NotebookView({ note, space, details }: Props) {
     return () => {
       active = false;
       store.dispose();
+      imgStore.dispose();
       void loadedDoc?.dispose();
       setLoaded(null);
     };
@@ -78,7 +81,17 @@ export function NotebookView({ note, space, details }: Props) {
     );
   }
 
-  return <NotebookWorkspace key={note.id} note={note} space={space} details={details} doc={loaded.doc} pdfStore={loaded.pdfStore} />;
+  return (
+    <NotebookWorkspace
+      key={note.id}
+      note={note}
+      space={space}
+      details={details}
+      doc={loaded.doc}
+      pdfStore={loaded.pdfStore}
+      imageStore={loaded.imageStore}
+    />
+  );
 }
 
 function NotebookWorkspace({
@@ -87,7 +100,8 @@ function NotebookWorkspace({
   details,
   doc,
   pdfStore,
-}: Props & { doc: NotebookDoc; pdfStore: PdfStore }) {
+  imageStore,
+}: Props & { doc: NotebookDoc; pdfStore: PdfStore; imageStore: ImageStore }) {
   const t = useT();
   useSyncExternalStore(doc.subscribe, doc.getVersion);
   const updateNote = useUniverseStore((s) => s.updateNote);
@@ -109,6 +123,8 @@ function NotebookWorkspace({
 
   const canvas = useRef<CanvasApi>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const imgFileRef = useRef<HTMLInputElement>(null);
+  const [draggingImage, setDraggingImage] = useState(false);
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -226,6 +242,61 @@ function NotebookWorkspace({
     [doc, t],
   );
 
+  const insertImage = useCallback(
+    async (file: Blob, dropClient?: { x: number; y: number }) => {
+      try {
+        const prepared = await prepareImageForNotebook(file);
+        if (!mountedRef.current) return;
+        const hit = dropClient ? canvas.current?.pageAtClient(dropClient.x, dropClient.y) : null;
+        const page = (hit ? doc.page(hit.pageId) : undefined) ?? (currentPageRef.current ? doc.page(currentPageRef.current) : undefined) ?? doc.pages[0];
+        if (!page) return;
+        const imageId = inkId();
+        imageStore.prime(imageId, prepared.blob);
+        await getRepository().putImage(imageId, doc.noteId, prepared.blob);
+        if (!mountedRef.current) return;
+        const fit = fitImageOnPage(prepared.width, prepared.height, page.width, page.height, hit?.pt);
+        const item: ImageItem = {
+          id: inkId(),
+          kind: "image",
+          imageId,
+          mime: prepared.mime,
+          aspect: fit.aspect,
+          x: fit.x,
+          y: fit.y,
+          w: fit.w,
+          h: fit.h,
+        };
+        doc.applyItems({ kind: "items", pageId: page.id, removed: [], added: [item] });
+        canvas.current?.selectImage(page.id, item.id);
+      } catch (e) {
+        console.error("Image insert failed", e);
+        toast(t("Couldn’t load that image."), "error");
+      }
+    },
+    [doc, imageStore, t],
+  );
+
+  // Paste image from clipboard onto the current page
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if (isTyping(e.target) || document.querySelector("[role=dialog]")) return;
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const it of items) {
+        if (it.kind === "file" && it.type.startsWith("image/")) {
+          const f = it.getAsFile();
+          if (f) {
+            e.preventDefault();
+            void insertImage(f);
+            return;
+          }
+        }
+      }
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [insertImage]);
+
   // Pick up any PDF file queued from the Notes list when creating a notebook from PDF
   useEffect(() => {
     const file = pendingPdfImports.get(doc.noteId);
@@ -303,6 +374,27 @@ function NotebookWorkspace({
           <Button
             size="sm"
             variant="ghost"
+            onClick={() => imgFileRef.current?.click()}
+            title={t("Insert image")}
+            aria-label={t("Insert image")}
+          >
+            <ImagePlus size={16} strokeWidth={2} />
+            <span className="hidden md:inline">{t("Insert image")}</span>
+          </Button>
+          <input
+            ref={imgFileRef}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void insertImage(f);
+              e.target.value = "";
+            }}
+          />
+          <Button
+            size="sm"
+            variant="ghost"
             disabled={!!importing}
             onClick={() => fileRef.current?.click()}
             title={t("Import PDF")}
@@ -361,12 +453,34 @@ function NotebookWorkspace({
       </header>
 
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        <div className="relative min-w-0 flex-1">
+        <div
+          className="relative min-w-0 flex-1"
+          onDragOver={(e) => {
+            if ([...e.dataTransfer.items].some((it) => it.kind === "file" && it.type.startsWith("image/"))) {
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "copy";
+              if (!draggingImage) setDraggingImage(true);
+            }
+          }}
+          onDragLeave={(e) => {
+            if (e.currentTarget === e.target || !e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              setDraggingImage(false);
+            }
+          }}
+          onDrop={(e) => {
+            setDraggingImage(false);
+            const img = [...e.dataTransfer.files].find((f) => f.type.startsWith("image/"));
+            if (!img) return;
+            e.preventDefault();
+            void insertImage(img, { x: e.clientX, y: e.clientY });
+          }}
+        >
           <NotebookCanvas
             ref={canvas}
             doc={doc}
             pages={doc.pages}
             pdfStore={pdfStore}
+            imageStore={imageStore}
             tool={tool}
             textColor={ink.textColor}
             textSize={ink.textSize}
@@ -376,6 +490,11 @@ function NotebookWorkspace({
             onToolWheel={setWheelAt}
             onActiveText={setActiveText}
           />
+          {draggingImage && (
+            <div className="pointer-events-none absolute inset-3 z-40 flex items-center justify-center rounded-2xl border-2 border-dashed border-[#3e63dd] bg-paper/75 backdrop-blur-[1px]">
+              <p className="rounded-lg bg-paper px-4 py-2 text-sm font-semibold text-ink shadow-md">{t("Drop image to insert")}</p>
+            </div>
+          )}
           <div className="pointer-events-none absolute inset-2 z-10 flex items-start justify-center">
             <Toolbar
               canUndo={doc.canUndo}

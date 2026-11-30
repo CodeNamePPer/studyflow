@@ -2,7 +2,7 @@
 
 import { getRepository } from "@/lib/data";
 import { exportFileName, outlineSvgPath, paperRulings, parseColor, pdfMapper, pdfRectPlacement, type PdfMapper } from "@/lib/ink/export";
-import { TEXT_LINE_HEIGHT, TEXT_PAD_X, TEXT_PAD_Y, type PageItem, type TextBoxItem } from "@/lib/ink/items";
+import { TEXT_LINE_HEIGHT, TEXT_PAD_X, TEXT_PAD_Y, type ImageItem, type PageItem, type TextBoxItem } from "@/lib/ink/items";
 import { HIGHLIGHTER_ALPHA, type InkStroke } from "@/lib/ink/model";
 import { hasPressure, strokeOutline } from "@/lib/ink/stroke";
 import type { NotebookPage } from "@/lib/types";
@@ -154,6 +154,86 @@ async function renderTextBoxPng(item: TextBoxItem, fontFamily: string): Promise<
   return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
 }
 
+function loadHtmlImage(blob: Blob): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve(img);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(null);
+    };
+    img.src = url;
+  });
+}
+
+async function blobToPngBytes(blob: Blob): Promise<Uint8Array | null> {
+  const img = await loadHtmlImage(blob);
+  if (!img) return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = img.naturalWidth || 1;
+  canvas.height = img.naturalHeight || 1;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.drawImage(img, 0, 0);
+  const png = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/png"));
+  canvas.width = 0;
+  canvas.height = 0;
+  return png ? new Uint8Array(await png.arrayBuffer()) : null;
+}
+
+async function drawImagesPdf(lib: PdfLib, out: PDFDocumentT, page: PDFPageT, items: PageItem[], map: PdfMapper) {
+  for (const item of items) {
+    if (item.kind !== "image") continue;
+    const blob = await getRepository().getImageBlob(item.imageId);
+    if (!blob) continue;
+    let embedded: Awaited<ReturnType<PDFDocumentT["embedPng"]>> | null = null;
+    try {
+      const mime = blob.type || item.mime;
+      if (mime === "image/jpeg") {
+        embedded = await out.embedJpg(await blob.arrayBuffer());
+      } else if (mime === "image/png") {
+        embedded = await out.embedPng(await blob.arrayBuffer());
+      } else {
+        // pdf-lib natively embeds JPEG/PNG; rasterize WebP to PNG cleanly
+        const png = await blobToPngBytes(blob);
+        if (png) embedded = await out.embedPng(png);
+      }
+    } catch (e) {
+      console.error("Export: couldn't embed image", e);
+    }
+    if (!embedded) continue;
+    const pos = pdfRectPlacement(item.x, item.y, item.w, item.h, item.rotation ?? 0, map);
+    page.drawImage(embedded, {
+      x: pos.x,
+      y: pos.y,
+      width: item.w,
+      height: item.h,
+      rotate: pos.rotateDeg ? lib.degrees(pos.rotateDeg) : undefined,
+    });
+  }
+}
+
+async function paintImageCanvas(ctx: CanvasRenderingContext2D, item: ImageItem) {
+  const blob = await getRepository().getImageBlob(item.imageId);
+  if (!blob) return;
+  const img = await loadHtmlImage(blob);
+  if (!img) return;
+  ctx.save();
+  const cx = item.x + item.w / 2;
+  const cy = item.y + item.h / 2;
+  if (item.rotation) {
+    ctx.translate(cx, cy);
+    ctx.rotate(item.rotation);
+    ctx.translate(-cx, -cy);
+  }
+  ctx.drawImage(img, item.x, item.y, item.w, item.h);
+  ctx.restore();
+}
+
 async function drawItemsPdf(lib: PdfLib, out: PDFDocumentT, page: PDFPageT, items: PageItem[], map: PdfMapper, fontFamily: string) {
   for (const item of items) {
     if (item.kind !== "text" || !item.text.trim()) continue;
@@ -234,6 +314,7 @@ export async function exportNotebookPdf(doc: NotebookDoc, title: string, onProgr
       if (!page) [page] = await out.copyPages(src, [pdfIdx]);
       out.addPage(page);
       const map = pdfMapper(visibleBox(page), page.getRotation().angle);
+      await drawImagesPdf(lib, out, page, items, map);
       drawInk(lib, page, strokes, map);
       await drawItemsPdf(lib, out, page, items, map, fontFamily);
     } else {
@@ -242,6 +323,7 @@ export async function exportNotebookPdf(doc: NotebookDoc, title: string, onProgr
       if (p.pdfId) page.drawRectangle({ x: 0, y: 0, width: p.width, height: p.height, color: lib.rgb(1, 1, 1) });
       else drawPaper(lib, page, p);
       const map: PdfMapper = (x, y) => [x, p.height - y];
+      await drawImagesPdf(lib, out, page, items, map);
       drawInk(lib, page, strokes, map);
       await drawItemsPdf(lib, out, page, items, map, fontFamily);
     }
@@ -314,9 +396,13 @@ export async function exportPagePng(doc: NotebookDoc, pageId: string, store: Pdf
       under.height = 0;
     }
   }
+  const pageItems = doc.getItems(pageId);
+  for (const item of pageItems) {
+    if (item.kind === "image") await paintImageCanvas(ctx, item);
+  }
   paintStrokes(ctx, doc.getStrokes(pageId));
   const fontFamily = bodyFontFamily();
-  for (const item of doc.getItems(pageId)) {
+  for (const item of pageItems) {
     if (item.kind === "text") paintTextBox(ctx, item, fontFamily);
   }
   const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/png"));

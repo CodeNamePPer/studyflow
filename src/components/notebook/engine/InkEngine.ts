@@ -53,6 +53,7 @@ export interface EngineCallbacks {
   onSelection: (sel: { count: number } | null) => void;
   onToolWheel?: (pt: { x: number; y: number; vw: number; vh: number }) => void;
   onTextTap?: (pageId: string, pt: Pt) => void;
+  onCanvasPointerDown?: () => void;
 }
 
 export const PAGE_GAP = 24;
@@ -451,6 +452,16 @@ export class InkEngine {
     return this.rects.find((r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h);
   }
 
+  /** Page and page-point coordinates under a client (viewport) coordinate, if over a page. */
+  pageAtClient(clientX: number, clientY: number): { pageId: string; pt: Pt } | null {
+    const r = this.viewport.getBoundingClientRect();
+    this.vpLeft = r.left;
+    this.vpTop = r.top;
+    const at = this.toStack(clientX, clientY);
+    const rect = this.rectAt(at);
+    return rect ? { pageId: rect.id, pt: { x: at.x - rect.x, y: at.y - rect.y } } : null;
+  }
+
   /* ---------- page canvases ---------- */
 
   attachPage(id: string, canvas: HTMLCanvasElement, k: number) {
@@ -617,6 +628,7 @@ export class InkEngine {
 
   private onDown = (e: PointerEvent) => {
     if (isItemTarget(e.target)) return;
+    this.cb.onCanvasPointerDown?.();
     const r = this.viewport.getBoundingClientRect();
     this.vpLeft = r.left;
     this.vpTop = r.top;
