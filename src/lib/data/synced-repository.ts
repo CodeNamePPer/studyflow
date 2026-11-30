@@ -277,13 +277,39 @@ export function createSyncedRepository(
     for (const id of pdfIds) {
       const file = (await db.pdfBlobs.get(id))?.blob;
       if (!file) continue; // deleted before it was sent
-      const { error } = await bucket.upload(pdfPath(userId, id), file, { upsert: true, contentType: "application/pdf" });
+      // Send raw bytes, not the Blob: supabase-js wraps Blobs in FormData, and Safari sends
+      // an empty body for Blobs read back from IndexedDB ("No content provided", 400).
+      const bytes = await file.arrayBuffer();
+      if (!bytes.byteLength) return { message: "PDF file is empty on this device" };
+      const { error } = await bucket.upload(pdfPath(userId, id), bytes, { upsert: true, contentType: "application/pdf" });
       if (error) {
         if (isNetworkError(error)) throw error;
         return error;
       }
     }
     return null;
+  };
+
+  /**
+   * PDFs this device has the file for but the server doesn't (an earlier upload was rejected
+   * or lost): queue them again so other devices can download them. Checked once per pdf per session.
+   */
+  const checkedUploads = new Set<string>();
+  const reuploadMissing = async (pdfIds: string[]) => {
+    try {
+      const ids = pdfIds.filter((id) => !checkedUploads.has(id));
+      if (!ids.length || !navigator.onLine) return;
+      const local = (await db.pdfBlobs.bulkGet(ids)).filter((b) => b?.blob?.size).map((b) => b!.id);
+      if (!local.length) return;
+      const { data, error } = await sb.storage.from(PDF_BUCKET).list(userId, { limit: 1000, search: "" });
+      if (error) return;
+      const onServer = new Set((data ?? []).map((o) => o.name));
+      for (const id of ids) checkedUploads.add(id);
+      const missing = local.filter((id) => !onServer.has(`${id}.pdf`));
+      if (missing.length) await enqueue({ table: "storage", op: "upload", ids: missing });
+    } catch (e) {
+      console.warn("PDF upload check failed:", e);
+    }
   };
 
   /** Image file uploads and removals. Network failures throw (the op stays queued); other errors are returned. */
@@ -361,6 +387,8 @@ export function createSyncedRepository(
           await db.pdfBlobs.bulkDelete(orphanPdfs);
         });
         useAuth.getState().set({ sync: "idle" });
+        // files this device imported but the server never got (any notebook, not just the open one)
+        void reuploadMissing((await db.pdfBlobs.toCollection().primaryKeys()) as string[]);
       } catch (e) {
         console.warn("Using cached data:", e);
         useAuth.getState().set({ sync: isNetworkError(e) ? "offline" : "error" });
@@ -670,11 +698,15 @@ export function createSyncedRepository(
         console.warn("Using cached PDF list:", e);
       }
       const rows = await db.pdfAssets.where("noteId").equals(noteId).toArray();
+      void reuploadMissing(rows.map((a) => a.id));
       return rows.map((a) => normalizePdfAsset(a as unknown as Record<string, unknown>));
     },
     async putPdf(asset, file) {
+      // store a copy of the bytes, not the picked File: Safari keeps Files in IndexedDB as
+      // references that can read back empty later
+      const blob = new Blob([await file.arrayBuffer()], { type: "application/pdf" });
       await db.transaction("rw", db.pdfAssets, db.pdfBlobs, async () => {
-        await db.pdfBlobs.put({ id: asset.id, blob: file });
+        await db.pdfBlobs.put({ id: asset.id, blob });
         await db.pdfAssets.put(asset);
       });
       // the file first, so another device never sees a PDF it can't download yet
