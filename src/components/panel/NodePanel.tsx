@@ -34,7 +34,7 @@ import { tr, useT } from "@/lib/i18n/useT";
 
 const NoteEditor = dynamic(() => import("./NoteEditor"), {
   ssr: false,
-  loading: () => <p className="py-6 text-sm font-medium text-ink/50">{tr("Opening page…")}</p>,
+  loading: () => <p className="py-6 text-sm font-medium text-muted">{tr("Opening page…")}</p>,
 });
 
 const CHOICES: { status: TaskStatus; label: string; active: string }[] = [
@@ -183,7 +183,7 @@ export function NodePanel({
                   <ColorPicker value={node.color} colors={TASK_COLORS} custom onChange={(color) => updateNode(node.id, { color })} />
                   <p className="text-xs font-semibold">{t("Card shape")}</p>
                   <ShapePicker value={node.shape} allowDefault onChange={(shape) => updateNode(node.id, { shape })} />
-                  <p className="text-[11px] text-ink/55">{t("Default follows Settings ({shape}).", { shape: defaultShape })}</p>
+                  <p className="text-[11px] text-muted">{t("Default follows Settings ({shape}).", { shape: defaultShape })}</p>
                 </>
               )}
             </motion.section>
@@ -217,7 +217,7 @@ export function NodePanel({
                     disabled={blocked && c.status !== "todo"}
                     onClick={() => !active && updateNode(node.id, { status: c.status })}
                     className={`rounded-md border border-line px-1 py-2.5 text-sm font-semibold transition disabled:opacity-35 ${
-                      active ? `${c.active} border-transparent` : "bg-paper text-ink/55 hover:text-ink"
+                      active ? `${c.active} border-transparent` : "bg-paper text-muted hover:text-ink"
                     }`}
                   >
                     {t(c.label)}
@@ -264,11 +264,11 @@ export function NodePanel({
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <label className="col-span-2 space-y-1">
-                  <span className="text-[11px] font-medium text-ink/60">{t("Date")}</span>
+                  <span className="text-[11px] font-medium text-muted">{t("Date")}</span>
                   <input type="date" value={node.date ?? ""} onChange={(e) => setDate(e.target.value || null)} className={`${inputClass} min-w-0 px-2 text-sm`} />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-[11px] font-medium text-ink/60">{t("Start")}</span>
+                  <span className="text-[11px] font-medium text-muted">{t("Start")}</span>
                   <input
                     type="time"
                     step={300}
@@ -279,7 +279,7 @@ export function NodePanel({
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-[11px] font-medium text-ink/60">{t("End")}</span>
+                  <span className="text-[11px] font-medium text-muted">{t("End")}</span>
                   <input
                     type="time"
                     step={300}
@@ -293,7 +293,7 @@ export function NodePanel({
               </div>
               {node.date &&
                 (gConnected && google.autoSync ? (
-                  <p className="flex items-center gap-1.5 text-xs font-medium text-ink/60">
+                  <p className="flex items-center gap-1.5 text-xs font-medium text-muted">
                     <CalendarCheck2 size={14} /> {node.gcalEventId ? t("In your Google Calendar") : t("Adding to Google Calendar…")}
                   </p>
                 ) : (

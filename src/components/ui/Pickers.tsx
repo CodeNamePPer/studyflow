@@ -154,7 +154,7 @@ export function Toggle({
     <label className="flex cursor-pointer items-start justify-between gap-4 py-1">
       <span>
         <span className="block text-sm font-medium">{label}</span>
-        {hint && <span className="block text-xs leading-snug text-ink/60">{hint}</span>}
+        {hint && <span className="block text-xs leading-snug text-muted">{hint}</span>}
       </span>
       <span className="relative mt-0.5 shrink-0">
         <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />

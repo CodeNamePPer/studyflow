@@ -344,7 +344,7 @@ export const TH: Record<string, string> = {
   "Save and connect": "บันทึกและเชื่อมต่อ",
   "Save changes": "บันทึกการแก้ไข",
   "Save to": "บันทึกไว้ใน",
-  "Saved only in this browser and sent only to this app’s own server.": "บันทึกไว้ในเบราว์เซอร์นี้เท่านั้น และส่งผ่านเซิร์ฟเวอร์ของแอปนี้โดยตรง",
+  "Kept only until you close this tab, and sent only to this app’s own server.": "เก็บไว้จนกว่าจะปิดแท็บนี้เท่านั้น และส่งผ่านเซิร์ฟเวอร์ของแอปนี้โดยตรง",
   "Saving your latest changes…": "กำลังบันทึกการเปลี่ยนแปลงล่าสุด…",
   "Saving…": "กำลังบันทึก…",
   "Search": "ค้นหา",

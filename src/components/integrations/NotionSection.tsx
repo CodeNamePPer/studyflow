@@ -57,7 +57,7 @@ export function NotionSection() {
         <NotionMark />
         <div className="min-w-0 flex-1">
           <h3 className="text-base font-semibold">{t("Notion")}</h3>
-          <p className="text-xs text-ink/60">{t("Import a Notion database as tasks. Importing again updates them instead of duplicating.")}</p>
+          <p className="text-xs text-muted">{t("Import a Notion database as tasks. Importing again updates them instead of duplicating.")}</p>
         </div>
         <span className={`h-3 w-3 rounded-full border border-line ${token ? "bg-[#22b573]" : "bg-tone"}`} aria-hidden />
       </header>
@@ -75,7 +75,7 @@ export function NotionSection() {
               onChange={(e) => setDraftToken(e.target.value)}
               className={`${inputClass} font-mono text-xs`}
             />
-            <span className="block text-[11px] text-ink/55">{t("Saved only in this browser and sent only to this app’s own server.")}</span>
+            <span className="block text-[11px] text-muted">{t("Kept only until you close this tab, and sent only to this app’s own server.")}</span>
           </label>
           <button type="button" onClick={() => setShowHelp((v) => !v)} className="flex items-center gap-1 text-xs font-medium underline underline-offset-2">
             {t("Where do I find it?")} <ChevronDown size={14} className={showHelp ? "rotate-180" : ""} />
@@ -134,7 +134,7 @@ export function NotionSection() {
                   >
                     <Icon name="database" size={16} />
                     <span className="truncate">{s.title}</span>
-                    <span className="ml-auto shrink-0 text-xs font-medium text-ink/50">{t("{n} columns", { n: s.properties.length })}</span>
+                    <span className="ml-auto shrink-0 text-xs font-medium text-muted">{t("{n} columns", { n: s.properties.length })}</span>
                   </button>
                 </li>
               ))}

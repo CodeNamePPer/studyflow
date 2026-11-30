@@ -36,6 +36,7 @@ export interface Settings {
   calendarView: CalendarViewId;
   calendarFilters: CalendarFilterSettings;
   google: { clientId: string; calendarId: string; autoSync: boolean };
+  /** Notion integration secret: kept for this browser session only (sessionStorage), never in localStorage */
   notionToken: string;
   /** shows Subjects, semesters, classes and exams; off = projects only */
   studentMode: boolean;
@@ -116,6 +117,39 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 export const SETTINGS_KEY = "todo-universe:settings";
+const NOTION_TOKEN_KEY = "todo-universe:notion-token";
+
+function sessionToken(): string {
+  try {
+    return sessionStorage.getItem(NOTION_TOKEN_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function saveSessionToken(token: string) {
+  try {
+    if (token) sessionStorage.setItem(NOTION_TOKEN_KEY, token);
+    else sessionStorage.removeItem(NOTION_TOKEN_KEY);
+  } catch {
+    /* storage blocked: the token lives in memory until the tab closes */
+  }
+}
+
+/** Older versions saved the Notion secret with the other settings in localStorage: take it out of there. */
+function dropLegacyToken() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw) as { state?: Record<string, unknown> };
+    if (saved.state && "notionToken" in saved.state) {
+      delete saved.state.notionToken;
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(saved));
+    }
+  } catch {
+    /* unreadable settings are replaced on the next save */
+  }
+}
 
 interface SettingsState extends Settings {
   set: (patch: Partial<Settings>) => void;
@@ -127,7 +161,10 @@ export const useSettings = create<SettingsState>()(
   persist(
     (set, get) => ({
       ...DEFAULT_SETTINGS,
-      set: (patch) => set(patch),
+      set: (patch) => {
+        if (patch.notionToken !== undefined) saveSessionToken(patch.notionToken);
+        set(patch);
+      },
       setGoogle: (patch) => set({ google: { ...get().google, ...patch } }),
       reset: () => set({ ...DEFAULT_SETTINGS, google: get().google, notionToken: get().notionToken, language: get().language }),
     }),
@@ -141,13 +178,19 @@ export const useSettings = create<SettingsState>()(
         delete out.set;
         delete out.setGoogle;
         delete out.reset;
+        delete out.notionToken;
         return out as Settings;
       },
       merge: (persisted, current) => {
-        const p = (persisted ?? {}) as Partial<Settings>;
+        const { notionToken: legacyToken, ...p } = (persisted ?? {}) as Partial<Settings>;
+        if (typeof legacyToken === "string") {
+          if (legacyToken && !sessionToken()) saveSessionToken(legacyToken);
+          dropLegacyToken();
+        }
         return {
           ...current,
           ...p,
+          notionToken: sessionToken(),
           // settings saved by the manga-era app use other theme/accent values
           theme: normalizeTheme(p.theme),
           accent: normalizeHighlighter(p.accent),
