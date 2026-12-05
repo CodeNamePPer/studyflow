@@ -252,8 +252,8 @@ export const InkEdge = memo(function InkEdge(props: EdgeProps<InkFlowEdge>) {
   const staticIndicatorClass = flowPaused ? undefined : "diagram-flow-static-indicator";
 
   const renderCssPackets = (reverse: boolean, key: string) => {
-    const cls = reverse ? "edge-flow-packets-reverse" : "edge-flow-packets-forward";
-    const style = { "--flow-dur": `${packetDur}s` } as CSSProperties;
+    const cls = `diagram-flow-anim ${reverse ? "edge-flow-packets-reverse" : "edge-flow-packets-forward"}`;
+    const style: CSSProperties = { animationDuration: `${packetDur}s` };
     return (
       <g key={key} className="diagram-flow-packet" pointerEvents="none">
         <path
@@ -261,6 +261,8 @@ export const InkEdge = memo(function InkEdge(props: EdgeProps<InkFlowEdge>) {
           fill="none"
           stroke={packetStroke}
           strokeWidth={7.4}
+          strokeDasharray="0.1 25.9"
+          strokeLinecap="round"
           className={cls}
           style={style}
         />
@@ -269,6 +271,8 @@ export const InkEdge = memo(function InkEdge(props: EdgeProps<InkFlowEdge>) {
           fill="none"
           stroke={packetFill}
           strokeWidth={4.8}
+          strokeDasharray="0.1 25.9"
+          strokeLinecap="round"
           className={cls}
           style={style}
         />
@@ -277,8 +281,8 @@ export const InkEdge = memo(function InkEdge(props: EdgeProps<InkFlowEdge>) {
   };
 
   const renderCssPulse = (reverse: boolean, key: string) => {
-    const cls = reverse ? "edge-flow-pulse-reverse" : "edge-flow-pulse-forward";
-    const style = { "--flow-dur": `${pulseDur}s` } as CSSProperties;
+    const cls = `diagram-flow-anim ${reverse ? "edge-flow-pulse-reverse" : "edge-flow-pulse-forward"}`;
+    const style: CSSProperties = { animationDuration: `${pulseDur}s` };
     return (
       <g key={key} className="diagram-flow-packet" pointerEvents="none">
         <path
@@ -286,6 +290,8 @@ export const InkEdge = memo(function InkEdge(props: EdgeProps<InkFlowEdge>) {
           fill="none"
           stroke={packetStroke}
           strokeWidth={5.6}
+          strokeDasharray="12 44"
+          strokeLinecap="round"
           className={cls}
           style={style}
         />
@@ -294,6 +300,8 @@ export const InkEdge = memo(function InkEdge(props: EdgeProps<InkFlowEdge>) {
           fill="none"
           stroke={packetFill}
           strokeWidth={3.4}
+          strokeDasharray="12 44"
+          strokeLinecap="round"
           className={cls}
           style={style}
         />
@@ -381,16 +389,14 @@ export const InkEdge = memo(function InkEdge(props: EdgeProps<InkFlowEdge>) {
                   stroke={isNeutralEdge ? "var(--ink)" : activeColor}
                   strokeWidth={Math.max(strokeWidth, 2)}
                   strokeOpacity={0.9}
-                  strokeDasharray={flowPaused ? "6 6" : undefined}
+                  strokeDasharray="6 6"
                   strokeLinecap="round"
                   className={
                     flowPaused
                       ? undefined
-                      : flowDirection === "reverse"
-                        ? "edge-flow-dash-reverse"
-                        : "edge-flow-dash-forward"
+                      : `diagram-flow-anim ${flowDirection === "reverse" ? "edge-flow-dash-reverse" : "edge-flow-dash-forward"}`
                   }
-                  style={{ "--flow-dur": `${dur}s` } as CSSProperties}
+                  style={flowPaused ? undefined : { animationDuration: `${dur}s` }}
                 />
                 {!flowPaused && flowDirection === "both" && renderCssPackets(true, "dash-rev")}
               </g>
