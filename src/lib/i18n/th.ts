@@ -910,4 +910,5 @@ export const TH: Record<string, string> = {
   "Reset preferences?": "รีเซ็ตการตั้งค่าเป็นค่าเริ่มต้นไหม?",
   "This restores appearance, task, and calendar settings to defaults. Your tasks and connections won’t be touched.": "การตั้งค่าหน้าตา งาน และปฏิทินจะกลับเป็นค่าเริ่มต้น โดยไม่กระทบงานและการเชื่อมต่อของคุณ",
   "Settings reset to defaults": "รีเซ็ตการตั้งค่าเป็นค่าเริ่มต้นแล้ว",
+  "Not connected": "ยังไม่เชื่อมต่อ",
 };
