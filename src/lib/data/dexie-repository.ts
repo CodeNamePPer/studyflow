@@ -2,6 +2,7 @@ import Dexie, { type EntityTable } from "dexie";
 import type { HistoryEntry } from "@/lib/history";
 import type { BackupFile, Note, NotebookPage, NoteTaskLink, PdfAsset, Semester, StudyEvent, TaskEdge, TaskNode, Universe } from "@/lib/types";
 import {
+  normalizeEdge,
   normalizeEvent,
   normalizeHistoryEntry,
   normalizeNode,
@@ -197,7 +198,8 @@ export const dexieRepository: Repository = {
 
   async listEdges(universeId) {
     const d = getDb();
-    return universeId ? d.edges.where("universeId").equals(universeId).toArray() : d.edges.toArray();
+    const rows = universeId ? await d.edges.where("universeId").equals(universeId).toArray() : await d.edges.toArray();
+    return rows.map((e) => normalizeEdge(e as unknown as Record<string, unknown>));
   },
   async putEdges(edges) {
     if (edges.length) await getDb().edges.bulkPut(edges);
@@ -346,6 +348,7 @@ export const dexieRepository: Repository = {
   async importAll(data: BackupFile, mode) {
     const d = getDb();
     const nodes = data.nodes.map((n) => normalizeNode(n as unknown as Record<string, unknown>));
+    const edges = (data.edges ?? []).map((e) => normalizeEdge(e as unknown as Record<string, unknown>));
     const universes = data.universes.map((u) => normalizeUniverse(u as unknown as Record<string, unknown>));
     const notes = (data.notes ?? []).map((n) => normalizeNote({ content: null, ...(n as unknown as Record<string, unknown>) }));
     const noteLinks = (data.noteLinks ?? []).map((l) => normalizeNoteLink(l as unknown as Record<string, unknown>));
@@ -370,7 +373,7 @@ export const dexieRepository: Repository = {
       }
       await d.universes.bulkPut(universes);
       await d.nodes.bulkPut(nodes);
-      await d.edges.bulkPut(data.edges);
+      await d.edges.bulkPut(edges);
       await d.semesters.bulkPut(data.semesters ?? []);
       await d.events.bulkPut(data.events ?? []);
       await d.notes.bulkPut(notes);

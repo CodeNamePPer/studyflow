@@ -33,6 +33,7 @@ import {
 } from "./mappers";
 import { emitNotebookRemote, IMAGE_BUCKET, imagePath, PDF_BUCKET, pdfPath } from "./notebook-events";
 import {
+  normalizeEdge,
   normalizeEvent,
   normalizeHistoryEntry,
   normalizeNode,
@@ -280,7 +281,13 @@ export function createSyncedRepository(
           if (error) {
             if (isNetworkError(error)) throw error;
             // the server rejected this change (e.g. a constraint). Keep the local copy, drop the request, carry on.
-            console.error("Sync rejected", first.table, first.op, error);
+            const pgErr = error as { message?: string; code?: string; details?: string; hint?: string };
+            console.error("Sync rejected", first.table, first.op, {
+              code: pgErr.code,
+              message: pgErr.message,
+              details: pgErr.details,
+              hint: pgErr.hint,
+            });
             if (!warnedError) toast(`One change couldn’t be saved to your account: ${error.message}`, "error");
             warnedError = true;
           }
@@ -606,7 +613,8 @@ export function createSyncedRepository(
 
     async listEdges(universeId) {
       await initialSync();
-      return universeId ? db.edges.where("universeId").equals(universeId).toArray() : db.edges.toArray();
+      const rows = universeId ? await db.edges.where("universeId").equals(universeId).toArray() : await db.edges.toArray();
+      return rows.map((e) => normalizeEdge(e as unknown as Record<string, unknown>));
     },
     async putEdges(edges) {
       if (!edges.length) return;
@@ -867,7 +875,8 @@ export function createSyncedRepository(
         await repo.putUniverse(known ? n : { ...n, semesterId: null });
       }
       await repo.putNodes(nodes.filter((n) => nodeIds.has(n.id)));
-      await repo.putEdges(data.edges.filter((e) => nodeIds.has(e.source) && nodeIds.has(e.target)));
+      const edges = (data.edges ?? []).map((e) => normalizeEdge(e as unknown as Record<string, unknown>));
+      await repo.putEdges(edges.filter((e) => nodeIds.has(e.source) && nodeIds.has(e.target)));
       await repo.putEvents((data.events ?? []).filter((e) => spaceIds.has(e.spaceId)));
       // notes of the imported spaces, plus notes not filed in any space
       const notes = (data.notes ?? [])

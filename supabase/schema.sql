@@ -13,9 +13,9 @@ create table public.universes (
 );
 
 create type public.task_status as enum ('todo', 'doing', 'done');
-create type public.node_kind as enum ('main', 'task');
+create type public.node_kind as enum ('main', 'task', 'shape', 'group', 'text');
 create type public.card_shape as enum ('rounded', 'sharp', 'pill', 'bubble');
-create type public.edge_kind as enum ('flow', 'group');
+create type public.edge_kind as enum ('flow', 'group', 'diagram');
 
 create table public.tasks (
   id            text primary key,
@@ -35,6 +35,7 @@ create table public.tasks (
   position_x    double precision not null default 0,
   position_y    double precision not null default 0,
   collapsed     boolean not null default false,
+  diagram       jsonb,                              -- DiagramNodeMeta for shape/group/text nodes
   gcal_event_id text,
   source        jsonb,                              -- {type: 'notion'|'gcal', id, url}
   created_at    timestamptz not null default now(),
@@ -46,13 +47,17 @@ create index on public.tasks (user_id, date);
 create unique index tasks_one_main on public.tasks (universe_id) where kind = 'main';
 
 create table public.task_links (
-  id          text primary key,
-  universe_id text not null references public.universes (id) on delete cascade,
-  user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
-  source      text not null references public.tasks (id) on delete cascade,
-  target      text not null references public.tasks (id) on delete cascade,
-  kind        public.edge_kind not null default 'flow',  -- flow = target waits for source
-  created_at  timestamptz not null default now(),
+  id            text primary key,
+  universe_id   text not null references public.universes (id) on delete cascade,
+  user_id       uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  source        text not null references public.tasks (id) on delete cascade,
+  target        text not null references public.tasks (id) on delete cascade,
+  kind          public.edge_kind not null default 'flow',  -- flow = target waits for source; diagram = freeform link
+  source_handle text check (source_handle is null or source_handle in ('top', 'right', 'bottom', 'left')),
+  target_handle text check (target_handle is null or target_handle in ('top', 'right', 'bottom', 'left')),
+  label         text not null default '' check (char_length(label) <= 80),
+  style         jsonb,                              -- {pathType, strokeStyle, color, markerStart, markerEnd, flowAnimation}
+  created_at    timestamptz not null default now(),
   unique (source, target),
   check (source <> target)
 );

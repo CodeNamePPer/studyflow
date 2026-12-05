@@ -1,9 +1,53 @@
 import type { PageItem } from "@/lib/ink/items";
 
 export type TaskStatus = "todo" | "doing" | "done";
-export type NodeKind = "main" | "task";
+export type NodeKind = "main" | "task" | "shape" | "group" | "text";
 export type TaskType = "task" | "assignment";
 export type CardShape = "rounded" | "sharp" | "pill" | "bubble";
+
+export type HandleSide = "top" | "right" | "bottom" | "left";
+
+export type DiagramShapeType =
+  | "rect"
+  | "rounded"
+  | "diamond"
+  | "stadium"
+  | "parallelogram"
+  | "cylinder"
+  | "circle"
+  | "hexagon"
+  | "document"
+  | "cloud"
+  | "sticky";
+
+export type StrokeStyle = "solid" | "dashed" | "dotted";
+
+export interface DiagramNodeMeta {
+  shapeType?: DiagramShapeType;
+  width?: number;
+  height?: number;
+  /** palette color id (e.g. "slate" | "sky" | "emerald" | "amber" | "violet" | "rose" | "") or hex */
+  fill?: string;
+  /** "" = default line/ink, or palette color id / hex */
+  stroke?: string;
+  strokeStyle?: StrokeStyle;
+  textAlign?: "left" | "center" | "right";
+  fontSize?: "sm" | "md" | "lg";
+  subtitle?: string;
+}
+
+export type EdgePathType = "bezier" | "straight" | "smoothstep" | "step";
+export type EdgeMarkerType = "none" | "arrow" | "arrowclosed";
+export type EdgeFlowStyle = "dots" | "dash" | "pulse";
+export type EdgeFlowDirection = "forward" | "reverse" | "both";
+export type EdgeFlowSpeed = "slow" | "normal" | "fast";
+
+export interface EdgeFlowAnimation {
+  enabled: boolean;
+  style: EdgeFlowStyle;
+  direction: EdgeFlowDirection;
+  speed: EdgeFlowSpeed;
+}
 
 export type SpaceType = "project" | "subject";
 
@@ -234,6 +278,7 @@ export interface TaskNode {
   links: TaskLink[];
   position: { x: number; y: number };
   collapsed: boolean;
+  diagram?: DiagramNodeMeta | null;
   gcalEventId: string | null;
   source: TaskSource | null;
   createdAt: string;
@@ -246,8 +291,18 @@ export interface TaskEdge {
   universeId: string;
   source: string;
   target: string;
-  /** flow = target waits for source to be done; group = just organizes (imports) */
-  kind?: "flow" | "group";
+  /** flow = target waits for source; group = import grouping; diagram = freeform flowchart/architecture link (non-blocking, loops allowed) */
+  kind?: "flow" | "group" | "diagram";
+  sourceHandle?: HandleSide | null;
+  targetHandle?: HandleSide | null;
+  /** inline edge label, e.g. "Yes", "HTTP POST", "JSON" */
+  label?: string;
+  pathType?: EdgePathType;
+  strokeStyle?: StrokeStyle;
+  color?: string;
+  markerStart?: EdgeMarkerType;
+  markerEnd?: EdgeMarkerType;
+  flowAnimation?: EdgeFlowAnimation | null;
   createdAt: string;
 }
 
