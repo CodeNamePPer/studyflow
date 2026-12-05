@@ -6,7 +6,8 @@ import { useCallback, useMemo, useState } from "react";
 import { UniverseDialog } from "@/components/gallery/UniverseDialog";
 import { NodePanel } from "@/components/panel/NodePanel";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { blockedSet, computeHidden, progressOf } from "@/lib/task-logic";
+import { getShapeSpec } from "@/lib/diagram/palette";
+import { blockedSet, computeHidden, isDiagramNode, progressOf } from "@/lib/task-logic";
 import type { TaskNode, Universe } from "@/lib/types";
 import { useSettings } from "@/store/useSettings";
 import { toast } from "@/store/useToast";
@@ -28,6 +29,7 @@ export interface WorkspaceApi {
   matches: (n: TaskNode) => boolean;
   selectedId: string | null;
   open: (id: string) => void;
+  clearSelection: () => void;
   addTask: (opts?: { parentId?: string; position?: { x: number; y: number }; patch?: Partial<TaskNode> }) => Promise<string>;
   requestDelete: (ids: string[]) => void;
 }
@@ -59,11 +61,20 @@ export function Workspace({ universe }: { universe: Universe }) {
 
   const q = search.trim().toLowerCase();
   const matches = useCallback(
-    (n: TaskNode) => n.kind === "main" || ((filter === "all" || n.status === filter) && (!q || n.title.toLowerCase().includes(q))),
+    (n: TaskNode) => {
+      if (n.kind === "main") return true;
+      if (isDiagramNode(n)) {
+        if (filter !== "all") return false;
+        if (!q) return true;
+        return n.title.toLowerCase().includes(q) || (n.diagram?.subtitle ?? "").toLowerCase().includes(q);
+      }
+      return (filter === "all" || n.status === filter) && (!q || n.title.toLowerCase().includes(q));
+    },
     [filter, q],
   );
 
   const open = useCallback((id: string) => setSelectedId(id), []);
+  const clearSelection = useCallback(() => setSelectedId(null), []);
 
   const addTask: WorkspaceApi["addTask"] = useCallback(
     async (opts = {}) => {
@@ -85,7 +96,8 @@ export function Workspace({ universe }: { universe: Universe }) {
   );
 
   const onAdd = useCallback(() => {
-    if (view === "tree" && selectedId && byId.has(selectedId)) return addTask({ parentId: selectedId });
+    const selected = selectedId ? byId.get(selectedId) : undefined;
+    if (view === "tree" && selected && !isDiagramNode(selected)) return addTask({ parentId: selected.id });
     if (view === "tree") {
       const p = rf.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
       return addTask({ position: { x: p.x - TASK_W / 2, y: p.y - 40 } });
@@ -95,15 +107,26 @@ export function Workspace({ universe }: { universe: Universe }) {
 
   const onSearchSubmit = useCallback(() => {
     const { hidden } = computeHidden(nodes, edges);
-    const hit = nodes.find((n) => n.kind === "task" && !hidden.has(n.id) && matches(n));
+    const hit =
+      nodes.find((n) => n.kind === "task" && !hidden.has(n.id) && matches(n)) ??
+      (view === "tree" ? nodes.find((n) => isDiagramNode(n) && !hidden.has(n.id) && matches(n)) : undefined);
     if (!hit) return toast(t("No task matches that search."));
-    if (view === "tree") rf.setCenter(hit.position.x + TASK_W / 2, hit.position.y + 50, { zoom: Math.max(rf.getZoom(), 0.85), duration: 550 });
+    if (view === "tree") {
+      const w = isDiagramNode(hit)
+        ? (hit.diagram?.width ?? getShapeSpec(hit.kind === "shape" ? hit.diagram?.shapeType : hit.kind).defaultWidth)
+        : TASK_W;
+      const h = isDiagramNode(hit)
+        ? (hit.diagram?.height ?? getShapeSpec(hit.kind === "shape" ? hit.diagram?.shapeType : hit.kind).defaultHeight)
+        : 100;
+      rf.setCenter(hit.position.x + w / 2, hit.position.y + h / 2, { zoom: Math.max(rf.getZoom(), 0.85), duration: 550 });
+    }
     setSelectedId(hit.id);
   }, [nodes, edges, matches, rf, view, t]);
 
-  const panelNode = selectedId ? byId.get(selectedId) : undefined;
+  const selectedNode = selectedId ? byId.get(selectedId) : undefined;
+  const panelNode = selectedNode && (selectedNode.kind === "main" || selectedNode.kind === "task") ? selectedNode : undefined;
 
-  const api: WorkspaceApi = { universe, nodes, edges, blocked, matches, selectedId, open, addTask, requestDelete };
+  const api: WorkspaceApi = { universe, nodes, edges, blocked, matches, selectedId, open, clearSelection, addTask, requestDelete };
 
   const toolbar = {
     universe,
@@ -130,7 +153,7 @@ export function Workspace({ universe }: { universe: Universe }) {
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={view}
-                className="absolute inset-0"
+                className="absolute inset-0 h-full w-full"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
