@@ -3,7 +3,7 @@
 import { ArrowLeft, ChevronDown, Loader2, NotebookText, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { inputClass, Segmented, Toggle } from "@/components/ui/Pickers";
+import { inputBaseClass, Segmented, Toggle } from "@/components/ui/Pickers";
 import { fetchRows, fetchSources, guessStatus, rowToTask, type NotionSource } from "@/lib/integrations/notion-client";
 import type { TaskStatus } from "@/lib/types";
 import { useSettings } from "@/store/useSettings";
@@ -17,8 +17,8 @@ const NONE = "";
 
 function NotionMark() {
   return (
-    <span className="grid h-10 w-10 place-items-center rounded-lg border border-line bg-paper text-ink">
-      <NotebookText size={20} strokeWidth={2} />
+    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[8px] border border-line bg-sunken text-ink">
+      <NotebookText size={18} strokeWidth={1.9} aria-hidden="true" />
     </span>
   );
 }
@@ -52,109 +52,138 @@ export function NotionSection() {
   };
 
   return (
-    <section className="rounded-xl border border-line p-4">
-      <header className="mb-3 flex items-center gap-3">
+    <section className="overflow-hidden rounded-[10px] border border-line bg-paper">
+      <header className="flex items-center gap-3 px-4 py-3.5">
         <NotionMark />
         <div className="min-w-0 flex-1">
-          <h3 className="text-base font-semibold">{t("Notion")}</h3>
-          <p className="text-xs text-muted">{t("Import a Notion database as tasks. Importing again updates them instead of duplicating.")}</p>
+          <h3 className="text-[14.5px] font-semibold leading-snug text-ink">{t("Notion")}</h3>
+          <p className="mt-0.5 text-[12.5px] leading-snug text-muted">
+            {t("Import a Notion database as tasks. Importing again updates them instead of duplicating.")}
+          </p>
         </div>
-        <span className={`h-3 w-3 rounded-full border border-line ${token ? "bg-[#22b573]" : "bg-tone"}`} aria-hidden />
+        {token ? (
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-success/15 px-2.5 py-0.5 text-[11.5px] font-medium text-ink ring-1 ring-inset ring-success/30">
+            <span className="h-1.5 w-1.5 rounded-full bg-success" aria-hidden="true" />
+            {t("Connected")}
+          </span>
+        ) : (
+          <span className="inline-flex shrink-0 items-center rounded-full bg-sunken px-2.5 py-0.5 text-[11.5px] font-medium text-muted">
+            {t("Not connected")}
+          </span>
+        )}
       </header>
 
-      {/* step 1: secret */}
-      {!sources && !source && (
-        <div className="space-y-3">
-          <label className="block space-y-1">
-            <span className="text-xs font-semibold">{t("Integration secret")}</span>
-            <input
-              type="password"
-              autoComplete="off"
-              value={draftToken}
-              placeholder={t("ntn_…")}
-              onChange={(e) => setDraftToken(e.target.value)}
-              className={`${inputClass} font-mono text-xs`}
-            />
-            <span className="block text-[11px] text-muted">{t("Kept only until you close this tab, and sent only to this app’s own server.")}</span>
-          </label>
-          <button type="button" onClick={() => setShowHelp((v) => !v)} className="flex items-center gap-1 text-xs font-medium underline underline-offset-2">
-            {t("Where do I find it?")} <ChevronDown size={14} className={showHelp ? "rotate-180" : ""} />
-          </button>
-          {showHelp && (
-            <ol className="list-decimal space-y-1 rounded-lg bg-ink/5 py-3 pl-8 pr-3 text-xs leading-relaxed">
-              <li>
-                {t("Go to")}{" "}
-                <a className="font-medium underline" href="https://www.notion.so/profile/integrations" target="_blank" rel="noreferrer">
-                  {t("notion.so/profile/integrations")}
-                </a>{" "}
-                {t("and create a new")} <b>{t("internal")}</b> {t("integration with “Read content”.")}
-              </li>
-              <li>{t("Copy its")} <b>{t("Internal Integration Secret")}</b> {t("and paste it above.")}</li>
-              <li>
-                {t("In Notion, open the database you want, click")} <b>•••</b> → <b>{t("Connections")}</b> {t("and add your integration.")}
-              </li>
-            </ol>
-          )}
-          <Button variant="primary" size="sm" disabled={!draftToken.trim() || loading} onClick={saveToken}>
-            {loading && <Loader2 size={16} className="animate-spin" />} {token ? t("Show my databases") : t("Save and connect")}
-          </Button>
-        </div>
-      )}
-
-      {/* step 2: pick a database */}
-      {sources && !source && (
-        <div className="space-y-3">
-          <form
-            className="flex gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              load();
-            }}
-          >
-            <div className="flex flex-1 items-center gap-2 rounded-md border border-line px-2.5">
-              <Search size={15} />
-              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("Search databases")} className="h-9 w-full bg-transparent text-sm outline-none" />
-            </div>
-            <Button size="sm" type="submit" disabled={loading}>
-              {loading ? <Loader2 size={16} className="animate-spin" /> : t("Search")}
-            </Button>
-          </form>
-          {sources.length === 0 ? (
-            <p className="rounded-lg bg-ink/5 p-3 text-xs leading-relaxed">
-              {t("No databases found. In Notion, open a database, click")} <b>•••</b> → <b>{t("Connections")}</b> {t("and add your integration, then search again.")}
-            </p>
-          ) : (
-            <ul className="max-h-64 space-y-1.5 overflow-y-auto">
-              {sources.map((s) => (
-                <li key={s.id}>
-                  <button
-                    type="button"
-                    onClick={() => setSource(s)}
-                    className="flex w-full items-center gap-2 rounded-md border border-line px-3 py-2 text-left text-sm font-medium transition hover:bg-sunken/60"
-                  >
-                    <Icon name="database" size={16} />
-                    <span className="truncate">{s.title}</span>
-                    <span className="ml-auto shrink-0 text-xs font-medium text-muted">{t("{n} columns", { n: s.properties.length })}</span>
-                  </button>
+      <div className="border-t border-line px-4 py-3.5">
+        {/* step 1: secret */}
+        {!sources && !source && (
+          <div className="space-y-3.5">
+            <label className="block space-y-1.5">
+              <span className="text-xs font-medium text-ink">{t("Integration secret")}</span>
+              <input
+                type="password"
+                autoComplete="off"
+                value={draftToken}
+                placeholder={t("ntn_…")}
+                onChange={(e) => setDraftToken(e.target.value)}
+                className={`${inputBaseClass} w-full py-2 font-mono text-xs`}
+              />
+              <span className="block text-[11.5px] leading-snug text-muted">
+                {t("Kept only until you close this tab, and sent only to this app’s own server.")}
+              </span>
+            </label>
+            <button
+              type="button"
+              onClick={() => setShowHelp((v) => !v)}
+              className="inline-flex items-center gap-1 text-xs font-medium text-muted transition-colors hover:text-ink"
+            >
+              {t("Where do I find it?")}
+              <ChevronDown size={14} className={`transition-transform duration-150 ${showHelp ? "rotate-180" : ""}`} />
+            </button>
+            {showHelp && (
+              <ol className="list-decimal space-y-1.5 rounded-[8px] border border-line/80 bg-desk/80 py-3 pl-7 pr-3 text-xs leading-relaxed text-ink/85">
+                <li>
+                  {t("Go to")}{" "}
+                  <a className="font-medium underline underline-offset-2" href="https://www.notion.so/profile/integrations" target="_blank" rel="noreferrer">
+                    {t("notion.so/profile/integrations")}
+                  </a>{" "}
+                  {t("and create a new")} <b>{t("internal")}</b> {t("integration with “Read content”.")}
                 </li>
-              ))}
-            </ul>
-          )}
-          <button
-            type="button"
-            className="text-xs font-medium underline"
-            onClick={() => {
-              setSources(null);
-              setDraftToken(token);
-            }}
-          >
-            {t("Change secret")}
-          </button>
-        </div>
-      )}
+                <li>{t("Copy its")} <b>{t("Internal Integration Secret")}</b> {t("and paste it above.")}</li>
+                <li>
+                  {t("In Notion, open the database you want, click")} <b>•••</b> → <b>{t("Connections")}</b> {t("and add your integration.")}
+                </li>
+              </ol>
+            )}
+            <div>
+              <Button variant="primary" size="sm" disabled={!draftToken.trim() || loading} onClick={saveToken}>
+                {loading && <Loader2 size={15} className="animate-spin" />} {token ? t("Show my databases") : t("Save and connect")}
+              </Button>
+            </div>
+          </div>
+        )}
 
-      {/* step 3: map & import */}
-      {source && <NotionMapping source={source} token={token} onBack={() => setSource(null)} />}
+        {/* step 2: pick a database */}
+        {sources && !source && (
+          <div className="space-y-3.5">
+            <form
+              className="flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                load();
+              }}
+            >
+              <div className="flex h-9 flex-1 items-center gap-2 rounded-[6px] border border-line bg-paper px-2.5 focus-within:border-ink/40 focus-within:ring-2 focus-within:ring-focus/20">
+                <Search size={15} className="shrink-0 text-muted" aria-hidden="true" />
+                <input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={t("Search databases")}
+                  className="h-full w-full bg-transparent text-sm text-ink outline-none placeholder:text-muted"
+                />
+              </div>
+              <Button size="sm" type="submit" disabled={loading}>
+                {loading ? <Loader2 size={15} className="animate-spin" /> : t("Search")}
+              </Button>
+            </form>
+            {sources.length === 0 ? (
+              <p className="rounded-[8px] border border-line/80 bg-desk/80 p-3 text-xs leading-relaxed text-ink/85">
+                {t("No databases found. In Notion, open a database, click")} <b>•••</b> → <b>{t("Connections")}</b> {t("and add your integration, then search again.")}
+              </p>
+            ) : (
+              <ul className="max-h-64 divide-y divide-line overflow-y-auto rounded-[8px] border border-line bg-desk/40">
+                {sources.map((s) => (
+                  <li key={s.id}>
+                    <button
+                      type="button"
+                      onClick={() => setSource(s)}
+                      className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-sm font-medium text-ink transition-colors hover:bg-paper"
+                    >
+                      <Icon name="database" size={15} className="shrink-0 text-muted" />
+                      <span className="truncate">{s.title}</span>
+                      <span className="tabular ml-auto shrink-0 text-xs font-normal text-muted">
+                        {t("{n} columns", { n: s.properties.length })}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <button
+              type="button"
+              className="text-xs font-medium text-muted underline underline-offset-2 transition-colors hover:text-ink"
+              onClick={() => {
+                setSources(null);
+                setDraftToken(token);
+              }}
+            >
+              {t("Change secret")}
+            </button>
+          </div>
+        )}
+
+        {/* step 3: map & import */}
+        {source && <NotionMapping source={source} token={token} onBack={() => setSource(null)} />}
+      </div>
     </section>
   );
 }
@@ -212,9 +241,9 @@ function NotionMapping({ source, token, onBack }: { source: NotionSource; token:
   };
 
   const select = (value: string, onChange: (v: string) => void, cols: typeof source.properties, allowNone: boolean, label: string) => (
-    <label className="block space-y-1">
-      <span className="text-xs font-semibold">{label}</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)} className={`${inputClass} text-sm`}>
+    <label className="block space-y-1.5">
+      <span className="text-xs font-medium text-ink">{label}</span>
+      <select value={value} onChange={(e) => onChange(e.target.value)} className={`${inputBaseClass} w-full py-1.5 text-sm`}>
         {allowNone && <option value={NONE}>{t("Don’t import")}</option>}
         {cols.map((c) => (
           <option key={c.name} value={c.name}>
@@ -227,12 +256,19 @@ function NotionMapping({ source, token, onBack }: { source: NotionSource; token:
 
   return (
     <div className="space-y-4">
-      <button type="button" onClick={onBack} className="flex items-center gap-1 text-xs font-medium underline">
-        <ArrowLeft size={14} /> {t("Other databases")}
-      </button>
-      <p className="text-sm font-semibold">
-        <Icon name="database" size={16} className="mr-1 inline -translate-y-px" />{source.title}
-      </p>
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-1 text-xs font-medium text-muted transition-colors hover:text-ink"
+        >
+          <ArrowLeft size={14} /> {t("Other databases")}
+        </button>
+        <p className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-ink">
+          <Icon name="database" size={15} className="shrink-0 text-muted" />
+          <span className="truncate">{source.title}</span>
+        </p>
+      </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
         {select(titleProp, setTitleProp, titleCols, false, t("Task name"))}
@@ -242,22 +278,25 @@ function NotionMapping({ source, token, onBack }: { source: NotionSource; token:
 
       {values.length > 0 && (
         <div className="space-y-1.5">
-          <p className="text-xs font-semibold">{t("Status mapping")}</p>
-          {values.map((v) => (
-            <div key={v} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-              <span className="font-medium">{v === "__checked" ? t("Checked") : v === "__unchecked" ? t("Unchecked") : v}</span>
-              <Segmented<TaskStatus>
-                label={t("Map {v}", { v })}
-                value={statusMap[v]}
-                onChange={(s) => setOverrides({ ...overrides, [v]: s })}
-                options={[
-                  { id: "todo", label: t("To do") },
-                  { id: "doing", label: t("Doing") },
-                  { id: "done", label: t("Done") },
-                ]}
-              />
-            </div>
-          ))}
+          <p className="text-xs font-medium text-muted">{t("Status mapping")}</p>
+          <div className="divide-y divide-line overflow-hidden rounded-[8px] border border-line bg-desk/40">
+            {values.map((v) => (
+              <div key={v} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+                <span className="font-medium text-ink">{v === "__checked" ? t("Checked") : v === "__unchecked" ? t("Unchecked") : v}</span>
+                <Segmented<TaskStatus>
+                  label={t("Map {v}", { v })}
+                  size="sm"
+                  value={statusMap[v]}
+                  onChange={(s) => setOverrides({ ...overrides, [v]: s })}
+                  options={[
+                    { id: "todo", label: t("To do") },
+                    { id: "doing", label: t("Doing") },
+                    { id: "done", label: t("Done") },
+                  ]}
+                />
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
@@ -268,8 +307,8 @@ function NotionMapping({ source, token, onBack }: { source: NotionSource; token:
         hint={t("Text, headings, lists and to-dos. Slower for big databases (first 60 pages).")}
       />
       <UniversePicker value={target} onChange={setTarget} newName={source.title} />
-      <Button variant="primary" disabled={!titleProp || busy} onClick={run}>
-        {busy && <Loader2 size={16} className="animate-spin" />} {busy ? t("Importing…") : t("Import tasks")}
+      <Button variant="primary" size="sm" disabled={!titleProp || busy} onClick={run}>
+        {busy && <Loader2 size={15} className="animate-spin" />} {busy ? t("Importing…") : t("Import tasks")}
       </Button>
     </div>
   );

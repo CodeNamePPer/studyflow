@@ -47,6 +47,7 @@ export function makeNode(input: Partial<TaskNode> & { universeId: string | null 
     links: [],
     position: { x: 0, y: 0 },
     collapsed: false,
+    diagram: null,
     gcalEventId: null,
     source: null,
     createdAt: t,
@@ -55,8 +56,14 @@ export function makeNode(input: Partial<TaskNode> & { universeId: string | null 
   };
 }
 
-export function makeEdge(universeId: string, source: string, target: string, kind: TaskEdge["kind"] = "flow"): TaskEdge {
-  return { id: nanoid(), universeId, source, target, kind, createdAt: now() };
+export function makeEdge(
+  universeId: string,
+  source: string,
+  target: string,
+  kind: TaskEdge["kind"] = "flow",
+  extra?: Partial<Omit<TaskEdge, "id" | "universeId" | "source" | "target" | "kind" | "createdAt">>,
+): TaskEdge {
+  return { id: nanoid(), universeId, source, target, kind, ...extra, createdAt: now() };
 }
 
 const p = (text: string) => ({ type: "paragraph", content: text });

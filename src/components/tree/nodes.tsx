@@ -4,10 +4,13 @@ import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import { CalendarClock, Lock, Paperclip, Plus } from "lucide-react";
 import { memo } from "react";
 import { describeWhen } from "@/lib/time";
-import type { CardShape, TaskNode } from "@/lib/types";
+import type { CardShape, NodeKind, TaskNode } from "@/lib/types";
 import { useSettings } from "@/store/useSettings";
 import { useUniverseStore } from "@/store/useUniverseStore";
 import { useCanvasActions } from "./canvas-context";
+import { GroupNode } from "./diagram/GroupNode";
+import { ShapeNode } from "./diagram/ShapeNode";
+import { TextNode } from "./diagram/TextNode";
 import { Icon } from "@/lib/icons";
 import { useT } from "@/lib/i18n/useT";
 
@@ -22,7 +25,8 @@ export interface TaskNodeData extends Record<string, unknown> {
   progress?: { done: number; total: number };
 }
 
-export type TaskFlowNode = Node<TaskNodeData, "task" | "main">;
+export type CanvasFlowNode = Node<TaskNodeData, NodeKind>;
+export type TaskFlowNode = CanvasFlowNode;
 export const TASK_W = 224;
 export const MAIN_W = 256;
 
@@ -108,7 +112,7 @@ export const TaskCard = memo(function TaskCard({ id, data, selected }: NodeProps
 
   return (
     <div className={`group relative w-56 text-ink transition-opacity duration-300 ${dimmed ? "opacity-25" : ""} ${fresh ? "anim-pop" : ""}`}>
-      <Handle type="target" position={Position.Top} />
+      <Handle type="target" position={Position.Top} id="top" />
       <div
         className={`relative overflow-hidden border border-line shadow-ink transition-colors duration-300 shape-${shape} ${surface} ${
           isReady ? "anim-ready" : ""
@@ -162,7 +166,9 @@ export const TaskCard = memo(function TaskCard({ id, data, selected }: NodeProps
           }`}
         />
       )}
-      <Handle type="source" position={Position.Bottom} />
+      <Handle type="source" position={Position.Bottom} id="bottom" />
+      <Handle type="source" position={Position.Left} id="left" className="diagram-handle" />
+      <Handle type="source" position={Position.Right} id="right" className="diagram-handle" />
       <AddChildButton id={id} className="absolute -bottom-3 -right-3 sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100" />
       <HiddenBadge count={hiddenCount} />
     </div>
@@ -175,7 +181,7 @@ export const MainNodeCard = memo(function MainNodeCard({ id, data, selected }: N
   const ratio = progress && progress.total ? progress.done / progress.total : 0;
   return (
     <div className="group relative w-64 text-ink">
-      <Handle type="target" position={Position.Top} isConnectable={false} className="!opacity-0" />
+      <Handle type="target" position={Position.Top} id="top" isConnectable={false} className="!opacity-0" />
       <div
         className={`rounded-[10px] border bg-paper px-4 pb-4 pt-3.5 shadow-ink transition-shadow ${
           selected ? "border-ink" : "border-line"
@@ -199,11 +205,19 @@ export const MainNodeCard = memo(function MainNodeCard({ id, data, selected }: N
           <p className="mt-2 text-xs text-muted">{t("No tasks yet")}</p>
         )}
       </div>
-      <Handle type="source" position={Position.Bottom} />
+      <Handle type="source" position={Position.Bottom} id="bottom" />
+      <Handle type="source" position={Position.Left} id="left" className="diagram-handle" />
+      <Handle type="source" position={Position.Right} id="right" className="diagram-handle" />
       <AddChildButton id={id} className="absolute -bottom-3 -right-3" />
       <HiddenBadge count={hiddenCount} />
     </div>
   );
 });
 
-export const nodeTypes = { task: TaskCard, main: MainNodeCard };
+export const nodeTypes = {
+  task: TaskCard,
+  main: MainNodeCard,
+  shape: ShapeNode,
+  group: GroupNode,
+  text: TextNode,
+};

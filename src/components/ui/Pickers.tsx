@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import { Check } from "lucide-react";
 import { Icon, ICONS } from "@/lib/icons";
 import { UNIVERSE_COLORS } from "@/lib/seed";
@@ -106,26 +107,46 @@ export function ShapePicker({
   const t = useT();
   const options: { id: CardShape | null; label: string }[] = allowDefault ? [{ id: null, label: "Default" }, ...SHAPES] : SHAPES;
   return (
-    <div role="radiogroup" aria-label={t("Card shape")} className="flex flex-wrap gap-2">
-      {options.map((o) => (
-        <button
-          key={o.id ?? "default"}
-          type="button"
-          role="radio"
-          aria-checked={value === o.id}
-          onClick={() => onChange(o.id)}
-          className={`flex flex-col items-center gap-1 rounded-md border px-2 py-1.5 text-[11px] font-medium transition ${
-            value === o.id ? "border-ink bg-sunken" : "border-transparent hover:bg-ink/5"
-          }`}
-        >
-          <span
-            className={`block h-6 w-10 border border-line bg-paper ${
-              o.id ? `shape-${o.id}` : "tone-hatch rounded-md border-dashed"
+    <div
+      role="radiogroup"
+      aria-label={t("Card shape")}
+      className={`grid gap-2 ${allowDefault ? "grid-cols-3" : "grid-cols-2 sm:grid-cols-4"}`}
+    >
+      {options.map((o) => {
+        const active = value === o.id;
+        return (
+          <button
+            key={o.id ?? "default"}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => onChange(o.id)}
+            className={`flex flex-col items-center gap-1.5 rounded-[8px] border px-2 py-2.5 text-[11.5px] font-medium transition-colors duration-150 ${
+              active
+                ? "border-ink bg-sunken/70 text-ink shadow-[0_1px_2px_rgb(0_0_0/0.04)]"
+                : "border-line/85 bg-paper text-muted hover:border-ink/30 hover:text-ink"
             }`}
-          />
-          {t(o.label)}
-        </button>
-      ))}
+          >
+            <span
+              aria-hidden="true"
+              className={`flex h-7 w-12 items-center gap-1.5 border border-line bg-paper px-1.5 ${
+                o.id ? `shape-${o.id}` : "tone-hatch rounded-[6px] border-dashed"
+              }`}
+            >
+              {o.id && (
+                <>
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-accent" />
+                  <span className="flex flex-1 flex-col gap-1">
+                    <span className="h-1 w-full rounded-full bg-ink/30" />
+                    <span className="h-1 w-2/3 rounded-full bg-ink/15" />
+                  </span>
+                </>
+              )}
+            </span>
+            <span>{t(o.label)}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -136,6 +157,43 @@ export function Field({ label, children }: { label: string; children: React.Reac
       <span className="text-sm font-medium">{label}</span>
       {children}
     </label>
+  );
+}
+
+/** Tactile pill switch control matching StudyFlow's quiet surface craft. */
+export function Switch({
+  checked,
+  onChange,
+  ariaLabel,
+  id,
+  disabled = false,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  ariaLabel?: string;
+  id?: string;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      id={id}
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={ariaLabel}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={`relative inline-flex h-[22px] w-10 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:pointer-events-none disabled:opacity-45 ${
+        checked ? "bg-ink" : "bg-ink/25 ring-1 ring-inset ring-ink/15 hover:bg-ink/32"
+      }`}
+    >
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none block h-[18px] w-[18px] rounded-full bg-paper shadow-[0_1px_2px_rgb(0_0_0/0.2)] transition-transform duration-150 ${
+          checked ? "translate-x-[20px]" : "translate-x-[2px]"
+        }`}
+      />
+    </button>
   );
 }
 
@@ -150,52 +208,61 @@ export function Toggle({
   label: string;
   hint?: string;
 }) {
+  const id = useId();
   return (
-    <label className="flex cursor-pointer items-start justify-between gap-4 py-1">
-      <span>
-        <span className="block text-sm font-medium">{label}</span>
-        {hint && <span className="block text-xs leading-snug text-muted">{hint}</span>}
-      </span>
-      <span className="relative mt-0.5 shrink-0">
-        <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="peer sr-only" />
-        <span className="block h-7 w-12 rounded-full border border-line bg-tone transition peer-checked:bg-ink peer-focus-visible:outline-2 peer-focus-visible:outline-focus" />
-        <span className="absolute left-1 top-1 h-5 w-5 rounded-full border border-line bg-paper transition-transform peer-checked:translate-x-5" />
-      </span>
-    </label>
+    <div className="flex items-center justify-between gap-4 py-1">
+      <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer">
+        <span className="block text-sm font-medium text-ink">{label}</span>
+        {hint && <span className="mt-0.5 block text-xs leading-snug text-muted">{hint}</span>}
+      </label>
+      <Switch id={id} checked={checked} onChange={onChange} />
+    </div>
   );
 }
 
-/** Segmented control */
+/** Segmented control — sunken track with elevated paper active pill (matches Sidebar nav). */
 export function Segmented<T extends string>({
   value,
   onChange,
   options,
   label,
+  size = "md",
 }: {
   value: T;
   onChange: (v: T) => void;
   options: { id: T; label: string }[];
   label: string;
+  size?: "sm" | "md";
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex overflow-hidden rounded-md border border-line">
-      {options.map((o, i) => (
-        <button
-          key={o.id}
-          type="button"
-          role="radio"
-          aria-checked={value === o.id}
-          onClick={() => onChange(o.id)}
-          className={`px-3 py-1.5 text-sm font-medium transition ${i ? "border-l border-line" : ""} ${
-            value === o.id ? "bg-ink text-paper" : "bg-paper hover:bg-ink/5"
-          }`}
-        >
-          {o.label}
-        </button>
-      ))}
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className="inline-flex max-w-full flex-wrap items-center rounded-[8px] border border-line/80 bg-sunken p-0.5"
+    >
+      {options.map((o) => {
+        const active = value === o.id;
+        return (
+          <button
+            key={o.id}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => onChange(o.id)}
+            className={`rounded-[6px] font-medium transition-colors duration-150 ${
+              size === "sm" ? "px-2.5 py-1 text-xs" : "px-3 py-1 text-[13px]"
+            } ${
+              active
+                ? "bg-paper text-ink ring-1 ring-inset ring-ink/[0.06] shadow-[0_1px_2px_rgb(0_0_0/0.06)]"
+                : "text-muted hover:text-ink"
+            }`}
+          >
+            {o.label}
+          </button>
+        );
+      })}
     </div>
   );
 }
 
-export const inputClass =
-"w-full rounded-md border border-line bg-paper px-3 py-2 text-[15px] font-medium text-ink outline-none focus:shadow-ink-sm";
+export { inputBaseClass, inputClass } from "./input-classes";

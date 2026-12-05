@@ -16,11 +16,25 @@ import {
   type RevertResult,
 } from "@/lib/history";
 import { toIconName } from "@/lib/icons";
-import { withoutContent } from "@/lib/data/normalize";
+import { normalizeEdge, normalizeNode, withoutContent } from "@/lib/data/normalize";
 import { blocksToPlainText, noteLinkId } from "@/lib/notes";
 import { makeEdge, makeNode, makeSeed, makeUniverse, now } from "@/lib/seed";
-import { blockedSet, childIds, wouldCreateCycle } from "@/lib/task-logic";
-import type { BackupFile, Note, NoteTaskLink, Semester, StudyEvent, TaskEdge, TaskNode, TaskSource, Universe } from "@/lib/types";
+import { blockedSet, childIds, isDiagramNode, wouldCreateCycle } from "@/lib/task-logic";
+import type {
+  BackupFile,
+  EdgeFlowAnimation,
+  EdgeMarkerType,
+  EdgePathType,
+  HandleSide,
+  Note,
+  NoteTaskLink,
+  Semester,
+  StudyEvent,
+  TaskEdge,
+  TaskNode,
+  TaskSource,
+  Universe,
+} from "@/lib/types";
 import { getSettings } from "./useSettings";
 import { toast } from "./useToast";
 import { tr } from "@/lib/i18n/useT";
@@ -77,10 +91,29 @@ interface State {
   patchNodes: (patches: { id: string; patch: Partial<TaskNode> }[], touch?: boolean) => Promise<void>;
   moveNodes: (moves: { id: string; position: { x: number; y: number } }[]) => Promise<void>;
   deleteNodes: (ids: string[]) => Promise<void>;
+  duplicateNodes: (ids: string[]) => Promise<string[]>;
+  createDiagramBatch: (universeId: string, nodes: TaskNode[], edges: TaskEdge[]) => Promise<void>;
   /** Triage: move tasks (usually from the Inbox) into a project, or back to the Inbox with null. */
   moveToProject: (ids: string[], universeId: string | null) => Promise<void>;
 
-  connect: (universeId: string, source: string, target: string) => Promise<boolean>;
+  connect: (
+    universeId: string,
+    source: string,
+    target: string,
+    opts?: {
+      sourceHandle?: HandleSide | null;
+      targetHandle?: HandleSide | null;
+      kind?: TaskEdge["kind"];
+      pathType?: EdgePathType;
+      markerEnd?: EdgeMarkerType;
+      flowAnimation?: EdgeFlowAnimation | null;
+      label?: string;
+    },
+  ) => Promise<string | null>;
+  updateEdge: (
+    id: string,
+    patch: Partial<Omit<TaskEdge, "id" | "universeId" | "source" | "target" | "createdAt">>,
+  ) => Promise<void>;
   deleteEdges: (ids: string[]) => Promise<void>;
 
   importTasks: (
@@ -476,7 +509,12 @@ export const useUniverseStore = create<State>((set, get) => {
         pos = freeSpot(pos, slice(universeId).nodes);
       }
       const node = makeNode({ universeId, position: pos ?? { x: 0, y: 0 }, shape: null, ...patch });
-      const edge = parentId && universeId ? makeEdge(universeId, parentId, node.id) : null;
+      const edgeKind: TaskEdge["kind"] =
+        isDiagramNode(node) || (parent && isDiagramNode(parent)) ? "diagram" : "flow";
+      const edge =
+        parentId && universeId
+          ? makeEdge(universeId, parentId, node.id, edgeKind, edgeKind === "diagram" ? { markerEnd: "arrowclosed" } : undefined)
+          : null;
       set({
         nodes: { ...get().nodes, [node.id]: node },
         edges: edge ? { ...get().edges, [edge.id]: edge } : get().edges,
@@ -579,6 +617,65 @@ export const useUniverseStore = create<State>((set, get) => {
       touchUniverse(universeId);
     },
 
+    duplicateNodes: async (ids) => {
+      const all = get().nodes;
+      const sources = ids.map((id) => all[id]).filter((n): n is TaskNode => !!n && n.kind !== "main");
+      if (!sources.length) return [];
+      const t = now();
+      const idMap = new Map<string, string>();
+      const clones: TaskNode[] = sources.map((n) => {
+        const newId = nanoid();
+        idMap.set(n.id, newId);
+        return {
+          ...structuredClone(n),
+          id: newId,
+          position: { x: n.position.x + 32, y: n.position.y + 32 },
+          gcalEventId: null,
+          source: null,
+          createdAt: t,
+          updatedAt: t,
+        };
+      });
+      const clonedEdges: TaskEdge[] = Object.values(get().edges)
+        .filter((e) => idMap.has(e.source) && idMap.has(e.target))
+        .map((e) => ({
+          ...structuredClone(e),
+          id: nanoid(),
+          source: idMap.get(e.source)!,
+          target: idMap.get(e.target)!,
+          createdAt: t,
+        }));
+      set({
+        nodes: { ...get().nodes, ...toRecord(clones) },
+        edges: clonedEdges.length ? { ...get().edges, ...toRecord(clonedEdges) } : get().edges,
+      });
+      try {
+        await repo().putNodes(clones);
+        if (clonedEdges.length) await repo().putEdges(clonedEdges);
+      } catch (e) {
+        fail(e);
+      }
+      touchUniverse(clones[0].universeId);
+      return clones.map((c) => c.id);
+    },
+
+    createDiagramBatch: async (universeId, rawNodes, rawEdges) => {
+      if (!rawNodes.length && !rawEdges.length) return;
+      const nextNodes = rawNodes.map((n) => normalizeNode({ ...n, universeId }));
+      const nextEdges = rawEdges.map((e) => normalizeEdge({ ...e, universeId }));
+      set({
+        nodes: { ...get().nodes, ...toRecord(nextNodes) },
+        edges: { ...get().edges, ...toRecord(nextEdges) },
+      });
+      try {
+        if (nextNodes.length) await repo().putNodes(nextNodes);
+        if (nextEdges.length) await repo().putEdges(nextEdges);
+      } catch (e) {
+        fail(e);
+      }
+      touchUniverse(universeId);
+    },
+
     moveToProject: async (ids, universeId) => {
       const all = get().nodes;
       const targets = ids.map((id) => all[id]).filter((n): n is TaskNode => !!n && n.kind === "task" && n.universeId !== universeId);
@@ -620,21 +717,56 @@ export const useUniverseStore = create<State>((set, get) => {
       touchUniverse(universeId);
     },
 
-    connect: async (universeId, source, target) => {
+    connect: async (universeId, source, target, opts) => {
+      if (source === target) return null;
       const { edges } = slice(universeId);
-      if (edges.some((e) => e.source === source && e.target === target)) return false;
-      if (get().nodes[target]?.kind === "main") {
-        toast(tr("The Main node is the starting point, so nothing can link into it."));
-        return false;
+      if (edges.some((e) => e.source === source && e.target === target)) return null;
+      const srcNode = get().nodes[source];
+      const tgtNode = get().nodes[target];
+      const kind: TaskEdge["kind"] =
+        opts?.kind ?? ((srcNode && isDiagramNode(srcNode)) || (tgtNode && isDiagramNode(tgtNode)) ? "diagram" : "flow");
+      if (kind === "flow") {
+        if (tgtNode?.kind === "main") {
+          toast(tr("The Main node is the starting point, so nothing can link into it."));
+          return null;
+        }
+        const flowEdges = edges.filter((e) => (e.kind ?? "flow") !== "diagram");
+        if (wouldCreateCycle(source, target, flowEdges)) {
+          toast(tr("That link would make a loop, so it wasn’t added."), "error");
+          return null;
+        }
       }
-      if (wouldCreateCycle(source, target, edges)) {
-        toast(tr("That link would make a loop, so it wasn’t added."), "error");
-        return false;
+      const extra: Partial<Omit<TaskEdge, "id" | "universeId" | "source" | "target" | "kind" | "createdAt">> = {};
+      if (opts?.sourceHandle) extra.sourceHandle = opts.sourceHandle;
+      if (opts?.targetHandle) extra.targetHandle = opts.targetHandle;
+      if (opts?.pathType) extra.pathType = opts.pathType;
+      if (opts?.markerEnd !== undefined) extra.markerEnd = opts.markerEnd;
+      else if (kind === "diagram") extra.markerEnd = "arrowclosed";
+      if (opts?.flowAnimation !== undefined) extra.flowAnimation = opts.flowAnimation;
+      if (opts?.label !== undefined) {
+        const trimmed = opts.label.trim().slice(0, 80);
+        if (trimmed) extra.label = trimmed;
       }
-      const edge = makeEdge(universeId, source, target);
+      const edge = makeEdge(universeId, source, target, kind, extra);
       set({ edges: { ...get().edges, [edge.id]: edge } });
       await repo().putEdges([edge]).catch(fail);
-      return true;
+      return edge.id;
+    },
+
+    updateEdge: async (id, patch) => {
+      const prev = get().edges[id];
+      if (!prev) return;
+      const next = normalizeEdge({
+        ...prev,
+        ...patch,
+        id: prev.id,
+        universeId: prev.universeId,
+        source: prev.source,
+        target: prev.target,
+        createdAt: prev.createdAt,
+      });
+      set({ edges: { ...get().edges, [id]: next } });
+      await repo().putEdges([next]).catch(fail);
     },
 
     deleteEdges: async (ids) => {

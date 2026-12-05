@@ -267,6 +267,40 @@ html:not([data-motion="off"]) .highlight-draw::before {
     box-shadow: 0 0 0 6px transparent;
   }
 }
+@keyframes skeleton-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+@keyframes link-dot-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 0.9;
+  }
+}
+@keyframes link-dot-pulse {
+  0%,
+  100% {
+    opacity: 0.9;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+@keyframes nav-progress-glow {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.08);
+  }
+}
 html:not([data-motion="off"]) .anim-pop {
   animation: pop-in 0.26s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -277,11 +311,42 @@ html:not([data-motion="off"]) .check-draw {
   stroke-dasharray: 24;
   animation: check-draw 0.25s ease-out both;
 }
+html:not([data-motion="off"]) .skeleton-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--ink) 4.5%, transparent) 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.8s ease-in-out infinite;
+}
+.link-pending-dot {
+  opacity: 0;
+}
+html:not([data-motion="off"]) .link-pending-dot.is-pending {
+  animation:
+    link-dot-in 180ms cubic-bezier(0.2, 0, 0, 1) 120ms forwards,
+    link-dot-pulse 1.1s ease-in-out 300ms infinite;
+}
+html:not([data-motion="off"]) .nav-progress-bar {
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 45%, transparent);
+  animation: nav-progress-glow 1.4s ease-in-out infinite;
+}
 html[data-motion="off"] *,
 html[data-motion="off"] *::before,
 html[data-motion="off"] *::after {
   transition-duration: 0s !important;
   animation: none !important;
+}
+html[data-motion="off"] .skeleton-shimmer {
+  background-image: none !important;
+}
+html[data-motion="off"] .link-pending-dot.is-pending {
+  opacity: 0.85;
+}
+html[data-motion="off"] .nav-progress-bar {
+  box-shadow: none;
 }
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -289,6 +354,18 @@ html[data-motion="off"] *::after {
   *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+  .skeleton-shimmer {
+    background-image: none !important;
+    animation: none !important;
+  }
+  .link-pending-dot.is-pending {
+    animation: none !important;
+    opacity: 0.85;
+  }
+  .nav-progress-bar {
+    box-shadow: none;
+    animation: none !important;
   }
 }
 
@@ -363,4 +440,258 @@ html[data-motion="off"] *::after {
 }
 .pt-safe {
   padding-top: var(--mobile-top);
+}
+
+/* ---------- Diagram Studio ---------- */
+@keyframes edge-flow-forward {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes edge-flow-reverse {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: 24;
+  }
+}
+
+@keyframes edge-flow-packets-forward {
+  from {
+    stroke-dashoffset: 26;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes edge-flow-packets-reverse {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: 26;
+  }
+}
+
+@keyframes edge-flow-pulse-forward {
+  from {
+    stroke-dashoffset: 56;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes edge-flow-pulse-reverse {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: 56;
+  }
+}
+
+.edge-flow-speed-slow {
+  --flow-dur: 3.6s;
+}
+.edge-flow-speed-normal {
+  --flow-dur: 2s;
+}
+.edge-flow-speed-fast {
+  --flow-dur: 1.05s;
+}
+
+.edge-flow-dash-forward,
+.edge-flow-dash-reverse {
+  stroke-dasharray: 6 6;
+  stroke-linecap: round;
+}
+
+.edge-flow-packets-forward,
+.edge-flow-packets-reverse {
+  stroke-dasharray: 0.1 25.9;
+  stroke-linecap: round;
+}
+
+.edge-flow-pulse-forward,
+.edge-flow-pulse-reverse {
+  stroke-dasharray: 12 44;
+  stroke-linecap: round;
+}
+
+html:not([data-motion="off"]) .edge-flow-dash-forward {
+  animation: edge-flow-forward var(--flow-dur, 2s) linear infinite;
+}
+
+html:not([data-motion="off"]) .edge-flow-dash-reverse {
+  animation: edge-flow-reverse var(--flow-dur, 2s) linear infinite;
+}
+
+html:not([data-motion="off"]) .edge-flow-packets-forward {
+  animation: edge-flow-packets-forward var(--flow-dur, 2s) linear infinite;
+}
+
+html:not([data-motion="off"]) .edge-flow-packets-reverse {
+  animation: edge-flow-packets-reverse var(--flow-dur, 2s) linear infinite;
+}
+
+html:not([data-motion="off"]) .edge-flow-pulse-forward {
+  animation: edge-flow-pulse-forward var(--flow-dur, 2s) linear infinite;
+}
+
+html:not([data-motion="off"]) .edge-flow-pulse-reverse {
+  animation: edge-flow-pulse-reverse var(--flow-dur, 2s) linear infinite;
+}
+
+.diagram-flow-static-indicator {
+  display: none;
+}
+
+.react-flow__edge.selected .diagram-edge-path {
+  stroke: var(--focus) !important;
+}
+
+/* Quiet architectural connection handles: reveal on node interaction or connection drag */
+.react-flow__handle.diagram-handle {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  border: 1.5px solid var(--paper);
+  background: var(--muted);
+  opacity: 0;
+  transition:
+    opacity 150ms cubic-bezier(0.2, 0, 0, 1),
+    scale 150ms cubic-bezier(0.2, 0, 0, 1),
+    background-color 150ms cubic-bezier(0.2, 0, 0, 1),
+    border-color 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.react-flow__node:hover .diagram-handle,
+.react-flow__node.selected .diagram-handle,
+.react-flow__node:focus-within .diagram-handle,
+.react-flow[data-connecting="true"] .diagram-handle,
+.react-flow__handle.diagram-handle:hover,
+.react-flow__handle.diagram-handle:focus-visible,
+.react-flow__handle.diagram-handle.connectingfrom,
+.react-flow__handle.diagram-handle.connectingto,
+.react-flow__handle.diagram-handle.valid {
+  opacity: 1;
+}
+
+.react-flow__handle.diagram-handle:hover,
+.react-flow__handle.diagram-handle:focus-visible,
+.react-flow__handle.diagram-handle.connectingfrom,
+.react-flow__handle.diagram-handle.connectingto,
+.react-flow__handle.diagram-handle.valid {
+  background: var(--focus);
+  border-color: var(--paper);
+  scale: 1.3;
+}
+
+@media (pointer: coarse) {
+  .react-flow__handle.diagram-handle::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
+    border-radius: 999px;
+  }
+}
+
+/* NodeResizer: crisp drafting selection frame + corner squares */
+.react-flow__resize-control.line {
+  border-color: var(--focus) !important;
+  border-width: 1px !important;
+}
+
+.react-flow__resize-control.handle {
+  width: 8px !important;
+  height: 8px !important;
+  border-radius: 2px !important;
+  background: var(--paper) !important;
+  border: 1.5px solid var(--focus) !important;
+  box-shadow: var(--shadow-ink-sm);
+  transition:
+    scale 140ms cubic-bezier(0.2, 0, 0, 1),
+    background-color 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.react-flow__resize-control.handle:hover {
+  background: var(--focus) !important;
+  scale: 1.2;
+}
+
+/* Edge label pill: legible over dotted/grid canvas in both Light & Dark modes */
+.edge-label-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 180px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: -0.005em;
+  box-shadow: var(--shadow-ink-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition:
+    border-color 150ms cubic-bezier(0.2, 0, 0, 1),
+    background-color 150ms cubic-bezier(0.2, 0, 0, 1),
+    color 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.edge-label-pill:hover {
+  border-color: var(--muted);
+}
+
+.edge-label-pill.is-selected {
+  border-color: var(--focus);
+}
+
+/* Respect reduced motion (user setting + OS preference) */
+html[data-motion="off"] .edge-flow-dash-forward,
+html[data-motion="off"] .edge-flow-dash-reverse,
+html[data-motion="off"] .edge-flow-packets-forward,
+html[data-motion="off"] .edge-flow-packets-reverse,
+html[data-motion="off"] .edge-flow-pulse-forward,
+html[data-motion="off"] .edge-flow-pulse-reverse {
+  animation: none !important;
+}
+
+html[data-motion="off"] .diagram-flow-packet {
+  display: none !important;
+}
+
+html[data-motion="off"] .diagram-flow-static-indicator {
+  display: inline !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .edge-flow-dash-forward,
+  .edge-flow-dash-reverse,
+  .edge-flow-packets-forward,
+  .edge-flow-packets-reverse,
+  .edge-flow-pulse-forward,
+  .edge-flow-pulse-reverse {
+    animation: none !important;
+  }
+
+  .diagram-flow-packet {
+    display: none !important;
+  }
+
+  .diagram-flow-static-indicator {
+    display: inline !important;
+  }
 }

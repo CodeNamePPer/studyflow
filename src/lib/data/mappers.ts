@@ -1,6 +1,7 @@
-import type { Note, NotebookPage, NoteTaskLink, PdfAsset, Semester, StudyEvent, TaskEdge, TaskNode, Universe } from "@/lib/types";
-export { fromHistoryRow, toHistoryRow } from "@/lib/history/codec";
+import type { Note, NotebookPage, NoteTaskLink, PdfAsset, Semester, StudyEvent, TaskEdge, TaskNode, Universe } from "../types.ts";
+export { fromHistoryRow, toHistoryRow } from "../history/codec.ts";
 import {
+  normalizeEdge,
   normalizeEvent,
   normalizeNode,
   normalizeNote,
@@ -9,7 +10,7 @@ import {
   normalizePdfAsset,
   normalizeSemester,
   normalizeUniverse,
-} from "./normalize";
+} from "./normalize.ts";
 
 /** App objects <-> Supabase rows (supabase/migrations/*_phase0_core.sql). user_id is filled by the DB default. */
 
@@ -117,6 +118,7 @@ export const toTaskRow = (n: TaskNode): Row => ({
   position_x: n.position.x,
   position_y: n.position.y,
   collapsed: n.collapsed,
+  diagram: n.diagram ?? null,
   gcal_event_id: n.gcalEventId,
   source: n.source,
   created_at: n.createdAt,
@@ -144,29 +146,58 @@ export const fromTaskRow = (r: Row): TaskNode =>
     links: r.links,
     position: { x: Number(r.position_x ?? 0), y: Number(r.position_y ?? 0) },
     collapsed: r.collapsed,
+    diagram: r.diagram,
     gcalEventId: r.gcal_event_id,
     source: r.source,
     createdAt: iso(r.created_at),
     updatedAt: iso(r.updated_at),
   });
 
-export const toLinkRow = (e: TaskEdge): Row => ({
-  id: e.id,
-  space_id: e.universeId,
-  source: e.source,
-  target: e.target,
-  kind: e.kind ?? "flow",
-  created_at: e.createdAt,
-});
+export const toLinkRow = (e: TaskEdge): Row => {
+  const kind = e.kind ?? "flow";
+  const label = typeof e.label === "string" ? e.label.trim().slice(0, 80) : "";
+  const style: Record<string, unknown> = {};
+  if (e.pathType) style.pathType = e.pathType;
+  if (e.strokeStyle) style.strokeStyle = e.strokeStyle;
+  if (typeof e.color === "string" && e.color.trim()) style.color = e.color.trim().slice(0, 40);
+  if (e.markerStart) style.markerStart = e.markerStart;
+  if (e.markerEnd) style.markerEnd = e.markerEnd;
+  if (e.flowAnimation) style.flowAnimation = e.flowAnimation;
+  const hasStyle = Object.keys(style).length > 0;
+  return {
+    id: e.id,
+    space_id: e.universeId,
+    source: e.source,
+    target: e.target,
+    kind,
+    source_handle: e.sourceHandle ?? null,
+    target_handle: e.targetHandle ?? null,
+    label,
+    style: hasStyle ? style : null,
+    created_at: e.createdAt,
+  };
+};
 
-export const fromLinkRow = (r: Row): TaskEdge => ({
-  id: String(r.id),
-  universeId: String(r.space_id),
-  source: String(r.source),
-  target: String(r.target),
-  kind: r.kind === "group" ? "group" : "flow",
-  createdAt: iso(r.created_at),
-});
+export const fromLinkRow = (r: Row): TaskEdge => {
+  const style = r.style && typeof r.style === "object" && !Array.isArray(r.style) ? (r.style as Record<string, unknown>) : {};
+  return normalizeEdge({
+    id: r.id,
+    universeId: r.space_id,
+    source: r.source,
+    target: r.target,
+    kind: r.kind,
+    sourceHandle: r.source_handle,
+    targetHandle: r.target_handle,
+    label: r.label,
+    pathType: style.pathType,
+    strokeStyle: style.strokeStyle,
+    color: style.color,
+    markerStart: style.markerStart,
+    markerEnd: style.markerEnd,
+    flowAnimation: style.flowAnimation,
+    createdAt: iso(r.created_at),
+  });
+};
 
 /** A note row always carries its content: notes are only written whole. */
 export const toNoteRow = (n: Note): Row => ({

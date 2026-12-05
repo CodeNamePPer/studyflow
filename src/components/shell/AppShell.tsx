@@ -1,7 +1,9 @@
 "use client";
 
+import { MotionConfig } from "motion/react";
 import { usePathname } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
+import { useSettings } from "@/store/useSettings";
 import { useUI } from "@/store/useUI";
 import { useUniverseStore } from "@/store/useUniverseStore";
 import { ImportLocalPrompt } from "@/components/auth/ImportLocalPrompt";
@@ -9,6 +11,8 @@ import { HistoryDrawer } from "@/components/history/HistoryDrawer";
 import { CommandPalette } from "@/components/search/CommandPalette";
 import { TaskPeek } from "@/components/search/TaskPeek";
 import { BottomNav } from "./BottomNav";
+import { NavigationPendingProvider, TopProgressBar } from "./NavigationProgress";
+import { PageTransition } from "./PageTransition";
 import { QuickAdd } from "./QuickAdd";
 import { Sidebar } from "./Sidebar";
 
@@ -22,6 +26,7 @@ const isTyping = (el: EventTarget | null) =>
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const motion = useSettings((s) => s.motion);
   const init = useUniverseStore((s) => s.init);
   const setQuickAdd = useUI((s) => s.setQuickAdd);
   const sidebarMode = useUI((s) => s.sidebarMode);
@@ -80,15 +85,22 @@ export function AppShell({ children }: { children: ReactNode }) {
   const sidebarW = sidebarMode === "open" ? "16rem" : sidebarMode === "rail" ? "4rem" : "0rem";
 
   return (
-    <div className="flex min-h-dvh bg-desk text-ink" style={{ "--sidebar-w": sidebarW } as React.CSSProperties}>
-      <Sidebar />
-      <main className={`min-w-0 flex-1 ${inProject ? "" : "pt-safe pb-24 lg:pb-0"}`}>{children}</main>
-      {!inProject && <BottomNav />}
-      <QuickAdd />
-      <TaskPeek />
-      <HistoryDrawer />
-      <CommandPalette />
-      <ImportLocalPrompt />
-    </div>
+    <MotionConfig reducedMotion={motion === "off" ? "always" : "user"}>
+      <NavigationPendingProvider>
+        <div className="flex min-h-dvh bg-desk text-ink" style={{ "--sidebar-w": sidebarW } as React.CSSProperties}>
+          <Sidebar />
+          <main className={`relative min-w-0 flex-1 ${inProject ? "" : "pt-safe pb-24 lg:pb-0"}`}>
+            <TopProgressBar />
+            <PageTransition>{children}</PageTransition>
+          </main>
+          {!inProject && <BottomNav />}
+          <QuickAdd />
+          <TaskPeek />
+          <HistoryDrawer />
+          <CommandPalette />
+          <ImportLocalPrompt />
+        </div>
+      </NavigationPendingProvider>
+    </MotionConfig>
   );
 }

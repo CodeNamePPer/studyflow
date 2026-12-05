@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { DIAGRAM_COLORS, EDGE_COLORS, SHAPE_CATALOG, SHAPE_CATEGORIES } from "../diagram/palette.ts";
+import { DIAGRAM_TEMPLATES } from "../diagram/templates.ts";
 import { SUBMISSION_STEPS, WEEKDAYS, WEEKDAYS_SHORT } from "../study.ts";
 import { HIGHLIGHTERS, THEMES } from "../themes.ts";
 import { NOTE_COVERS, NOTE_KINDS, PAPER_COLORS, PAPER_TEMPLATES, PRIORITIES, STATUS_LABEL } from "../types.ts";
@@ -60,6 +62,11 @@ describe("Thai dictionary coverage", () => {
       ...WEEKDAYS,
       ...WEEKDAYS_SHORT,
       ...SUBMISSION_STEPS,
+      ...DIAGRAM_COLORS.map((x) => x.label),
+      ...EDGE_COLORS.map((x) => x.label),
+      ...SHAPE_CATEGORIES.map((x) => x.label),
+      ...SHAPE_CATALOG.flatMap((x) => [x.label, x.defaultTitle]),
+      ...DIAGRAM_TEMPLATES.flatMap((x) => [x.title, x.description]),
     ]);
 
     for (const file of walk("src")) {
