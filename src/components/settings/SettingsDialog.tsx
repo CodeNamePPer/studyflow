@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "motion/react";
-import { Download, RotateCcw, Upload } from "lucide-react";
+import { Download, History, RotateCcw, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { GoogleCalendarSection } from "@/components/integrations/GoogleCalendarSection";
 import { NotionSection } from "@/components/integrations/NotionSection";
@@ -226,6 +226,8 @@ function TasksTab() {
 function DataTab() {
   const t = useT();
   const { exportAll, importAll } = useUniverseStore.getState();
+  const closeSettings = useUI((s) => s.closeSettings);
+  const openHistory = useUI((s) => s.openHistory);
   const fileRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<BackupFile | null>(null);
 
@@ -252,6 +254,17 @@ function DataTab() {
 
   return (
     <div>
+      <Row title={t("History")} hint={t("View recent changes and restore previous versions from the last 30 days.")}>
+        <Button
+          size="sm"
+          onClick={() => {
+            closeSettings();
+            openHistory();
+          }}
+        >
+          <History size={16} /> {t("Open history")}
+        </Button>
+      </Row>
       <Row title={t("Back up")} hint={t("Everything is saved in this browser. Download a copy to keep it safe or move it to another device.")}>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" onClick={doExport}>

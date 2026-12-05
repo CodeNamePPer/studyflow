@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { AnimatePresence } from "motion/react";
-import { ArrowLeft, Image as ImageIcon, Link2, Trash2, X } from "lucide-react";
+import { ArrowLeft, History, Image as ImageIcon, Link2, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { NotebookView } from "@/components/notebook/NotebookView";
 import { NodePanel } from "@/components/panel/NodePanel";
@@ -15,6 +15,7 @@ import { describeWhen } from "@/lib/time";
 import type { TaskNode } from "@/lib/types";
 import { useSettings } from "@/store/useSettings";
 import { toast } from "@/store/useToast";
+import { useUI } from "@/store/useUI";
 import { useUniverseStore } from "@/store/useUniverseStore";
 import { tr, useT } from "@/lib/i18n/useT";
 import { CoverPickerDialog } from "./NoteCover";
@@ -30,6 +31,7 @@ export function NoteView() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const ready = useUniverseStore((s) => s.ready);
+  const openHistory = useUI((s) => s.openHistory);
   const note = useUniverseStore((s) => s.notes[id]);
   const universes = useUniverseStore((s) => s.universes);
   const { loadNote, updateNote, deleteNote } = useUniverseStore.getState();
@@ -176,6 +178,9 @@ export function NoteView() {
                 <Button size="sm" variant="ghost" onClick={() => setCoverOpen(true)}>
                   <ImageIcon size={15} strokeWidth={2} /> {t("Cover settings…")}
                 </Button>
+                <Button size="sm" variant="ghost" onClick={() => openHistory({ entityType: "note", entityId: id, title: note.title })}>
+                  <History size={15} strokeWidth={2} /> {t("History")}
+                </Button>
               </div>
               <LinkedTasks noteId={id} spaceId={note.spaceId} onOpen={setOpenTask} />
               <div className="border-t border-line pt-4">
@@ -235,6 +240,9 @@ export function NoteView() {
             />
             <Button size="sm" variant="ghost" onClick={() => setCoverOpen(true)}>
               <ImageIcon size={15} strokeWidth={2} /> {t("Cover settings…")}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => openHistory({ entityType: "note", entityId: id, title: note.title })}>
+              <History size={15} strokeWidth={2} /> {t("History")}
             </Button>
             <Button size="sm" variant="ghost" className="ml-auto text-danger" onClick={() => setConfirmDelete(true)}>
               <Trash2 size={15} strokeWidth={2} /> {t("Delete")}

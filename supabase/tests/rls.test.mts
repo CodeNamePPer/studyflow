@@ -101,6 +101,10 @@ async function seed(user: string, p: string) {
   ]);
   await run("insert into public.note_pages (id, note_id) values ($1, $2)", [`${p}_page`, `${p}_note`]);
   await run("insert into public.pdf_assets (id, note_id) values ($1, $2)", [`${p}_pdf`, `${p}_note`]);
+  await run(
+    "insert into public.history_entries (id, action, entity_type, entity_id, entity_title, after_snapshot) values ($1, 'create', 'task', $2, 'Task', '{\"id\":\"t\"}'::jsonb)",
+    [`${p}_hist`, `${p}_task`],
+  );
   await run("insert into storage.objects (bucket_id, name) values ('note-pdfs', $1)", [`${user}/${p}_pdf.pdf`]);
   await run("insert into storage.objects (bucket_id, name) values ('note-images', $1)", [`${user}/${p}_img`]);
 }
@@ -117,6 +121,7 @@ const TABLES: { table: string; key: string; aId: string }[] = [
   { table: "public.note_task_links", key: "id", aId: "a_note_a_task" },
   { table: "public.note_pages", key: "id", aId: "a_page" },
   { table: "public.pdf_assets", key: "id", aId: "a_pdf" },
+  { table: "public.history_entries", key: "id", aId: "a_hist" },
 ];
 
 before(async () => {
@@ -221,6 +226,11 @@ describe("B cannot write rows that claim to be A's or point into A's data", () =
     ["link to A's task from a note", "insert into public.note_task_links (id, note_id, task_id) values ('x13', 'b_note', 'a_task')", []],
     ["page in A's notebook", "insert into public.note_pages (id, note_id) values ('x14', 'a_note')", []],
     ["PDF in A's notebook", "insert into public.pdf_assets (id, note_id) values ('x15', 'a_note')", []],
+    [
+      "history entry owned by A",
+      "insert into public.history_entries (id, user_id, action, entity_type, entity_id) values ('x16', $1, 'create', 'task', 'a_task')",
+      [A],
+    ],
     ["file in A's storage folder", "insert into storage.objects (bucket_id, name) values ('note-pdfs', $1)", [`${A}/evil.pdf`]],
   ];
   for (const [what, sql, params] of attempts) {
@@ -301,5 +311,55 @@ describe("anonymous visitors get nothing", () => {
 
   it("storage: no reads", async () => {
     assert.equal((await rows("anon", "select 1 from storage.objects")).length, 0);
+  });
+});
+
+describe("history_entries constraints and lifecycle", () => {
+  it("enforces action, entity_type, and entity_title length checks", async () => {
+    await assert.rejects(
+      as(
+        A,
+        "insert into public.history_entries (id, action, entity_type, entity_id) values ('bad_act', 'purge', 'task', 'a_task')",
+      ),
+      /check constraint/i,
+    );
+    await assert.rejects(
+      as(
+        A,
+        "insert into public.history_entries (id, action, entity_type, entity_id) values ('bad_ent', 'create', 'unknown', 'a_task')",
+      ),
+      /check constraint/i,
+    );
+    await assert.rejects(
+      as(
+        A,
+        "insert into public.history_entries (id, action, entity_type, entity_id, entity_title) values ('bad_title', 'create', 'task', 'a_task', $1)",
+        ["x".repeat(201)],
+      ),
+      /check constraint/i,
+    );
+  });
+
+  it("allows own update/delete and survives when referenced entity is deleted", async () => {
+    await as(
+      A,
+      "insert into public.tasks (id, space_id, title) values ('a_temp_task', 'a_space', 'Temp')",
+    );
+    await as(
+      A,
+      "insert into public.history_entries (id, action, entity_type, entity_id, entity_title) values ('a_temp_hist', 'create', 'task', 'a_temp_task', 'Temp')",
+    );
+    await as(A, "delete from public.tasks where id = 'a_temp_task'");
+    // History survives entity deletion (no FK cascade)
+    assert.equal((await rows(A, "select 1 from public.history_entries where id = 'a_temp_hist'")).length, 1);
+    // Owner can update (coalescing) and delete (pruning) their own entry
+    assert.equal(
+      await affected(A, "update public.history_entries set entity_title = 'Temp 2' where id = 'a_temp_hist'"),
+      1,
+    );
+    assert.equal(
+      await affected(A, "delete from public.history_entries where id = 'a_temp_hist'"),
+      1,
+    );
   });
 });

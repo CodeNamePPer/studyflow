@@ -1,7 +1,7 @@
 "use client";
 
 import { useClerk, useSignIn } from "@clerk/nextjs";
-import { CloudOff, CloudUpload, LogOut, RefreshCw, Settings2, Upload } from "lucide-react";
+import { CloudOff, CloudUpload, History, LogOut, RefreshCw, Settings2, Upload } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
@@ -17,6 +17,7 @@ import { plural, useT } from "@/lib/i18n/useT";
 export function AccountView() {
   const t = useT();
   const status = useAuth((s) => s.status);
+  const openHistory = useUI((s) => s.openHistory);
   const openSettings = useUI((s) => s.openSettings);
   return (
     <div className="mx-auto w-full max-w-[560px] px-5 pb-16 pt-12 sm:px-8 lg:pt-14">
@@ -33,9 +34,14 @@ export function AccountView() {
       ) : (
         <SignIn />
       )}
-      <Button variant="ghost" className="mt-8 lg:hidden" onClick={() => openSettings()}>
-        <Settings2 size={16} strokeWidth={2} /> {t("Settings")}
-      </Button>
+      <div className="mt-6 flex flex-col items-start gap-2 lg:hidden">
+        <Button variant="ghost" onClick={() => openHistory()}>
+          <History size={16} strokeWidth={2} aria-hidden /> {t("History")}
+        </Button>
+        <Button variant="ghost" onClick={() => openSettings()}>
+          <Settings2 size={16} strokeWidth={2} aria-hidden /> {t("Settings")}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -151,6 +157,18 @@ function SignedIn() {
           <SyncIcon size={16} strokeWidth={2} className={`mt-0.5 shrink-0 ${sync === "error" ? "text-danger" : "text-muted"}`} />
           {syncLabel}
         </p>
+        <div className="mt-4 border-t border-line pt-4">
+          <button
+            type="button"
+            onClick={async () => {
+              await signOut({ redirectUrl: "/login" });
+              toast(t("Signed out. Tasks from this browser are shown again."));
+            }}
+            className="inline-flex h-9 shrink-0 select-none items-center gap-1.5 rounded-[6px] border border-danger/25 bg-danger/10 px-3.5 text-sm font-medium text-danger transition-colors duration-150 hover:bg-danger/15 active:opacity-85"
+          >
+            <LogOut size={16} strokeWidth={2} aria-hidden /> {t("Sign out")}
+          </button>
+        </div>
       </section>
 
       {local && (
@@ -181,16 +199,6 @@ function SignedIn() {
           </Button>
         </section>
       )}
-
-      <Button
-        variant="ghost"
-        onClick={async () => {
-          await signOut({ redirectUrl: "/login" });
-          toast(t("Signed out. Tasks from this browser are shown again."));
-        }}
-      >
-        <LogOut size={16} strokeWidth={2} /> {t("Sign out")}
-      </Button>
     </div>
   );
 }

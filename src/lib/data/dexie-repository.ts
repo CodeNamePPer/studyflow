@@ -1,7 +1,9 @@
 import Dexie, { type EntityTable } from "dexie";
+import type { HistoryEntry } from "@/lib/history";
 import type { BackupFile, Note, NotebookPage, NoteTaskLink, PdfAsset, Semester, StudyEvent, TaskEdge, TaskNode, Universe } from "@/lib/types";
 import {
   normalizeEvent,
+  normalizeHistoryEntry,
   normalizeNode,
   normalizeNote,
   normalizeNoteLink,
@@ -25,6 +27,7 @@ class UniverseDB extends Dexie {
   pdfAssets!: EntityTable<PdfAsset, "id">;
   pdfBlobs!: EntityTable<PdfBlob, "id">;
   imageBlobs!: EntityTable<ImageBlob, "id">;
+  history!: EntityTable<HistoryEntry, "id">;
 
   constructor() {
     super("todo-universe");
@@ -94,6 +97,21 @@ class UniverseDB extends Dexie {
       pdfAssets: "id, noteId",
       pdfBlobs: "id",
       imageBlobs: "id, noteId",
+    });
+    // v7: history & rollback entries
+    this.version(7).stores({
+      universes: "id, updatedAt",
+      nodes: "id, universeId, date, gcalEventId",
+      edges: "id, universeId, source, target",
+      semesters: "id",
+      events: "id, spaceId",
+      notes: "id, spaceId, updatedAt",
+      noteLinks: "id, noteId, taskId",
+      notebookPages: "id, noteId",
+      pdfAssets: "id, noteId",
+      pdfBlobs: "id",
+      imageBlobs: "id, noteId",
+      history: "id, timestamp, entityType, entityId, action, [entityType+entityId]",
     });
   }
 }
@@ -279,6 +297,24 @@ export const dexieRepository: Repository = {
   },
   async getImageBlob(id) {
     return (await getDb().imageBlobs.get(id))?.blob;
+  },
+
+  async listHistory(limit) {
+    const col = getDb().history.orderBy("timestamp").reverse();
+    const rows = limit && limit > 0 ? await col.limit(limit).toArray() : await col.toArray();
+    return rows.map((h) => normalizeHistoryEntry(h as unknown as Record<string, unknown>));
+  },
+  async putHistoryEntry(entry) {
+    await getDb().history.put(entry);
+  },
+  async deleteHistoryEntries(ids) {
+    if (ids.length) await getDb().history.bulkDelete(ids);
+  },
+  async pruneHistoryBefore(cutoffIso) {
+    const d = getDb();
+    const expired = (await d.history.where("timestamp").below(cutoffIso).primaryKeys()) as string[];
+    if (expired.length) await d.history.bulkDelete(expired);
+    return expired;
   },
 
   async exportAll() {

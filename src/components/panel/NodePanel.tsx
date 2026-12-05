@@ -7,6 +7,7 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   ExternalLink,
+  History,
   Lock,
   Palette,
   Plus,
@@ -24,6 +25,7 @@ import { addDays, formatDate, fromMinutes, toDateStr, toMinutes, todayStr } from
 import type { TaskNode, TaskStatus, Universe } from "@/lib/types";
 import { useSettings } from "@/store/useSettings";
 import { toast } from "@/store/useToast";
+import { useUI } from "@/store/useUI";
 import { useUniverseStore } from "@/store/useUniverseStore";
 import { LinkedNotes } from "@/components/notes/LinkedNotes";
 import { Attachments } from "./Attachments";
@@ -69,6 +71,7 @@ export function NodePanel({
   const t = useT();
   const isMobile = !useIsDesktop();
   const studentMode = useSettings((s) => s.studentMode);
+  const openHistory = useUI((s) => s.openHistory);
   const updateNode = useUniverseStore((s) => s.updateNode);
   const deleteEdges = useUniverseStore((s) => s.deleteEdges);
   const allEdges = useUniverseStore((s) => s.edges);
@@ -158,9 +161,22 @@ export function NodePanel({
           onChange={(e) => setTitle(e.target.value.replace(/\n/g, ""))}
           className="field-sizing-content min-h-14 flex-1 resize-none bg-transparent py-2 font-sfx text-[22px] leading-tight outline-none"
         />
-        <button type="button" aria-label={t("Close page")} onClick={onClose} className="grid h-10 w-10 shrink-0 place-items-center rounded-md hover:bg-ink/5">
-          <X size={22} strokeWidth={2} />
-        </button>
+        <div className="flex shrink-0 items-center gap-0.5">
+          {!isMain && (
+            <button
+              type="button"
+              aria-label={t("Task history")}
+              title={t("Task history")}
+              onClick={() => openHistory({ entityType: "task", entityId: node.id, title: node.title })}
+              className="grid h-9 w-9 place-items-center rounded-md text-muted transition-colors hover:bg-ink/5 hover:text-ink"
+            >
+              <History size={18} strokeWidth={2} />
+            </button>
+          )}
+          <button type="button" aria-label={t("Close page")} onClick={onClose} className="grid h-10 w-10 place-items-center rounded-md hover:bg-ink/5">
+            <X size={22} strokeWidth={2} />
+          </button>
+        </div>
       </div>
 
       <div className="flex-1 overflow-y-auto px-4 pb-16 pt-4 lg:pb-10">

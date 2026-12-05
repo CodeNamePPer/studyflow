@@ -4,6 +4,17 @@ import { nanoid } from "nanoid";
 import { create } from "zustand";
 import { getRepository, repositoryReady } from "@/lib/data";
 import type { RemoteChange } from "@/lib/data/synced-repository";
+import {
+  createHistoryController,
+  sortHistoryNewestFirst,
+  type HistoryEntry,
+  type HistoryFilter,
+  type HistoryRelatedData,
+  type RevertOptions,
+  type RevertPlan,
+  type RevertPreview,
+  type RevertResult,
+} from "@/lib/history";
 import { toIconName } from "@/lib/icons";
 import { withoutContent } from "@/lib/data/normalize";
 import { blocksToPlainText, noteLinkId } from "@/lib/notes";
@@ -38,6 +49,9 @@ interface State {
   /** notes without their content (open one with loadNote) */
   notes: Record<string, Note>;
   noteLinks: Record<string, NoteTaskLink>;
+  /** Change history entries (newest first, auto-pruned after 30 days) */
+  history: HistoryEntry[];
+  historyLoading: boolean;
   burst: BurstEvent | null;
 
   init: () => Promise<void>;
@@ -98,6 +112,12 @@ interface State {
 
   exportAll: () => Promise<BackupFile>;
   importAll: (data: BackupFile, mode: "replace" | "merge") => Promise<void>;
+
+  loadHistory: () => Promise<void>;
+  queryHistory: (filter?: HistoryFilter) => HistoryEntry[];
+  previewRevert: (entryId: string, options?: RevertOptions) => RevertPreview | null;
+  revertHistoryEntry: (entryId: string, options?: RevertOptions) => Promise<RevertResult>;
+  pruneHistory: () => Promise<number>;
 }
 
 let burstSeq = 0;
@@ -176,6 +196,52 @@ export const useUniverseStore = create<State>((set, get) => {
   const mainOf = (universeId: string) =>
     Object.values(get().nodes).find((n) => n.universeId === universeId && n.kind === "main");
 
+  const applyRevertMutations = (plan: RevertPlan) => {
+    const { mutations } = plan;
+    const s = get();
+    const semesters = { ...s.semesters, ...toRecord(mutations.putSemesters) };
+    const universes = { ...s.universes, ...toRecord(mutations.putUniverses) };
+    const nodes = { ...s.nodes, ...toRecord(mutations.putNodes) };
+    const edges = { ...s.edges, ...toRecord(mutations.putEdges) };
+    const events = { ...s.events, ...toRecord(mutations.putEvents) };
+    const notes = { ...s.notes, ...toRecord(mutations.putNotes.map(meta)) };
+    const noteLinks = { ...s.noteLinks, ...toRecord(mutations.putNoteLinks) };
+
+    for (const id of mutations.deleteSemesters) {
+      delete semesters[id];
+      for (const [k, u] of Object.entries(universes)) {
+        if (u.semesterId === id) universes[k] = { ...u, semesterId: null };
+      }
+    }
+    for (const id of mutations.deleteUniverses) {
+      delete universes[id];
+      for (const [k, v] of Object.entries(nodes)) if (v.universeId === id) delete nodes[k];
+      for (const [k, v] of Object.entries(edges)) if (v.universeId === id) delete edges[k];
+      for (const [k, v] of Object.entries(events)) if (v.spaceId === id) delete events[k];
+      for (const [k, v] of Object.entries(notes)) if (v.spaceId === id) delete notes[k];
+    }
+    for (const id of mutations.deleteNodes) {
+      delete nodes[id];
+      for (const [k, v] of Object.entries(edges)) if (v.source === id || v.target === id) delete edges[k];
+    }
+    for (const id of mutations.deleteEvents) delete events[id];
+    for (const id of mutations.deleteNotes) delete notes[id];
+    for (const [k, l] of Object.entries(noteLinks)) {
+      if (!notes[l.noteId] || !nodes[l.taskId]) delete noteLinks[k];
+    }
+    set({ semesters, universes, nodes, edges, events, notes, noteLinks });
+  };
+
+  const historyController = createHistoryController({
+    repo,
+    getState: () => get(),
+    setHistory: (history) => set({ history }),
+    applyRevertMutations,
+    now,
+    id: () => nanoid(),
+    onError: (err) => console.error("History error:", err),
+  });
+
   return {
     ready: false,
     universes: {},
@@ -185,6 +251,8 @@ export const useUniverseStore = create<State>((set, get) => {
     events: {},
     notes: {},
     noteLinks: {},
+    history: [],
+    historyLoading: false,
     burst: null,
 
     init: () => {
@@ -218,10 +286,18 @@ export const useUniverseStore = create<State>((set, get) => {
             events: toRecord(events),
             notes: toRecord(notes),
             noteLinks: toRecord(noteLinks),
+            historyLoading: true,
           });
+          try {
+            await historyController.loadAndPrune();
+          } catch (err) {
+            console.error("Failed to load history:", err);
+          } finally {
+            if (gen === loadGen) set({ historyLoading: false });
+          }
         } catch (err) {
           console.error(err);
-          if (gen === loadGen) set({ ready: true });
+          if (gen === loadGen) set({ ready: true, historyLoading: false });
           toast(tr("Couldn’t open your saved data."), "error");
         } finally {
           if (gen === loadGen) loading = null;
@@ -233,11 +309,22 @@ export const useUniverseStore = create<State>((set, get) => {
     reload: () => {
       loadGen++;
       loading = null;
-      set({ ready: false, universes: {}, nodes: {}, edges: {}, semesters: {}, events: {}, notes: {}, noteLinks: {} });
+      set({
+        ready: false,
+        universes: {},
+        nodes: {},
+        edges: {},
+        semesters: {},
+        events: {},
+        notes: {},
+        noteLinks: {},
+        history: [],
+        historyLoading: false,
+      });
       return get().init();
     },
 
-    applyRemote: ({ universes = [], nodes = [], edges = [], semesters = [], events = [], notes = [], noteLinks = [], deleted = {} }) => {
+    applyRemote: ({ universes = [], nodes = [], edges = [], semesters = [], events = [], notes = [], noteLinks = [], history = [], deleted = {} }) => {
       if (!get().ready) return;
       const nt = { ...get().notes, ...toRecord(notes.map(meta)) };
       const nl = { ...get().noteLinks, ...toRecord(noteLinks) };
@@ -267,7 +354,15 @@ export const useUniverseStore = create<State>((set, get) => {
       for (const id of deleted.noteLinks ?? []) delete nl[id];
       // links whose note or task is gone (a cascade on another device)
       for (const [k, v] of Object.entries(nl)) if (!nt[v.noteId] || !n[v.taskId]) delete nl[k];
-      set({ universes: u, nodes: n, edges: e, semesters: m, events: ev, notes: nt, noteLinks: nl });
+
+      let nextHistory = get().history;
+      if (history.length || (deleted.history?.length ?? 0) > 0) {
+        const byId = new Map(nextHistory.map((h) => [h.id, h]));
+        for (const h of history) byId.set(h.id, h);
+        for (const id of deleted.history ?? []) byId.delete(id);
+        nextHistory = sortHistoryNewestFirst([...byId.values()]);
+      }
+      set({ universes: u, nodes: n, edges: e, semesters: m, events: ev, notes: nt, noteLinks: nl, history: nextHistory });
     },
 
     createUniverse: async (input) => {
@@ -280,6 +375,13 @@ export const useUniverseStore = create<State>((set, get) => {
       try {
         await repo().putUniverse(universe);
         await repo().putNodes([main]);
+        await historyController.record({
+          action: "create",
+          entityType: "universe",
+          entityId: universe.id,
+          before: null,
+          after: universe,
+        });
       } catch (e) {
         fail(e);
       }
@@ -297,9 +399,25 @@ export const useUniverseStore = create<State>((set, get) => {
         await get().patchNodes([{ id: main.id, patch: { title: patch.name ?? main.title, icon: patch.icon ?? main.icon } }], true);
       }
       await repo().putUniverse(next).catch(fail);
+      await historyController.record({
+        action: "update",
+        entityType: "universe",
+        entityId: id,
+        before: u,
+        after: next,
+      });
     },
 
     deleteUniverse: async (id) => {
+      const prevUniverse = get().universes[id];
+      const allNodes = Object.values(get().nodes).filter((n) => n.universeId === id);
+      const allEdges = Object.values(get().edges).filter((e) => e.universeId === id);
+      const allEvents = Object.values(get().events).filter((e) => e.spaceId === id);
+      const allNotesMeta = Object.values(get().notes).filter((n) => n.spaceId === id);
+      const nodeIdSet = new Set(allNodes.map((n) => n.id));
+      const noteIdSet = new Set(allNotesMeta.map((n) => n.id));
+      const allNoteLinks = Object.values(get().noteLinks).filter((l) => nodeIdSet.has(l.taskId) || noteIdSet.has(l.noteId));
+
       const universes = { ...get().universes };
       delete universes[id];
       const nodes = Object.fromEntries(Object.entries(get().nodes).filter(([, n]) => n.universeId !== id));
@@ -308,7 +426,35 @@ export const useUniverseStore = create<State>((set, get) => {
       const notes = Object.fromEntries(Object.entries(get().notes).filter(([, n]) => n.spaceId !== id));
       const noteLinks = Object.fromEntries(Object.entries(get().noteLinks).filter(([, l]) => notes[l.noteId] && nodes[l.taskId]));
       set({ universes, nodes, edges, events, notes, noteLinks });
+
+      // Hydrate full note content from repo before cascading delete so restoring this space preserves note bodies.
+      let fullNotes: Note[] = allNotesMeta;
+      if (allNotesMeta.length) {
+        try {
+          const loaded = await Promise.all(allNotesMeta.map((n) => repo().getNote(n.id)));
+          fullNotes = allNotesMeta.map((n, i) => loaded[i] ?? n);
+        } catch {
+          fullNotes = allNotesMeta;
+        }
+      }
       await repo().deleteUniverse(id).catch(fail);
+      if (prevUniverse) {
+        const related: HistoryRelatedData = {
+          nodes: allNodes,
+          edges: allEdges,
+          events: allEvents,
+          notes: fullNotes,
+          noteLinks: allNoteLinks,
+        };
+        await historyController.record({
+          action: "delete",
+          entityType: "universe",
+          entityId: id,
+          before: prevUniverse,
+          after: null,
+          metadata: { related },
+        });
+      }
     },
 
     createNode: async (universeId, { position, parentId, patch }) => {
@@ -338,6 +484,13 @@ export const useUniverseStore = create<State>((set, get) => {
       try {
         await repo().putNodes([node]);
         if (edge) await repo().putEdges([edge]);
+        await historyController.record({
+          action: "create",
+          entityType: "task",
+          entityId: node.id,
+          before: null,
+          after: node,
+        });
       } catch (e) {
         fail(e);
       }
@@ -359,6 +512,13 @@ export const useUniverseStore = create<State>((set, get) => {
         if (freed.length) setTimeout(() => fireBurst("ready", freed), getSettings().motion === "full" ? 900 : 0);
       }
       await repo().putNodes([next]).catch(fail);
+      await historyController.record({
+        action: "update",
+        entityType: "task",
+        entityId: id,
+        before: prev,
+        after: next,
+      });
     },
 
     patchNodes: async (patches, touch = false) => {
@@ -389,6 +549,9 @@ export const useUniverseStore = create<State>((set, get) => {
       const all = get().nodes;
       const targets = ids.filter((id) => all[id] && all[id].kind !== "main");
       if (!targets.length) return;
+      const deletedNodes = targets.map((id) => all[id]);
+      const allEdges = Object.values(get().edges);
+      const allNoteLinks = Object.values(get().noteLinks);
       const universeId = all[targets[0]].universeId;
       const nodes = { ...all };
       targets.forEach((id) => delete nodes[id]);
@@ -399,6 +562,20 @@ export const useUniverseStore = create<State>((set, get) => {
       const noteLinks = Object.fromEntries(Object.entries(get().noteLinks).filter(([, l]) => !drop.has(l.taskId)));
       set({ nodes, edges, noteLinks });
       await repo().deleteNodes(targets).catch(fail);
+      for (const prev of deletedNodes) {
+        const nodeEdges = allEdges.filter((e) => e.source === prev.id || e.target === prev.id);
+        const nodeLinks = allNoteLinks.filter((l) => l.taskId === prev.id);
+        const related: HistoryRelatedData | undefined =
+          nodeEdges.length || nodeLinks.length ? { edges: nodeEdges, noteLinks: nodeLinks } : undefined;
+        await historyController.record({
+          action: "delete",
+          entityType: "task",
+          entityId: prev.id,
+          before: prev,
+          after: null,
+          ...(related ? { metadata: { related } } : {}),
+        });
+      }
       touchUniverse(universeId);
     },
 
@@ -428,6 +605,15 @@ export const useUniverseStore = create<State>((set, get) => {
       try {
         if (dropEdges.length) await repo().deleteEdges(dropEdges);
         await repo().putNodes(moved);
+        for (let i = 0; i < targets.length; i++) {
+          await historyController.record({
+            action: "update",
+            entityType: "task",
+            entityId: moved[i].id,
+            before: targets[i],
+            after: moved[i],
+          });
+        }
       } catch (e) {
         fail(e);
       }
@@ -538,6 +724,13 @@ export const useUniverseStore = create<State>((set, get) => {
       const semester: Semester = { id: nanoid(), ...input, name: input.name.trim() || "Semester", createdAt: t, updatedAt: t };
       set({ semesters: { ...get().semesters, [semester.id]: semester } });
       await repo().putSemester(semester).catch(fail);
+      await historyController.record({
+        action: "create",
+        entityType: "semester",
+        entityId: semester.id,
+        before: null,
+        after: semester,
+      });
       return semester.id;
     },
 
@@ -547,9 +740,20 @@ export const useUniverseStore = create<State>((set, get) => {
       const next = { ...m, ...patch, id, updatedAt: now() };
       set({ semesters: { ...get().semesters, [id]: next } });
       await repo().putSemester(next).catch(fail);
+      await historyController.record({
+        action: "update",
+        entityType: "semester",
+        entityId: id,
+        before: m,
+        after: next,
+      });
     },
 
     deleteSemester: async (id) => {
+      const prevSemester = get().semesters[id];
+      const affectedUniverseIds = Object.values(get().universes)
+        .filter((u) => u.semesterId === id)
+        .map((u) => u.id);
       const semesters = { ...get().semesters };
       delete semesters[id];
       const universes = Object.fromEntries(
@@ -557,14 +761,26 @@ export const useUniverseStore = create<State>((set, get) => {
       );
       set({ semesters, universes });
       await repo().deleteSemester(id).catch(fail);
+      if (prevSemester) {
+        await historyController.record({
+          action: "delete",
+          entityType: "semester",
+          entityId: id,
+          before: prevSemester,
+          after: null,
+          ...(affectedUniverseIds.length ? { metadata: { related: { affectedUniverseIds } } } : {}),
+        });
+      }
     },
 
     setClasses: async (spaceId, classes) => {
       const t = now();
       const existing = Object.values(get().events).filter((e) => e.spaceId === spaceId && e.kind === "class");
       const keep = new Set(classes.map((c) => c.id));
-      const removed = existing.filter((e) => !keep.has(e.id)).map((e) => e.id);
+      const removedEvents = existing.filter((e) => !keep.has(e.id));
+      const removed = removedEvents.map((e) => e.id);
       const changed: StudyEvent[] = [];
+      const changedPairs: { prev: StudyEvent | null; next: StudyEvent }[] = [];
       const saved = classes.map((c): StudyEvent => {
         const prev = existing.find((e) => e.id === c.id);
         const same =
@@ -585,6 +801,7 @@ export const useUniverseStore = create<State>((set, get) => {
           updatedAt: t,
         };
         changed.push(next);
+        changedPairs.push({ prev: prev ?? null, next });
         return next;
       });
       const events = { ...get().events, ...toRecord(saved) };
@@ -593,6 +810,24 @@ export const useUniverseStore = create<State>((set, get) => {
       try {
         await repo().deleteEvents(removed);
         await repo().putEvents(changed);
+        for (const ev of removedEvents) {
+          await historyController.record({
+            action: "delete",
+            entityType: "event",
+            entityId: ev.id,
+            before: ev,
+            after: null,
+          });
+        }
+        for (const { prev, next } of changedPairs) {
+          await historyController.record({
+            action: prev ? "update" : "create",
+            entityType: "event",
+            entityId: next.id,
+            before: prev,
+            after: next,
+          });
+        }
       } catch (e) {
         fail(e);
       }
@@ -604,14 +839,31 @@ export const useUniverseStore = create<State>((set, get) => {
       const event: StudyEvent = { ...input, id: id ?? nanoid(), createdAt: prev?.createdAt ?? t, updatedAt: t };
       set({ events: { ...get().events, [event.id]: event } });
       await repo().putEvents([event]).catch(fail);
+      await historyController.record({
+        action: prev ? "update" : "create",
+        entityType: "event",
+        entityId: event.id,
+        before: prev ?? null,
+        after: event,
+      });
       return event.id;
     },
 
     deleteEvent: async (id) => {
+      const prev = get().events[id];
       const events = { ...get().events };
       delete events[id];
       set({ events });
       await repo().deleteEvents([id]).catch(fail);
+      if (prev) {
+        await historyController.record({
+          action: "delete",
+          entityType: "event",
+          entityId: id,
+          before: prev,
+          after: null,
+        });
+      }
     },
 
     createNote: async ({ taskId, ...input }) => {
@@ -638,6 +890,13 @@ export const useUniverseStore = create<State>((set, get) => {
         try {
           await repo().putNotes([note]);
           if (link) await repo().putNoteLinks([link]);
+          await historyController.record({
+            action: "create",
+            entityType: "note",
+            entityId: note.id,
+            before: null,
+            after: note,
+          });
         } catch (e) {
           fail(e);
         }
@@ -661,7 +920,16 @@ export const useUniverseStore = create<State>((set, get) => {
         try {
           const stored = await repo().getNote(id);
           if (!stored) return; // deleted meanwhile
-          await repo().putNotes([{ ...stored, ...p, ...plain, id, updatedAt: t }]);
+          const next: Note = { ...stored, ...p, ...plain, id, updatedAt: t };
+          await repo().putNotes([next]);
+          // `touchNote` calls updateNote(id, {}) -> diffs will be empty so record() skips no-ops automatically.
+          await historyController.record({
+            action: "update",
+            entityType: "note",
+            entityId: id,
+            before: stored,
+            after: next,
+          });
         } catch (e) {
           fail(e);
         }
@@ -671,11 +939,31 @@ export const useUniverseStore = create<State>((set, get) => {
     touchNote: (id) => get().updateNote(id, {}),
 
     deleteNote: async (id) => {
+      const prevMeta = get().notes[id];
+      const removedLinks = Object.values(get().noteLinks).filter((l) => l.noteId === id);
       const notes = { ...get().notes };
       delete notes[id];
       const noteLinks = Object.fromEntries(Object.entries(get().noteLinks).filter(([, l]) => l.noteId !== id));
       set({ notes, noteLinks });
-      await queueNoteWrite(id, () => repo().deleteNotes([id]).catch(fail));
+      await queueNoteWrite(id, async () => {
+        try {
+          const full = await repo().getNote(id);
+          await repo().deleteNotes([id]);
+          const snap = full ?? prevMeta;
+          if (snap) {
+            await historyController.record({
+              action: "delete",
+              entityType: "note",
+              entityId: id,
+              before: snap,
+              after: null,
+              ...(removedLinks.length ? { metadata: { related: { noteLinks: removedLinks } } } : {}),
+            });
+          }
+        } catch (e) {
+          fail(e);
+        }
+      });
     },
 
     linkNote: async (noteId, taskId) => {
@@ -720,5 +1008,24 @@ export const useUniverseStore = create<State>((set, get) => {
         noteLinks: toRecord(noteLinks),
       });
     },
+
+    loadHistory: async () => {
+      set({ historyLoading: true });
+      try {
+        await historyController.loadAndPrune();
+      } catch (err) {
+        console.error("Failed to load history:", err);
+      } finally {
+        set({ historyLoading: false });
+      }
+    },
+
+    queryHistory: (filter) => historyController.query(filter),
+
+    previewRevert: (entryId, options) => historyController.previewRevert(entryId, options),
+
+    revertHistoryEntry: (entryId, options) => historyController.revert(entryId, options),
+
+    pruneHistory: () => historyController.prune(),
   };
 });

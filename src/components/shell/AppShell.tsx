@@ -5,6 +5,7 @@ import { useEffect, type ReactNode } from "react";
 import { useUI } from "@/store/useUI";
 import { useUniverseStore } from "@/store/useUniverseStore";
 import { ImportLocalPrompt } from "@/components/auth/ImportLocalPrompt";
+import { HistoryDrawer } from "@/components/history/HistoryDrawer";
 import { CommandPalette } from "@/components/search/CommandPalette";
 import { TaskPeek } from "@/components/search/TaskPeek";
 import { BottomNav } from "./BottomNav";
@@ -26,6 +27,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const sidebarMode = useUI((s) => s.sidebarMode);
   const cycleSidebar = useUI((s) => s.cycleSidebar);
   const setSearchOpen = useUI((s) => s.setSearchOpen);
+  const openHistory = useUI((s) => s.openHistory);
   const peekTask = useUI((s) => s.peekTask);
   const inProject = pathname.startsWith("/projects/");
 
@@ -63,6 +65,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       if (key === "q") {
         e.preventDefault();
         setQuickAdd(true);
+      } else if (key === "h" || (e.code === "KeyH" && !e.shiftKey)) {
+        e.preventDefault();
+        openHistory();
       } else if (e.key === "/" || (e.code === "Slash" && !e.shiftKey)) {
         e.preventDefault();
         setSearchOpen(true);
@@ -70,9 +75,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [setQuickAdd, cycleSidebar, setSearchOpen]);
+  }, [setQuickAdd, cycleSidebar, setSearchOpen, openHistory]);
 
-  const sidebarW = sidebarMode === "open" ? "15rem" : sidebarMode === "rail" ? "4rem" : "0rem";
+  const sidebarW = sidebarMode === "open" ? "16rem" : sidebarMode === "rail" ? "4rem" : "0rem";
 
   return (
     <div className="flex min-h-dvh bg-desk text-ink" style={{ "--sidebar-w": sidebarW } as React.CSSProperties}>
@@ -81,6 +86,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {!inProject && <BottomNav />}
       <QuickAdd />
       <TaskPeek />
+      <HistoryDrawer />
       <CommandPalette />
       <ImportLocalPrompt />
     </div>

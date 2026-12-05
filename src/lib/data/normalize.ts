@@ -1,6 +1,7 @@
 import { A4, type Note, type NotebookPage, type NoteTaskLink, type PaperColor, type PaperTemplate, type PdfAsset, type Semester, type StudyEvent, type TaskNode, type TaskStatus, type Universe } from "@/lib/types";
 import { toIconName } from "@/lib/icons";
 import { normalizeItems } from "@/lib/ink/items";
+export { normalizeHistoryEntry } from "@/lib/history/codec";
 
 const LEGACY_STATUS: Record<string, TaskStatus> = {
   locked: "todo",

@@ -1,3 +1,4 @@
+import type { HistoryEntry } from "@/lib/history";
 import type { BackupFile, Note, NotebookPage, NoteTaskLink, PdfAsset, Semester, StudyEvent, TaskEdge, TaskNode, Universe } from "@/lib/types";
 
 /**
@@ -53,6 +54,13 @@ export interface Repository {
   putImage(id: string, noteId: string, file: Blob): Promise<void>;
   /** The image binary, from this device or (signed in) downloaded once and kept. */
   getImageBlob(id: string): Promise<Blob | undefined>;
+
+  /** History entries (newest first). */
+  listHistory(limit?: number): Promise<HistoryEntry[]>;
+  putHistoryEntry(entry: HistoryEntry): Promise<void>;
+  deleteHistoryEntries(ids: string[]): Promise<void>;
+  /** Deletes history entries with timestamp strictly older than `cutoffIso` and returns deleted ids. */
+  pruneHistoryBefore(cutoffIso: string): Promise<string[]>;
 
   exportAll(): Promise<BackupFile>;
   importAll(data: BackupFile, mode: "replace" | "merge"): Promise<void>;
