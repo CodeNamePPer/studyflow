@@ -11,6 +11,8 @@ export function Dialog({
   title,
   children,
   footer,
+  subheader,
+  bodyClassName = "px-5 py-4",
   size = "md",
   fixedHeight = false,
   zIndex = "z-50",
@@ -20,6 +22,10 @@ export function Dialog({
   title: string;
   children: ReactNode;
   footer?: ReactNode;
+  /** optional pinned bar between header and scrollable body (e.g. underline tabs) */
+  subheader?: ReactNode;
+  /** override scrollable body padding/background when needed */
+  bodyClassName?: string;
   size?: "md" | "lg";
   /** keeps the dialog height constant across tab switches so only the inner content scrolls */
   fixedHeight?: boolean;
@@ -56,19 +62,24 @@ export function Dialog({
             exit={{ y: 6, opacity: 0 }}
             transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
           >
-            <div className="flex items-center justify-between border-b border-line px-5 py-3">
+            <div
+              className={`flex items-center justify-between px-5 ${
+                subheader ? "pb-2 pt-3.5" : "border-b border-line py-3"
+              }`}
+            >
               <h2 className="font-sfx text-lg">{title}</h2>
               <button
                 type="button"
                 aria-label={t("Close")}
                 onClick={onClose}
-                className="grid h-9 w-9 place-items-center rounded-md hover:bg-ink/5"
+                className="grid h-9 w-9 place-items-center rounded-md text-muted transition-colors hover:bg-ink/5 hover:text-ink"
               >
                 <X size={20} strokeWidth={2} />
               </button>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
-            {footer && <div className="pb-safe flex justify-end gap-2 border-t border-line px-5 pt-3">{footer}</div>}
+            {subheader && <div className="shrink-0 border-b border-line bg-paper">{subheader}</div>}
+            <div className={`min-h-0 flex-1 overflow-y-auto ${bodyClassName}`}>{children}</div>
+            {footer && <div className="pb-safe flex justify-end gap-2 border-t border-line bg-paper px-5 pt-3">{footer}</div>}
           </motion.div>
         </motion.div>
       )}
