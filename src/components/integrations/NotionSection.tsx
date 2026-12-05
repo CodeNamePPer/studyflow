@@ -3,7 +3,7 @@
 import { ArrowLeft, ChevronDown, Loader2, NotebookText, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { inputClass, Segmented, Toggle } from "@/components/ui/Pickers";
+import { inputBaseClass, Segmented, Toggle } from "@/components/ui/Pickers";
 import { fetchRows, fetchSources, guessStatus, rowToTask, type NotionSource } from "@/lib/integrations/notion-client";
 import type { TaskStatus } from "@/lib/types";
 import { useSettings } from "@/store/useSettings";
@@ -62,7 +62,7 @@ export function NotionSection() {
           </p>
         </div>
         {token ? (
-          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-success/12 px-2.5 py-0.5 text-[11.5px] font-medium text-success">
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-success/15 px-2.5 py-0.5 text-[11.5px] font-medium text-ink ring-1 ring-inset ring-success/30">
             <span className="h-1.5 w-1.5 rounded-full bg-success" aria-hidden="true" />
             {t("Connected")}
           </span>
@@ -85,7 +85,7 @@ export function NotionSection() {
                 value={draftToken}
                 placeholder={t("ntn_…")}
                 onChange={(e) => setDraftToken(e.target.value)}
-                className={`${inputClass} font-mono text-xs`}
+                className={`${inputBaseClass} w-full py-2 font-mono text-xs`}
               />
               <span className="block text-[11.5px] leading-snug text-muted">
                 {t("Kept only until you close this tab, and sent only to this app’s own server.")}
@@ -243,7 +243,7 @@ function NotionMapping({ source, token, onBack }: { source: NotionSource; token:
   const select = (value: string, onChange: (v: string) => void, cols: typeof source.properties, allowNone: boolean, label: string) => (
     <label className="block space-y-1.5">
       <span className="text-xs font-medium text-ink">{label}</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)} className={`${inputClass} py-1.5 text-sm`}>
+      <select value={value} onChange={(e) => onChange(e.target.value)} className={`${inputBaseClass} w-full py-1.5 text-sm`}>
         {allowNone && <option value={NONE}>{t("Don’t import")}</option>}
         {cols.map((c) => (
           <option key={c.name} value={c.name}>

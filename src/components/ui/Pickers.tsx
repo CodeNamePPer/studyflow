@@ -110,7 +110,7 @@ export function ShapePicker({
     <div
       role="radiogroup"
       aria-label={t("Card shape")}
-      className={`grid gap-2 ${allowDefault ? "grid-cols-3 sm:grid-cols-5" : "grid-cols-2 sm:grid-cols-4"}`}
+      className={`grid gap-2 ${allowDefault ? "grid-cols-3" : "grid-cols-2 sm:grid-cols-4"}`}
     >
       {options.map((o) => {
         const active = value === o.id;
@@ -184,7 +184,7 @@ export function Switch({
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={`relative inline-flex h-[22px] w-10 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:pointer-events-none disabled:opacity-45 ${
-        checked ? "bg-ink" : "bg-ink/20 hover:bg-ink/28"
+        checked ? "bg-ink" : "bg-ink/25 ring-1 ring-inset ring-ink/15 hover:bg-ink/32"
       }`}
     >
       <span
@@ -265,5 +265,4 @@ export function Segmented<T extends string>({
   );
 }
 
-export const inputClass =
-  "w-full rounded-[6px] border border-line bg-paper px-3 py-2 text-[14px] font-medium text-ink outline-none transition-colors focus:border-ink/40 focus:ring-2 focus:ring-focus/20";
+export { inputBaseClass, inputClass } from "./input-classes";

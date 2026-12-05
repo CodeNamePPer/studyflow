@@ -54,7 +54,7 @@ export function Dialog({
             role="dialog"
             aria-modal="true"
             aria-label={title}
-            className={`relative flex max-h-[92dvh] w-full flex-col rounded-t-xl border border-line bg-paper text-ink shadow-ink-lg sm:rounded-xl ${
+            className={`relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-xl border border-line bg-paper text-ink shadow-ink-lg sm:rounded-xl ${
               size === "lg" ? "sm:max-w-2xl" : "sm:max-w-md"
             } ${fixedHeight ? "h-[85dvh] sm:h-[580px]" : ""}`}
             initial={{ y: 8, opacity: 0 }}

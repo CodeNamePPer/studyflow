@@ -1,6 +1,6 @@
 "use client";
 
-import { motion } from "motion/react";
+import { motion, MotionConfig, useReducedMotion } from "motion/react";
 import { ArrowUpRight, Download, History, Monitor, Moon, RotateCcw, Sun, Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -9,7 +9,7 @@ import { NotionSection } from "@/components/integrations/NotionSection";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Dialog } from "@/components/ui/Dialog";
-import { inputClass, Segmented, ShapePicker, Switch } from "@/components/ui/Pickers";
+import { inputBaseClass, Segmented, ShapePicker, Switch } from "@/components/ui/Pickers";
 import { useGoogle } from "@/lib/integrations/google";
 import { LANGS, type Lang } from "@/lib/i18n";
 import { useT } from "@/lib/i18n/useT";
@@ -22,6 +22,7 @@ import { toast } from "@/store/useToast";
 import { useUI } from "@/store/useUI";
 import { useUniverseStore } from "@/store/useUniverseStore";
 import { describeAccountSummary } from "./account-summary";
+import { resolveReducedMotionMode } from "./motion-mode";
 import { AppearancePreview, SettingGroup, SettingRow, SettingsTabs } from "./SettingsPrimitives";
 
 const PANEL_EASE: [number, number, number, number] = [0.32, 0.72, 0, 1];
@@ -32,44 +33,49 @@ export function SettingsHost() {
   const { settingsOpen, settingsTab, closeSettings, openSettings } = useUI();
   const googleToken = useGoogle((s) => s.token);
   const notionToken = useSettings((s) => s.notionToken);
+  const motionLevel = useSettings((s) => s.motion);
+  const prefersReduced = useReducedMotion();
+  const noMotion = motionLevel === "off" || prefersReduced;
   const hasActiveConnection = Boolean(googleToken || notionToken);
 
   return (
-    <Dialog
-      open={settingsOpen}
-      onClose={closeSettings}
-      title={t("Settings")}
-      size="lg"
-      fixedHeight
-      subheader={
-        <SettingsTabs
-          activeTab={settingsTab}
-          onSelect={(tab) => openSettings(tab)}
-          hasActiveConnection={hasActiveConnection}
-        />
-      }
-      bodyClassName="bg-desk px-4 py-4 sm:px-5 sm:py-5"
-    >
-      <motion.div
-        key={settingsTab}
-        role="tabpanel"
-        id={`settings-panel-${settingsTab}`}
-        aria-labelledby={`settings-tab-${settingsTab}`}
-        initial={{ opacity: 0, y: 3 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.14, ease: PANEL_EASE }}
+    <MotionConfig reducedMotion={resolveReducedMotionMode(motionLevel)}>
+      <Dialog
+        open={settingsOpen}
+        onClose={closeSettings}
+        title={t("Settings")}
+        size="lg"
+        fixedHeight
+        subheader={
+          <SettingsTabs
+            activeTab={settingsTab}
+            onSelect={(tab) => openSettings(tab)}
+            hasActiveConnection={hasActiveConnection}
+          />
+        }
+        bodyClassName="bg-desk px-4 py-4 sm:px-5 sm:py-5"
       >
-        {settingsTab === "look" && <LookTab />}
-        {settingsTab === "tasks" && <TasksTab />}
-        {settingsTab === "connections" && (
-          <div className="space-y-4">
-            <GoogleCalendarSection />
-            <NotionSection />
-          </div>
-        )}
-        {settingsTab === "data" && <DataTab />}
-      </motion.div>
-    </Dialog>
+        <motion.div
+          key={settingsTab}
+          role="tabpanel"
+          id={`settings-panel-${settingsTab}`}
+          aria-labelledby={`settings-tab-${settingsTab}`}
+          initial={noMotion ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: noMotion ? 0 : 0.14, ease: PANEL_EASE }}
+        >
+          {settingsTab === "look" && <LookTab />}
+          {settingsTab === "tasks" && <TasksTab />}
+          {settingsTab === "connections" && (
+            <div className="space-y-4">
+              <GoogleCalendarSection />
+              <NotionSection />
+            </div>
+          )}
+          {settingsTab === "data" && <DataTab />}
+        </motion.div>
+      </Dialog>
+    </MotionConfig>
   );
 }
 
@@ -325,7 +331,7 @@ function TasksTab() {
               type="time"
               value={s.dayStart}
               onChange={(e) => e.target.value && s.set({ dayStart: e.target.value })}
-              className={`${inputClass} tabular w-[108px] py-1.5 text-[13px]`}
+              className={`${inputBaseClass} tabular w-[124px] py-1.5 text-[13px]`}
               aria-label={t("Work starts")}
             />
             <span aria-hidden="true" className="text-sm text-muted">
@@ -335,7 +341,7 @@ function TasksTab() {
               type="time"
               value={s.dayEnd}
               onChange={(e) => e.target.value && s.set({ dayEnd: e.target.value })}
-              className={`${inputClass} tabular w-[108px] py-1.5 text-[13px]`}
+              className={`${inputBaseClass} tabular w-[124px] py-1.5 text-[13px]`}
               aria-label={t("Work ends")}
             />
           </div>

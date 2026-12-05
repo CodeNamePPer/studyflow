@@ -3,7 +3,7 @@
 import { CalendarDays, ChevronDown, Loader2, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { inputClass, Toggle } from "@/components/ui/Pickers";
+import { inputBaseClass, Toggle } from "@/components/ui/Pickers";
 import { importEvents, syncNow } from "@/lib/integrations/gcal-sync";
 import { connectGoogle, disconnectGoogle, useGoogle, type GEvent } from "@/lib/integrations/google";
 import { useSettings } from "@/store/useSettings";
@@ -79,7 +79,7 @@ export function GoogleCalendarSection() {
           </p>
         </div>
         {connected ? (
-          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-success/12 px-2.5 py-0.5 text-[11.5px] font-medium text-success">
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-success/15 px-2.5 py-0.5 text-[11.5px] font-medium text-ink ring-1 ring-inset ring-success/30">
             <span className="h-1.5 w-1.5 rounded-full bg-success" aria-hidden="true" />
             {t("Connected")}
           </span>
@@ -98,7 +98,7 @@ export function GoogleCalendarSection() {
               value={google.clientId}
               placeholder={ENV_CLIENT_ID || "1234…apps.googleusercontent.com"}
               onChange={(e) => setGoogle({ clientId: e.target.value.trim() })}
-              className={`${inputClass} font-mono text-xs`}
+              className={`${inputBaseClass} w-full py-2 font-mono text-xs`}
             />
           </label>
           <button
@@ -152,7 +152,7 @@ export function GoogleCalendarSection() {
             <input
               value={google.calendarId}
               onChange={(e) => setGoogle({ calendarId: e.target.value.trim() || "primary" })}
-              className={`${inputClass} text-sm`}
+              className={`${inputBaseClass} w-full py-2 text-sm`}
               aria-describedby="cal-hint"
             />
             <span id="cal-hint" className="block text-[11.5px] leading-snug text-muted">

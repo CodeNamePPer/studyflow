@@ -1,10 +1,10 @@
 "use client";
 
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import { Database, Palette, Plug, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
 import type { CardShape } from "@/lib/types";
-import type { CanvasBg } from "@/store/useSettings";
+import { useSettings, type CanvasBg } from "@/store/useSettings";
 import type { SettingsTab } from "@/store/useUI";
 import { useT } from "@/lib/i18n/useT";
 
@@ -29,6 +29,9 @@ export function SettingsTabs({
 }) {
   const t = useT();
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const prefersReduced = useReducedMotion();
+  const motionOff = useSettings((s) => s.motion === "off");
+  const noMotion = motionOff || prefersReduced;
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const idx = SETTINGS_TABS.findIndex((tab) => tab.id === activeTab);
@@ -66,7 +69,7 @@ export function SettingsTabs({
             aria-controls={`settings-panel-${id}`}
             tabIndex={active ? 0 : -1}
             onClick={() => onSelect(id)}
-            className={`relative flex shrink-0 items-center gap-1.5 px-2.5 py-2.5 text-[13.5px] transition-colors duration-150 ${
+            className={`relative flex shrink-0 items-center gap-1.5 px-2.5 py-2.5 text-[13.5px] transition-colors duration-150 focus-visible:outline-offset-[-2px] ${
               active ? "font-medium text-ink" : "text-muted hover:text-ink"
             }`}
           >
@@ -75,13 +78,16 @@ export function SettingsTabs({
             {id === "connections" && hasActiveConnection && (
               <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-success" />
             )}
-            {active && (
-              <motion.span
-                layoutId="settings-tab-line"
-                className="absolute inset-x-1 bottom-0 h-[2px] rounded-full bg-ink"
-                transition={{ duration: 0.22, ease: TAB_EASE }}
-              />
-            )}
+            {active &&
+              (noMotion ? (
+                <span className="absolute inset-x-1 bottom-0 h-[2px] rounded-full bg-ink" />
+              ) : (
+                <motion.span
+                  layoutId="settings-tab-line"
+                  className="absolute inset-x-1 bottom-0 h-[2px] rounded-full bg-ink"
+                  transition={{ duration: 0.22, ease: TAB_EASE }}
+                />
+              ))}
           </button>
         );
       })}
