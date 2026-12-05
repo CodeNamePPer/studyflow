@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { queuePdfImport } from "@/components/notebook/NotebookView";
 import { looksLikePdf, PdfStore } from "@/components/notebook/pdf/pdfStore";
 import { Button } from "@/components/ui/Button";
+import { CardGridItems } from "@/components/ui/PageSkeleton";
 import { useNow } from "@/lib/hooks";
 import { byRecent, lectureTitle, noteMatches } from "@/lib/notes";
 import { toDateStr } from "@/lib/time";
@@ -156,7 +157,9 @@ export function NotesView() {
         </select>
       </div>
 
-      {!ready ? null : shown.length ? (
+      {!ready ? (
+        <CardGridItems />
+      ) : shown.length ? (
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {shown.map((n) => (
             <li key={n.id}>

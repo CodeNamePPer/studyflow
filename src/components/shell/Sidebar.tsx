@@ -35,16 +35,19 @@ import { isOverdue, toDateStr } from "@/lib/time";
 import { useUI, type SidebarMode } from "@/store/useUI";
 import { useUniverseStore } from "@/store/useUniverseStore";
 import { AccountStatus } from "./AccountStatus";
+import { LinkPendingDot, LinkPendingReporter } from "./NavigationProgress";
 import { StudyFlowLogo } from "./StudyFlowLogo";
 import { useT } from "@/lib/i18n/useT";
 
 /** Native macOS / iOS spring curve */
 const IOS_EASE: [number, number, number, number] = [0.32, 0.72, 0, 1];
 const IOS_TRANSITION = { duration: 0.34, ease: IOS_EASE };
+const PILL_SPRING = { type: "spring" as const, stiffness: 520, damping: 38, mass: 0.8 };
 
 function NavLink({
   href,
   active,
+  pillId,
   count,
   onClick,
   icon,
@@ -52,6 +55,7 @@ function NavLink({
 }: {
   href: string;
   active: boolean;
+  pillId: string;
   count?: number;
   onClick?: () => void;
   icon: React.ReactNode;
@@ -62,27 +66,55 @@ function NavLink({
       href={href}
       onClick={onClick}
       aria-current={active ? "page" : undefined}
-      className={`group flex h-[34px] items-center gap-2.5 rounded-[8px] px-2.5 text-[13.5px] transition-colors duration-150 ${
+      className={`group relative flex h-[34px] items-center gap-2.5 rounded-[8px] px-2.5 text-[13.5px] transition-colors duration-150 ${
         active
-          ? "bg-paper font-medium text-ink ring-1 ring-inset ring-ink/[0.06] shadow-[0_1px_2px_rgb(0_0_0/0.05)]"
+          ? "font-medium text-ink"
           : "text-ink/72 hover:bg-ink/[0.045] hover:text-ink"
       }`}
     >
-      <span className={`shrink-0 transition-colors duration-150 ${active ? "text-ink" : "text-muted group-hover:text-ink/85"}`}>
+      {active && (
+        <motion.span
+          layoutId={pillId}
+          aria-hidden="true"
+          transition={PILL_SPRING}
+          className="pointer-events-none absolute inset-0 rounded-[8px] bg-paper ring-1 ring-inset ring-ink/[0.06] shadow-[0_1px_2px_rgb(0_0_0/0.05)]"
+        />
+      )}
+      <span className={`relative z-10 shrink-0 transition-colors duration-150 ${active ? "text-ink" : "text-muted group-hover:text-ink/85"}`}>
         {icon}
       </span>
-      <span className="truncate">{label}</span>
-      {count && count > 0 ? (
-        <span
-          className={`tabular ml-auto rounded-full px-1.5 py-0.5 text-[11px] font-medium leading-none ${
-            active ? "bg-ink/[0.08] text-ink" : "bg-ink/[0.06] text-muted"
-          }`}
-        >
-          {count}
-        </span>
-      ) : active ? (
-        <span aria-hidden="true" className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
-      ) : null}
+      <span className="relative z-10 truncate">{label}</span>
+      <span className="relative z-10 ml-auto flex shrink-0 items-center gap-1.5">
+        {count && count > 0 ? (
+          <>
+            <LinkPendingDot />
+            <span
+              className={`tabular rounded-full px-1.5 py-0.5 text-[11px] font-medium leading-none ${
+                active ? "bg-ink/[0.08] text-ink" : "bg-ink/[0.06] text-muted"
+              }`}
+            >
+              {count}
+            </span>
+          </>
+        ) : (
+          <span className="relative grid h-1.5 w-1.5 shrink-0 place-items-center">
+            {active ? <LinkPendingReporter /> : <LinkPendingDot />}
+            <AnimatePresence initial={false}>
+              {active && (
+                <motion.span
+                  key="active-dot"
+                  aria-hidden="true"
+                  initial={{ scale: 0.4, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  exit={{ scale: 0.4, opacity: 0 }}
+                  transition={PILL_SPRING}
+                  className="absolute inset-0 rounded-full bg-accent"
+                />
+              )}
+            </AnimatePresence>
+          </span>
+        )}
+      </span>
     </Link>
   );
 }
@@ -91,12 +123,14 @@ function SpaceLink({
   space,
   href,
   pathname,
+  pillId,
   due,
   onClick,
 }: {
   space: Universe;
   href: string;
   pathname: string;
+  pillId: string;
   due: number;
   onClick?: () => void;
 }) {
@@ -107,34 +141,41 @@ function SpaceLink({
         href={href}
         onClick={onClick}
         aria-current={active ? "page" : undefined}
-        style={
-          active
-            ? {
-                background: tint(space.color, 13),
-                boxShadow: `inset 0 0 0 1px ${tint(space.color, 28)}`,
-              }
-            : undefined
-        }
-        className={`group flex h-[34px] items-center gap-2 rounded-[8px] px-2 text-[13.5px] transition-colors duration-150 ${
+        className={`group relative flex h-[34px] items-center gap-2 rounded-[8px] px-2 text-[13.5px] transition-colors duration-150 ${
           active ? "font-medium text-ink" : "text-ink/75 hover:bg-ink/[0.045] hover:text-ink"
         }`}
       >
-        <SpaceBadge space={space} size="xs" />
+        {active && (
+          <motion.span
+            layoutId={pillId}
+            aria-hidden="true"
+            transition={PILL_SPRING}
+            style={{
+              background: tint(space.color, 13),
+              boxShadow: `inset 0 0 0 1px ${tint(space.color, 28)}`,
+            }}
+            className="pointer-events-none absolute inset-0 rounded-[8px]"
+          />
+        )}
+        <SpaceBadge space={space} size="xs" className="relative z-10" />
         {space.type === "subject" && space.code && (
-          <span className="tabular shrink-0 text-[12px] font-semibold tracking-tight" style={{ color: space.color || undefined }}>
+          <span className="tabular relative z-10 shrink-0 text-[12px] font-semibold tracking-tight" style={{ color: space.color || undefined }}>
             {space.code}
           </span>
         )}
-        <span className="truncate">{space.name}</span>
-        {due > 0 && (
-          <span
-            className={`tabular ml-auto rounded-full px-1.5 py-0.5 text-[11px] font-medium leading-none ${
-              active ? "bg-paper/80 text-ink" : "text-muted"
-            }`}
-          >
-            {due}
-          </span>
-        )}
+        <span className="relative z-10 truncate">{space.name}</span>
+        <span className="relative z-10 ml-auto flex shrink-0 items-center gap-1.5">
+          <LinkPendingDot />
+          {due > 0 && (
+            <span
+              className={`tabular rounded-full px-1.5 py-0.5 text-[11px] font-medium leading-none ${
+                active ? "bg-paper/80 text-ink" : "text-muted"
+              }`}
+            >
+              {due}
+            </span>
+          )}
+        </span>
       </Link>
     </li>
   );
@@ -189,19 +230,31 @@ function SectionGroup({
         )}
       </div>
 
-      {open &&
-        (count > 0 ? (
-          <ul className="space-y-0.5">{children}</ul>
-        ) : (
-          <button
-            type="button"
-            onClick={onAdd}
-            className="flex h-8 w-full items-center gap-2 rounded-[8px] border border-dashed border-line px-2.5 text-[12.5px] text-muted transition-colors duration-150 hover:border-ink/25 hover:bg-paper/65 hover:text-ink"
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            key="section-content"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2, ease: IOS_EASE }}
+            className="overflow-hidden"
           >
-            <Plus size={13} strokeWidth={2} className="shrink-0" />
-            <span className="truncate">{emptyActionLabel}</span>
-          </button>
-        ))}
+            {count > 0 ? (
+              <ul className="space-y-0.5">{children}</ul>
+            ) : (
+              <button
+                type="button"
+                onClick={onAdd}
+                className="flex h-8 w-full items-center gap-2 rounded-[8px] border border-dashed border-line px-2.5 text-[12.5px] text-muted transition-colors duration-150 hover:border-ink/25 hover:bg-paper/65 hover:text-ink"
+              >
+                <Plus size={13} strokeWidth={2} className="shrink-0" />
+                <span className="truncate">{emptyActionLabel}</span>
+              </button>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </section>
   );
 }
@@ -226,14 +279,21 @@ function RailIconLink({
       aria-label={label}
       aria-current={active ? "page" : undefined}
       className={`relative grid h-9 w-9 place-items-center rounded-[9px] transition-colors duration-150 ${
-        active
-          ? "bg-paper text-ink ring-1 ring-inset ring-ink/[0.07] shadow-[0_1px_2px_rgb(0_0_0/0.06)]"
-          : "text-muted hover:bg-ink/[0.05] hover:text-ink"
+        active ? "text-ink" : "text-muted hover:bg-ink/[0.05] hover:text-ink"
       }`}
     >
-      {children}
+      <LinkPendingReporter />
+      {active && (
+        <motion.span
+          layoutId="sidebar-rail-pill"
+          aria-hidden="true"
+          transition={PILL_SPRING}
+          className="pointer-events-none absolute inset-0 rounded-[9px] bg-paper ring-1 ring-inset ring-ink/[0.07] shadow-[0_1px_2px_rgb(0_0_0/0.06)]"
+        />
+      )}
+      <span className="relative z-10 grid place-items-center">{children}</span>
       {badge && badge > 0 ? (
-        <span className="tabular absolute -right-1 -top-1 min-w-4 rounded-full bg-ink px-1 text-center text-[10px] font-medium leading-4 text-paper ring-2 ring-sunken">
+        <span className="tabular absolute -right-1 -top-1 z-10 min-w-4 rounded-full bg-ink px-1 text-center text-[10px] font-medium leading-4 text-paper ring-2 ring-sunken">
           {badge}
         </span>
       ) : null}
@@ -329,18 +389,21 @@ export function Sidebar() {
     { id: "closed", label: t("Hide sidebar"), Icon: PanelLeftClose },
   ];
 
-  const fullContent = (isDrawer: boolean) => (
-    <div className="flex h-full w-64 shrink-0 flex-col px-3 pb-3 pt-3.5">
-      {/* Brand header with Apple-style Notepen app icon */}
-      <div className="mb-3.5 flex items-center justify-between gap-2 px-1">
-        <Link
-          href="/"
-          onClick={() => isDrawer && setMobileSidebar(false)}
-          className="group flex min-w-0 items-center gap-2.5 rounded-[8px] py-0.5 pr-1.5 transition-opacity hover:opacity-90"
-        >
-          <StudyFlowLogo size={30} />
-          <span className="truncate text-[15px] font-semibold tracking-[-0.02em] text-ink">StudyFlow</span>
-        </Link>
+  const fullContent = (isDrawer: boolean) => {
+    const pillId = isDrawer ? "sidebar-drawer-pill" : "sidebar-desktop-pill";
+    return (
+      <div className="flex h-full w-64 shrink-0 flex-col px-3 pb-3 pt-3.5">
+        {/* Brand header with Apple-style Notepen app icon */}
+        <div className="mb-3.5 flex items-center justify-between gap-2 px-1">
+          <Link
+            href="/"
+            onClick={() => isDrawer && setMobileSidebar(false)}
+            className="group flex min-w-0 items-center gap-2.5 rounded-[8px] py-0.5 pr-1.5 transition-opacity hover:opacity-90"
+          >
+            <LinkPendingReporter />
+            <StudyFlowLogo size={30} />
+            <span className="truncate text-[15px] font-semibold tracking-[-0.02em] text-ink">StudyFlow</span>
+          </Link>
 
         {isDrawer ? (
           <button
@@ -403,6 +466,7 @@ export function Sidebar() {
         <NavLink
           href="/"
           active={pathname === "/"}
+          pillId={pillId}
           onClick={() => isDrawer && setMobileSidebar(false)}
           icon={<CalendarCheck2 size={16} strokeWidth={pathname === "/" ? 2.1 : 1.8} />}
           label={t("Today")}
@@ -410,6 +474,7 @@ export function Sidebar() {
         <NavLink
           href="/inbox"
           active={pathname === "/inbox"}
+          pillId={pillId}
           count={inboxCount}
           onClick={() => isDrawer && setMobileSidebar(false)}
           icon={<Inbox size={16} strokeWidth={pathname === "/inbox" ? 2.1 : 1.8} />}
@@ -418,6 +483,7 @@ export function Sidebar() {
         <NavLink
           href="/calendar"
           active={pathname === "/calendar"}
+          pillId={pillId}
           onClick={() => isDrawer && setMobileSidebar(false)}
           icon={<CalendarDays size={16} strokeWidth={pathname === "/calendar" ? 2.1 : 1.8} />}
           label={t("Calendar")}
@@ -425,6 +491,7 @@ export function Sidebar() {
         <NavLink
           href="/notes"
           active={pathname.startsWith("/notes")}
+          pillId={pillId}
           onClick={() => isDrawer && setMobileSidebar(false)}
           icon={<NotebookPen size={16} strokeWidth={pathname.startsWith("/notes") ? 2.1 : 1.8} />}
           label={t("Notes")}
@@ -433,6 +500,7 @@ export function Sidebar() {
           <NavLink
             href="/subjects"
             active={pathname === "/subjects"}
+            pillId={pillId}
             onClick={() => isDrawer && setMobileSidebar(false)}
             icon={<GraduationCap size={16} strokeWidth={pathname === "/subjects" ? 2.1 : 1.8} />}
             label={t("Subjects")}
@@ -441,6 +509,7 @@ export function Sidebar() {
         <NavLink
           href="/projects"
           active={pathname === "/projects"}
+          pillId={pillId}
           onClick={() => isDrawer && setMobileSidebar(false)}
           icon={<FolderKanban size={16} strokeWidth={pathname === "/projects" ? 2.1 : 1.8} />}
           label={t("Projects")}
@@ -468,6 +537,7 @@ export function Sidebar() {
                 space={s}
                 href={`/subjects/${s.id}`}
                 pathname={pathname}
+                pillId={pillId}
                 due={dueCount.get(s.id) ?? 0}
                 onClick={() => isDrawer && setMobileSidebar(false)}
               />
@@ -493,6 +563,7 @@ export function Sidebar() {
               space={p}
               href={`/projects/${p.id}`}
               pathname={pathname}
+              pillId={pillId}
               due={dueCount.get(p.id) ?? 0}
               onClick={() => isDrawer && setMobileSidebar(false)}
             />
@@ -534,8 +605,9 @@ export function Sidebar() {
           <AccountStatus onNavigate={() => isDrawer && setMobileSidebar(false)} />
         </div>
       </div>
-    </div>
-  );
+      </div>
+    );
+  };
 
   const railContent = (
     <div className="flex h-full w-16 shrink-0 flex-col items-center px-2 pb-3 pt-3.5">
@@ -546,6 +618,7 @@ export function Sidebar() {
         aria-label="StudyFlow"
         className="mb-2.5 grid h-9 w-9 place-items-center rounded-[10px] transition-transform duration-150 hover:scale-[1.03] active:scale-[0.97]"
       >
+        <LinkPendingReporter />
         <StudyFlowLogo size={30} />
       </Link>
 
@@ -623,12 +696,24 @@ export function Sidebar() {
               title={space.type === "subject" && space.code ? `${space.code} · ${space.name}` : space.name}
               aria-label={space.name}
               aria-current={active ? "page" : undefined}
-              style={active ? { background: tint(space.color, 14), boxShadow: `inset 0 0 0 1px ${tint(space.color, 35)}` } : undefined}
-              className={`grid h-9 w-9 shrink-0 place-items-center rounded-[9px] transition-colors duration-150 ${
+              className={`relative grid h-9 w-9 shrink-0 place-items-center rounded-[9px] transition-colors duration-150 ${
                 active ? "" : "hover:bg-ink/[0.05]"
               }`}
             >
-              <SpaceBadge space={space} size="sm" />
+              <LinkPendingReporter />
+              {active && (
+                <motion.span
+                  layoutId="sidebar-rail-pill"
+                  aria-hidden="true"
+                  transition={PILL_SPRING}
+                  style={{
+                    background: tint(space.color, 14),
+                    boxShadow: `inset 0 0 0 1px ${tint(space.color, 35)}`,
+                  }}
+                  className="pointer-events-none absolute inset-0 rounded-[9px]"
+                />
+              )}
+              <SpaceBadge space={space} size="sm" className="relative z-10" />
             </Link>
           );
         })}
@@ -784,6 +869,7 @@ export function Sidebar() {
           style={{ top: "calc(var(--mobile-top) + 0.5rem)" }}
           className="fixed left-[3.25rem] z-30 grid h-8 w-8 place-items-center rounded-[9px] border border-line bg-paper/90 text-muted shadow-ink-sm backdrop-blur transition-colors duration-150 hover:text-ink lg:hidden"
         >
+          <LinkPendingReporter />
           <Search size={15.5} strokeWidth={1.9} />
         </Link>
       )}

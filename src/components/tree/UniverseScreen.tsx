@@ -4,6 +4,7 @@ import { ReactFlowProvider } from "@xyflow/react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect } from "react";
+import { CanvasSkeleton } from "@/components/ui/PageSkeleton";
 import { useUniverseStore } from "@/store/useUniverseStore";
 import { Workspace } from "./Workspace";
 import { useT } from "@/lib/i18n/useT";
@@ -45,10 +46,5 @@ export function UniverseScreen() {
 }
 
 export function CanvasFallback() {
-  const t = useT();
-  return (
-    <div className="grid min-h-dvh place-items-center bg-desk">
-      <p className="text-sm text-muted">{t("Loading…")}</p>
-    </div>
-  );
+  return <CanvasSkeleton />;
 }

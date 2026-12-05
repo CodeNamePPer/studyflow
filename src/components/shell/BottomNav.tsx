@@ -2,14 +2,61 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { motion } from "motion/react";
 import { CalendarCheck2, FolderKanban, GraduationCap, Inbox, Plus, UserRound } from "lucide-react";
 import { useAuth } from "@/store/useAuth";
 import { useSettings } from "@/store/useSettings";
 import { useUI } from "@/store/useUI";
 import { useUniverseStore } from "@/store/useUniverseStore";
 import { useT } from "@/lib/i18n/useT";
+import { LinkPendingReporter } from "./NavigationProgress";
 
-const item = "flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px]";
+const PILL_SPRING = { type: "spring" as const, stiffness: 520, damping: 38, mass: 0.8 };
+
+function BottomTab({
+  href,
+  active,
+  ariaCurrent,
+  label,
+  icon,
+  badge,
+}: {
+  href: string;
+  active: boolean;
+  ariaCurrent?: boolean;
+  label: string;
+  icon: React.ReactNode;
+  badge?: number;
+}) {
+  return (
+    <Link
+      href={href}
+      aria-current={ariaCurrent ? "page" : undefined}
+      className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] transition-colors duration-150 ${
+        active ? "font-medium text-ink" : "text-muted"
+      }`}
+    >
+      <LinkPendingReporter />
+      <span className="relative grid h-7 w-12 place-items-center rounded-full">
+        {active && (
+          <motion.span
+            layoutId="bottom-nav-pill"
+            aria-hidden="true"
+            transition={PILL_SPRING}
+            className="pointer-events-none absolute inset-0 rounded-full bg-ink/[0.08] ring-1 ring-inset ring-ink/[0.06]"
+          />
+        )}
+        <span className="relative z-10 grid place-items-center">{icon}</span>
+      </span>
+      <span className="leading-tight">{label}</span>
+      {badge && badge > 0 ? (
+        <span className="tabular absolute right-[calc(50%-20px)] top-1.5 z-20 min-w-4 rounded-full bg-ink px-1 text-center text-[10px] leading-4 text-paper">
+          {badge}
+        </span>
+      ) : null}
+    </Link>
+  );
+}
 
 /** Phone & tablet navigation; the center button is the capture shortcut. */
 export function BottomNav() {
@@ -26,27 +73,27 @@ export function BottomNav() {
     (s) => Object.values(s.nodes).filter((n) => n.kind === "task" && n.universeId === null && n.status !== "done").length,
   );
 
-  const tone = (active: boolean) => (active ? "text-ink font-medium" : "text-muted");
-
   return (
     <nav
       aria-label={t("Main")}
       className="pb-safe fixed inset-x-0 bottom-0 z-30 flex h-[64px] items-stretch border-t border-line bg-paper/95 px-2 backdrop-blur lg:hidden"
       style={{ height: "calc(64px + env(safe-area-inset-bottom))" }}
     >
-      <Link href="/" className={`${item} ${tone(pathname === "/")}`} aria-current={pathname === "/" ? "page" : undefined}>
-        <CalendarCheck2 size={22} strokeWidth={2} />
-        {t("Today")}
-      </Link>
-      <Link href="/inbox" className={`${item} ${tone(pathname === "/inbox")} relative`} aria-current={pathname === "/inbox" ? "page" : undefined}>
-        <Inbox size={22} strokeWidth={2} />
-        {t("Inbox")}
-        {inboxCount > 0 && (
-          <span className="tabular absolute right-[calc(50%-20px)] top-1.5 min-w-4 rounded-full bg-ink px-1 text-center text-[10px] leading-4 text-paper">
-            {inboxCount}
-          </span>
-        )}
-      </Link>
+      <BottomTab
+        href="/"
+        active={pathname === "/"}
+        ariaCurrent={pathname === "/"}
+        label={t("Today")}
+        icon={<CalendarCheck2 size={21} strokeWidth={pathname === "/" ? 2.15 : 1.85} />}
+      />
+      <BottomTab
+        href="/inbox"
+        active={pathname === "/inbox"}
+        ariaCurrent={pathname === "/inbox"}
+        label={t("Inbox")}
+        badge={inboxCount}
+        icon={<Inbox size={21} strokeWidth={pathname === "/inbox" ? 2.15 : 1.85} />}
+      />
       <div className="flex flex-1 items-center justify-center">
         <button
           type="button"
@@ -57,14 +104,20 @@ export function BottomNav() {
           <Plus size={24} strokeWidth={2} />
         </button>
       </div>
-      <Link href={spaces.href} className={`${item} ${tone(spaces.active)}`} aria-current={pathname === spaces.href ? "page" : undefined}>
-        <spaces.Icon size={22} strokeWidth={2} />
-        {spaces.label}
-      </Link>
-      <Link href="/login" className={`${item} ${tone(pathname === "/login")}`}>
-        <UserRound size={22} strokeWidth={2} />
-        {authStatus === "signed-in" ? t("Account") : t("Sign in")}
-      </Link>
+      <BottomTab
+        href={spaces.href}
+        active={spaces.active}
+        ariaCurrent={pathname === spaces.href}
+        label={spaces.label}
+        icon={<spaces.Icon size={21} strokeWidth={spaces.active ? 2.15 : 1.85} />}
+      />
+      <BottomTab
+        href="/login"
+        active={pathname === "/login"}
+        ariaCurrent={pathname === "/login"}
+        label={authStatus === "signed-in" ? t("Account") : t("Sign in")}
+        icon={<UserRound size={21} strokeWidth={pathname === "/login" ? 2.15 : 1.85} />}
+      />
     </nav>
   );
 }

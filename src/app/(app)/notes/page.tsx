@@ -1,9 +1,10 @@
 import { Suspense } from "react";
 import { NotesView } from "@/components/notes/NotesView";
+import { CardGridSkeleton } from "@/components/ui/PageSkeleton";
 
 export default function NotesPage() {
   return (
-    <Suspense fallback={<div className="min-h-dvh" />}>
+    <Suspense fallback={<CardGridSkeleton />}>
       <NotesView />
     </Suspense>
   );

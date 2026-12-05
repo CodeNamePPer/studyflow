@@ -27,8 +27,8 @@ function loadLib(): Promise<PdfLib> {
       // fall back to pdf.js default / fake worker
     }
     try {
-      if (typeof OffscreenCanvas !== "undefined" && !lib.GlobalWorkerOptions.rendererPorts.length) {
-        lib.GlobalWorkerOptions.rendererPorts = [new Worker(new URL("pdfjs-dist/build/pdf.renderer.min.mjs", import.meta.url), { type: "module" })];
+      if (typeof OffscreenCanvas !== "undefined" && !lib.GlobalWorkerOptions.rendererSrc) {
+        lib.GlobalWorkerOptions.rendererSrc = new URL("pdfjs-dist/build/pdf.renderer.min.mjs", import.meta.url).toString();
       }
     } catch {
       // no renderer worker: pdf.js renders on the main thread
