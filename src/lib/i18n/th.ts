@@ -335,6 +335,7 @@ export const TH: Record<string, string> = {
   "Reset appearance and task settings": "รีเซ็ตการตั้งค่าหน้าตาและงาน",
   "Restore backup?": "กู้คืนข้อมูลสำรองไหม?",
   "Restore from file": "กู้คืนจากไฟล์",
+  "Review lecture notes": "ทบทวนโน้ตเลกเชอร์",
   "Room": "ห้องเรียน/ห้องสอบ",
   "Rounded": "ขอบมน",
   "SE101": "SE101",
