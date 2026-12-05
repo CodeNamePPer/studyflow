@@ -13,7 +13,8 @@ import { useT } from "@/lib/i18n/useT";
 export const SHAPE_DRAG_MIME = "application/x-studyflow-shape";
 
 export interface ShapeDockProps {
-  onInsertShape: (item: ShapeCatalogItem) => void;
+  activeShapeId?: ShapeCatalogItem["id"] | null;
+  onSelectShape: (item: ShapeCatalogItem) => void;
   onInsertTask: () => void;
 }
 
@@ -83,7 +84,7 @@ function startShapeDrag(e: React.DragEvent, item: ShapeCatalogItem) {
   e.dataTransfer.effectAllowed = "copy";
 }
 
-export function ShapeDock({ onInsertShape, onInsertTask }: ShapeDockProps) {
+export function ShapeDock({ activeShapeId, onSelectShape, onInsertTask }: ShapeDockProps) {
   const t = useT();
   const isDesktop = useIsDesktop();
   const [expanded, setExpanded] = useState(false);
@@ -162,20 +163,28 @@ export function ShapeDock({ onInsertShape, onInsertTask }: ShapeDockProps) {
                     <div key={section.id} className="space-y-2">
                       <p className="text-xs font-medium text-muted">{t(section.label)}</p>
                       <div className="grid grid-cols-3 gap-2">
-                        {items.map((item) => (
-                          <button
-                            key={item.id}
-                            type="button"
-                            onClick={() => {
-                              onInsertShape(item);
-                              setSheetOpen(false);
-                            }}
-                            className="flex min-h-[56px] flex-col items-center justify-center gap-1.5 rounded-[8px] border border-line/85 bg-paper px-2 py-2.5 text-center text-xs font-medium text-ink transition-colors active:bg-sunken"
-                          >
-                            <ShapeGlyph id={item.id} className="h-[16px] w-[20px] text-ink/85" />
-                            <span className="line-clamp-1">{t(item.label)}</span>
-                          </button>
-                        ))}
+                        {items.map((item) => {
+                          const isActive = activeShapeId === item.id;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              aria-pressed={isActive}
+                              onClick={() => {
+                                onSelectShape(item);
+                                setSheetOpen(false);
+                              }}
+                              className={`flex min-h-[56px] flex-col items-center justify-center gap-1.5 rounded-[8px] border px-2 py-2.5 text-center text-xs font-medium text-ink transition-colors active:bg-sunken ${
+                                isActive
+                                  ? "border-focus bg-sunken ring-1 ring-inset ring-focus/30"
+                                  : "border-line/85 bg-paper"
+                              }`}
+                            >
+                              <ShapeGlyph id={item.id} className="h-[16px] w-[20px] text-ink/85" />
+                              <span className="line-clamp-1">{t(item.label)}</span>
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   );
@@ -234,6 +243,7 @@ export function ShapeDock({ onInsertShape, onInsertTask }: ShapeDockProps) {
 
           {SHAPE_CATALOG.map((item, idx) => {
             const prevCategory = idx > 0 ? SHAPE_CATALOG[idx - 1].category : item.category;
+            const isActive = activeShapeId === item.id;
             return (
               <div key={item.id} className="flex w-full flex-col items-center">
                 {idx > 0 && prevCategory !== item.category && (
@@ -242,11 +252,16 @@ export function ShapeDock({ onInsertShape, onInsertTask }: ShapeDockProps) {
                 <button
                   type="button"
                   draggable
+                  aria-pressed={isActive}
                   onDragStart={(e) => startShapeDrag(e, item)}
-                  onClick={() => onInsertShape(item)}
+                  onClick={() => onSelectShape(item)}
                   aria-label={t(item.label)}
                   title={t(item.label)}
-                  className="grid h-9 w-9 shrink-0 cursor-grab place-items-center rounded-[7px] text-ink/80 transition-colors hover:bg-sunken hover:text-ink active:cursor-grabbing"
+                  className={`grid h-9 w-9 shrink-0 cursor-pointer place-items-center rounded-[7px] transition-colors ${
+                    isActive
+                      ? "bg-sunken text-focus ring-1 ring-inset ring-focus/40"
+                      : "text-ink/80 hover:bg-sunken hover:text-ink"
+                  }`}
                 >
                   <ShapeGlyph id={item.id} />
                 </button>
@@ -275,27 +290,35 @@ export function ShapeDock({ onInsertShape, onInsertTask }: ShapeDockProps) {
               <div key={section.id} className="space-y-1.5">
                 <p className="px-0.5 text-[11.5px] font-medium text-muted">{t(section.label)}</p>
                 <div className="grid grid-cols-2 gap-1.5">
-                  {items.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      draggable
-                      onDragStart={(e) => startShapeDrag(e, item)}
-                      onClick={() => onInsertShape(item)}
-                      title={t(item.label)}
-                      className="flex cursor-grab flex-col items-center gap-1.5 rounded-[7px] border border-line/80 bg-paper px-2 py-2 text-center text-[11.5px] font-medium text-ink/90 transition-colors hover:border-ink/30 hover:bg-sunken/70 hover:text-ink active:cursor-grabbing"
-                    >
-                      <ShapeGlyph id={item.id} />
-                      <span className="line-clamp-1 w-full leading-tight">{t(item.label)}</span>
-                    </button>
-                  ))}
+                  {items.map((item) => {
+                    const isActive = activeShapeId === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        draggable
+                        aria-pressed={isActive}
+                        onDragStart={(e) => startShapeDrag(e, item)}
+                        onClick={() => onSelectShape(item)}
+                        title={t(item.label)}
+                        className={`flex cursor-pointer flex-col items-center gap-1.5 rounded-[7px] border px-2 py-2 text-center text-[11.5px] font-medium transition-colors ${
+                          isActive
+                            ? "border-focus bg-sunken text-ink ring-1 ring-inset ring-focus/30"
+                            : "border-line/80 bg-paper text-ink/90 hover:border-ink/30 hover:bg-sunken/70 hover:text-ink"
+                        }`}
+                      >
+                        <ShapeGlyph id={item.id} />
+                        <span className="line-clamp-1 w-full leading-tight">{t(item.label)}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             );
           })}
 
           <p className="border-t border-line/80 pt-2 text-center text-[11px] text-muted">
-            {t("Click or drag onto canvas")}
+            {t("Pick a shape, then drag to draw")}
           </p>
         </div>
       )}

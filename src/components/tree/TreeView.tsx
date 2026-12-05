@@ -8,6 +8,7 @@ import {
   ReactFlow,
   useReactFlow,
   type Connection,
+  type OnConnectStartParams,
   type OnEdgesChange,
   type OnNodesChange,
 } from "@xyflow/react";
@@ -25,6 +26,13 @@ import {
   Unlink,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  findNodeAtPoint,
+  getNodeRect,
+  pickBestHandlePair,
+  type Rect,
+  type RectCandidate,
+} from "@/lib/diagram/geometry";
 import { getShapeSpec, type ShapeCatalogItem } from "@/lib/diagram/palette";
 import {
   autoLayoutNodes,
@@ -46,6 +54,7 @@ import { toast } from "@/store/useToast";
 import { useUniverseStore } from "@/store/useUniverseStore";
 import { CanvasActionsContext, type CanvasActions } from "./canvas-context";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
+import { CanvasInteractionOverlay } from "./diagram/CanvasInteractionOverlay";
 import { CanvasToolbar } from "./diagram/CanvasToolbar";
 import { EdgeInspector } from "./diagram/EdgeInspector";
 import { SHAPE_DRAG_MIME, ShapeDock } from "./diagram/ShapeDock";
@@ -107,11 +116,14 @@ export function TreeView({ api }: { api: WorkspaceApi }) {
     createDiagramBatch,
     connect,
     updateEdge,
+    reconnectEdge,
     deleteEdges,
   } = useUniverseStore.getState();
 
   const containerRef = useRef<HTMLDivElement>(null);
   const insertStaggerRef = useRef(0);
+  const connectOriginRef = useRef<{ nodeId: string; handleId: HandleSide | null } | null>(null);
+  const connectHandledRef = useRef(false);
 
   const [menu, setMenu] = useState<Menu>(null);
   const [defaultPathType, setDefaultPathType] = useState<EdgePathType>("bezier");
@@ -120,6 +132,8 @@ export function TreeView({ api }: { api: WorkspaceApi }) {
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [editingEdgeId, setEditingEdgeId] = useState<string | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
+  const [placingShape, setPlacingShape] = useState<ShapeCatalogItem | null>(null);
+  const [connectMode, setConnectMode] = useState(false);
   const [canvasReady, setCanvasReady] = useState(false);
 
   useEffect(() => {
@@ -404,9 +418,25 @@ export function TreeView({ api }: { api: WorkspaceApi }) {
     [updateNode, addTask, rf],
   );
 
+  const getNodeCandidates = useCallback((): RectCandidate[] => {
+    return nodesRef.current.map((n) => ({
+      id: n.id,
+      kind: n.data.node.kind,
+      rect: getNodeRect(
+        {
+          kind: n.data.node.kind,
+          position: n.position,
+          diagram: n.data.node.diagram,
+        },
+        n.measured,
+      ),
+    }));
+  }, []);
+
   const onConnect = useCallback(
     (c: Connection) => {
       if (!c.source || !c.target) return;
+      connectHandledRef.current = true;
       void connect(universe.id, c.source, c.target, {
         sourceHandle: toHandleSide(c.sourceHandle),
         targetHandle: toHandleSide(c.targetHandle),
@@ -416,33 +446,63 @@ export function TreeView({ api }: { api: WorkspaceApi }) {
     [connect, universe.id, defaultPathType],
   );
 
-  const handleInsertShape = useCallback(
-    async (item: ShapeCatalogItem) => {
-      const center = viewportCenter();
-      const step = insertStaggerRef.current % 5;
-      insertStaggerRef.current += 1;
-      const offset = step * 24;
-      const position = {
-        x: snapCoord(center.x - item.defaultWidth / 2 + offset),
-        y: snapCoord(center.y - item.defaultHeight / 2 + offset),
-      };
+  const handleSelectShape = useCallback(
+    (item: ShapeCatalogItem) => {
+      setConnectMode(false);
+      setMenu(null);
+      setSelectedEdgeId(null);
+      setEditingEdgeId(null);
+      setPlacingShape((prev) => (prev?.id === item.id ? null : item));
+    },
+    [],
+  );
+
+  const handleFinishDrawShape = useCallback(
+    async (item: ShapeCatalogItem, rect: Rect) => {
+      setPlacingShape(null);
       const id = await createNode(universe.id, {
-        position,
+        position: { x: rect.x, y: rect.y },
         patch: {
           kind: item.kind,
           title: t(item.defaultTitle),
           diagram: {
             ...(item.shapeType ? { shapeType: item.shapeType } : {}),
-            width: item.defaultWidth,
-            height: item.defaultHeight,
+            width: rect.width,
+            height: rect.height,
             ...(item.defaultFill ? { fill: item.defaultFill } : {}),
           },
         },
       });
       handleOpenNode(id);
     },
-    [viewportCenter, snapCoord, createNode, universe.id, t, handleOpenNode],
+    [createNode, universe.id, t, handleOpenNode],
   );
+
+  const handleFreeConnect = useCallback(
+    (sourceId: string, targetId: string, sourceHandle: HandleSide, targetHandle: HandleSide) => {
+      void connect(universe.id, sourceId, targetId, {
+        sourceHandle,
+        targetHandle,
+        pathType: defaultPathType,
+      });
+    },
+    [connect, universe.id, defaultPathType],
+  );
+
+  const handleToggleConnectMode = useCallback((active: boolean) => {
+    setConnectMode(active);
+    if (active) {
+      setPlacingShape(null);
+      setMenu(null);
+      setSelectedEdgeId(null);
+      setEditingEdgeId(null);
+    }
+  }, []);
+
+  const handleCancelOverlayMode = useCallback(() => {
+    setPlacingShape(null);
+    setConnectMode(false);
+  }, []);
 
   const handleInsertTask = useCallback(() => {
     const center = viewportCenter();
@@ -586,6 +646,11 @@ export function TreeView({ api }: { api: WorkspaceApi }) {
       if (isTyping(e.target) || document.querySelector("[role=dialog]")) return;
 
       if (e.key === "Escape") {
+        if (placingShape || connectMode) {
+          setPlacingShape(null);
+          setConnectMode(false);
+          return;
+        }
         setMenu(null);
         setSelectedEdgeId(null);
         setEditingEdgeId(null);
@@ -594,6 +659,20 @@ export function TreeView({ api }: { api: WorkspaceApi }) {
           if (n && isDiagramNode(n)) clearSelection();
         }
         return;
+      }
+
+      if (!e.metaKey && !e.ctrlKey && !e.altKey) {
+        const lower = e.key.toLowerCase();
+        if (lower === "v") {
+          setPlacingShape(null);
+          setConnectMode(false);
+          return;
+        }
+        if (lower === "c") {
+          setPlacingShape(null);
+          setConnectMode((v) => !v);
+          return;
+        }
       }
 
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "d") {
@@ -647,6 +726,8 @@ export function TreeView({ api }: { api: WorkspaceApi }) {
     byId,
     selectedId,
     activeEdgeId,
+    placingShape,
+    connectMode,
     clearSelection,
     requestDelete,
     deleteNodes,
@@ -786,8 +867,68 @@ export function TreeView({ api }: { api: WorkspaceApi }) {
       edgeTargetNode.kind !== "main",
   );
 
-  const handleConnectStart = useCallback(() => setIsConnecting(true), []);
-  const handleConnectEnd = useCallback(() => setIsConnecting(false), []);
+  const handleConnectStart = useCallback(
+    (_event: MouseEvent | TouchEvent, params: OnConnectStartParams) => {
+      setIsConnecting(true);
+      connectHandledRef.current = false;
+      connectOriginRef.current = params.nodeId
+        ? { nodeId: params.nodeId, handleId: toHandleSide(params.handleId) ?? null }
+        : null;
+    },
+    [],
+  );
+
+  const handleConnectEnd = useCallback(
+    (event: MouseEvent | TouchEvent) => {
+      setIsConnecting(false);
+      const origin = connectOriginRef.current;
+      connectOriginRef.current = null;
+      if (connectHandledRef.current || !origin) return;
+
+      const pt =
+        "changedTouches" in event && event.changedTouches.length > 0
+          ? event.changedTouches[0]
+          : "clientX" in event
+            ? event
+            : null;
+      if (!pt) return;
+
+      const flowPos = rf.screenToFlowPosition({ x: pt.clientX, y: pt.clientY });
+      const candidates = getNodeCandidates();
+      const target = findNodeAtPoint(candidates, flowPos, {
+        excludeId: origin.nodeId,
+        padding: 18,
+      });
+      if (!target) return;
+
+      const sourceCandidate = candidates.find((c) => c.id === origin.nodeId);
+      if (!sourceCandidate) return;
+
+      const { sourceHandle, targetHandle } = pickBestHandlePair(sourceCandidate.rect, target.rect, {
+        fixedSourceHandle: origin.handleId,
+        dropPoint: flowPos,
+      });
+      void connect(universe.id, origin.nodeId, target.id, {
+        sourceHandle,
+        targetHandle,
+        pathType: defaultPathType,
+      });
+    },
+    [rf, getNodeCandidates, connect, universe.id, defaultPathType],
+  );
+
+  const handleReconnect = useCallback(
+    (oldEdge: InkFlowEdge, newConnection: Connection) => {
+      if (!newConnection.source || !newConnection.target) return;
+      void reconnectEdge(oldEdge.id, {
+        source: newConnection.source,
+        target: newConnection.target,
+        sourceHandle: toHandleSide(newConnection.sourceHandle) ?? null,
+        targetHandle: toHandleSide(newConnection.targetHandle) ?? null,
+      });
+    },
+    [reconnectEdge],
+  );
   const handleNodeClick = useCallback((_: unknown, n: TaskFlowNode) => handleOpenNode(n.id), [handleOpenNode]);
   const handleEdgeClick = useCallback((_: unknown, edge: InkFlowEdge) => handleSelectEdge(edge.id), [handleSelectEdge]);
   const handlePaneClick = useCallback(() => {
@@ -869,12 +1010,14 @@ export function TreeView({ api }: { api: WorkspaceApi }) {
             edgeTypes={edgeTypes}
             connectionMode={ConnectionMode.Loose}
             connectionLineType={connectionLineType}
+            connectionRadius={56}
             snapToGrid={snapToGrid}
             snapGrid={SNAP_GRID}
             data-connecting={isConnecting ? "true" : undefined}
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}
+            onReconnect={handleReconnect}
             onConnectStart={handleConnectStart}
             onConnectEnd={handleConnectEnd}
             onNodeClick={handleNodeClick}
@@ -908,9 +1051,26 @@ export function TreeView({ api }: { api: WorkspaceApi }) {
           </ReactFlow>
         )}
 
-        <ShapeDock onInsertShape={handleInsertShape} onInsertTask={handleInsertTask} />
+        <CanvasInteractionOverlay
+          placingShape={placingShape}
+          connectMode={connectMode}
+          snapToGrid={snapToGrid}
+          defaultPathType={defaultPathType}
+          getNodeCandidates={getNodeCandidates}
+          onFinishDrawShape={handleFinishDrawShape}
+          onFreeConnect={handleFreeConnect}
+          onCancelMode={handleCancelOverlayMode}
+        />
+
+        <ShapeDock
+          activeShapeId={placingShape?.id ?? null}
+          onSelectShape={handleSelectShape}
+          onInsertTask={handleInsertTask}
+        />
 
         <CanvasToolbar
+          connectMode={connectMode}
+          onConnectMode={handleToggleConnectMode}
           defaultPathType={defaultPathType}
           onDefaultPathType={setDefaultPathType}
           snapToGrid={snapToGrid}
