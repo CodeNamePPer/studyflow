@@ -2,12 +2,14 @@
 
 import Dexie, { type EntityTable } from "dexie";
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
+import type { HistoryEntry } from "@/lib/history";
 import type { BackupFile, Note, NotebookPage, NoteTaskLink, PdfAsset, Semester, StudyEvent, TaskEdge, TaskNode, Universe } from "@/lib/types";
 import { useAuth } from "@/store/useAuth";
 import { toast } from "@/store/useToast";
 import type { ImageBlob, PdfBlob } from "./dexie-repository";
 import {
   fromEventRow,
+  fromHistoryRow,
   fromLinkRow,
   fromNoteLinkRow,
   fromNoteRow,
@@ -18,6 +20,7 @@ import {
   fromTaskRow,
   isNewerOrSame,
   toEventRow,
+  toHistoryRow,
   toLinkRow,
   toNoteLinkRow,
   toNoteRow,
@@ -31,6 +34,7 @@ import {
 import { emitNotebookRemote, IMAGE_BUCKET, imagePath, PDF_BUCKET, pdfPath } from "./notebook-events";
 import {
   normalizeEvent,
+  normalizeHistoryEntry,
   normalizeNode,
   normalizeNote,
   normalizeNoteLink,
@@ -49,7 +53,17 @@ import type { Repository } from "./repository";
   - realtime brings in changes from other devices; newer updatedAt wins
 */
 
-type Table = "spaces" | "tasks" | "task_links" | "semesters" | "events" | "notes" | "note_task_links" | "note_pages" | "pdf_assets";
+type Table =
+  | "spaces"
+  | "tasks"
+  | "task_links"
+  | "semesters"
+  | "events"
+  | "notes"
+  | "note_task_links"
+  | "note_pages"
+  | "pdf_assets"
+  | "history_entries";
 /**
  * One queued change. `storage` ops move PDF files: upload sends the cached file with that pdf id,
  * remove deletes files; `ids` are pdf ids.
@@ -74,6 +88,7 @@ class CacheDB extends Dexie {
   pdfAssets!: EntityTable<PdfAsset, "id">;
   pdfBlobs!: EntityTable<PdfBlob, "id">;
   imageBlobs!: EntityTable<ImageBlob, "id">;
+  history!: EntityTable<HistoryEntry, "id">;
   outbox!: EntityTable<OutboxOp, "seq">;
   constructor(name: string) {
     super(name);
@@ -130,6 +145,22 @@ class CacheDB extends Dexie {
       imageBlobs: "id, noteId",
       outbox: "++seq",
     });
+    // v6: history & rollback entries
+    this.version(6).stores({
+      universes: "id, updatedAt",
+      nodes: "id, universeId",
+      edges: "id, universeId, source, target",
+      semesters: "id",
+      events: "id, spaceId",
+      notes: "id, spaceId, updatedAt",
+      noteLinks: "id, noteId, taskId",
+      notebookPages: "id, noteId",
+      pdfAssets: "id, noteId",
+      pdfBlobs: "id",
+      imageBlobs: "id, noteId",
+      history: "id, timestamp, entityType, entityId, action, [entityType+entityId]",
+      outbox: "++seq",
+    });
   }
 }
 
@@ -142,6 +173,7 @@ export interface RemoteChange {
   /** without content, like the store keeps them */
   notes?: Note[];
   noteLinks?: NoteTaskLink[];
+  history?: HistoryEntry[];
   deleted?: {
     universes?: string[];
     nodes?: string[];
@@ -150,6 +182,7 @@ export interface RemoteChange {
     events?: string[];
     notes?: string[];
     noteLinks?: string[];
+    history?: string[];
   };
 }
 
@@ -331,7 +364,7 @@ export function createSyncedRepository(
         await flush();
         if ((await db.outbox.count()) > 0) return; // still offline: keep using the cache
         useAuth.getState().set({ sync: "syncing" });
-        const [spaces, tasks, links, semesters, events, notes, noteLinks] = await Promise.all([
+        const [spaces, tasks, links, semesters, events, notes, noteLinks, historyRows] = await Promise.all([
           fetchAll("spaces"),
           fetchAll("tasks"),
           fetchAll("task_links"),
@@ -339,10 +372,22 @@ export function createSyncedRepository(
           fetchAll("events"),
           fetchAll("notes"),
           fetchAll("note_task_links"),
+          fetchAll("history_entries").catch((err) => {
+            console.warn("History sync skipped:", err);
+            return null;
+          }),
         ]);
-        const tables = [db.universes, db.nodes, db.edges, db.semesters, db.events, db.notes, db.noteLinks];
+        const tables = [db.universes, db.nodes, db.edges, db.semesters, db.events, db.notes, db.noteLinks, db.history];
         await db.transaction("rw", tables, async () => {
-          await Promise.all(tables.map((t) => t.clear()));
+          await Promise.all([
+            db.universes.clear(),
+            db.nodes.clear(),
+            db.edges.clear(),
+            db.semesters.clear(),
+            db.events.clear(),
+            db.notes.clear(),
+            db.noteLinks.clear(),
+          ]);
           await db.universes.bulkPut(spaces.map(fromSpaceRow));
           await db.nodes.bulkPut(tasks.map(fromTaskRow));
           await db.edges.bulkPut(links.map(fromLinkRow));
@@ -350,6 +395,10 @@ export function createSyncedRepository(
           await db.events.bulkPut(events.map(fromEventRow));
           await db.notes.bulkPut(notes.map(fromNoteRow));
           await db.noteLinks.bulkPut(noteLinks.map(fromNoteLinkRow));
+          if (historyRows !== null) {
+            await db.history.clear();
+            await db.history.bulkPut(historyRows.map(fromHistoryRow));
+          }
         });
         // notebook pages and PDFs load per notebook; drop cached ones whose note is gone
         const noteIds = new Set(notes.map((r) => String(r.id)));
@@ -401,6 +450,9 @@ export function createSyncedRepository(
       .on("postgres_changes", { event: "*", schema: "public", table: "note_pages", filter }, (p) =>
         void handle("note_pages", p.eventType, p.new as Row, p.old as Row),
       )
+      .on("postgres_changes", { event: "*", schema: "public", table: "history_entries", filter }, (p) =>
+        void handle("history_entries", p.eventType, p.new as Row, p.old as Row),
+      )
       .subscribe();
   };
 
@@ -434,6 +486,9 @@ export function createSyncedRepository(
       } else if (table === "note_task_links") {
         await db.noteLinks.delete(id);
         onRemote({ deleted: { noteLinks: [id] } });
+      } else if (table === "history_entries") {
+        await db.history.delete(id);
+        onRemote({ deleted: { history: [id] } });
       } else {
         await db.edges.delete(id);
         onRemote({ deleted: { edges: [id] } });
@@ -478,6 +533,12 @@ export function createSyncedRepository(
       emitNotebookRemote({ pages: [p] });
     } else if (table === "pdf_assets") {
       await db.pdfAssets.put(fromPdfRow(row));
+    } else if (table === "history_entries") {
+      const h = fromHistoryRow(row);
+      const cur = await db.history.get(h.id);
+      if (!isNewerOrSame(h.updatedAt, cur?.updatedAt)) return;
+      await db.history.put(h);
+      onRemote({ history: [h] });
     } else {
       const e = fromLinkRow(row);
       await db.edges.put(e);
@@ -723,6 +784,29 @@ export function createSyncedRepository(
       if (!ids.length) return;
       await db.noteLinks.bulkDelete(ids);
       await enqueue({ table: "note_task_links", op: "delete", ids });
+    },
+
+    async listHistory(limit) {
+      await initialSync();
+      const col = db.history.orderBy("timestamp").reverse();
+      const rows = limit && limit > 0 ? await col.limit(limit).toArray() : await col.toArray();
+      return rows.map((h) => normalizeHistoryEntry(h as unknown as Record<string, unknown>));
+    },
+    async putHistoryEntry(entry) {
+      await db.history.put(entry);
+      await enqueue({ table: "history_entries", op: "upsert", rows: [toHistoryRow(entry)] });
+    },
+    async deleteHistoryEntries(ids) {
+      if (!ids.length) return;
+      await db.history.bulkDelete(ids);
+      await enqueue({ table: "history_entries", op: "delete", ids });
+    },
+    async pruneHistoryBefore(cutoffIso) {
+      const expired = (await db.history.where("timestamp").below(cutoffIso).primaryKeys()) as string[];
+      if (!expired.length) return [];
+      await db.history.bulkDelete(expired);
+      await enqueue({ table: "history_entries", op: "delete", ids: expired });
+      return expired;
     },
 
     async exportAll() {

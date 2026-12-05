@@ -9,6 +9,7 @@ import {
   FilePlus2,
   FolderKanban,
   GraduationCap,
+  History,
   Inbox,
   NotebookPen,
   Plus,
@@ -68,6 +69,7 @@ function Palette({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const studentMode = useSettings((s) => s.studentMode);
   const setQuickAdd = useUI((s) => s.setQuickAdd);
+  const openHistory = useUI((s) => s.openHistory);
   const openSettings = useUI((s) => s.openSettings);
   const createNote = useUniverseStore((s) => s.createNote);
   const nodes = useUniverseStore((s) => s.nodes);
@@ -101,10 +103,11 @@ function Palette({ onClose }: { onClose: () => void }) {
         Icon: FilePlus2,
         run: () => void createNote({}).then((id) => router.push(`/notes/${id}`)),
       },
+      { id: "history", label: t("History"), words: "history timeline undo restore revert changes", Icon: History, hint: "H", run: () => openHistory() },
       { id: "settings", label: t("Settings"), words: "settings preferences theme language", Icon: Settings2, run: () => openSettings() },
     ];
     return list;
-  }, [t, router, studentMode, setQuickAdd, openSettings, createNote]);
+  }, [t, router, studentMode, setQuickAdd, openHistory, openSettings, createNote]);
 
   // commands whose label (either language) contains every word typed
   const matchedCommands = useMemo(() => {

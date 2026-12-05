@@ -1,4 +1,5 @@
 import type { Note, NotebookPage, NoteTaskLink, PdfAsset, Semester, StudyEvent, TaskEdge, TaskNode, Universe } from "@/lib/types";
+export { fromHistoryRow, toHistoryRow } from "@/lib/history/codec";
 import {
   normalizeEvent,
   normalizeNode,

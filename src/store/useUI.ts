@@ -1,9 +1,16 @@
 "use client";
 
 import { create } from "zustand";
+import type { HistoryEntityType } from "@/lib/history";
 
 export type SettingsTab = "look" | "tasks" | "connections" | "data";
 export type SidebarMode = "open" | "rail" | "closed";
+
+export interface HistoryEntityFilter {
+  entityType: HistoryEntityType;
+  entityId: string;
+  title?: string;
+}
 
 interface UIState {
   quickAddOpen: boolean;
@@ -23,6 +30,12 @@ interface UIState {
   /** a task opened from search, shown in a panel over whatever page is open */
   peekTaskId: string | null;
   peekTask: (id: string | null) => void;
+  /** History & Rollback drawer state */
+  historyOpen: boolean;
+  historyEntityFilter: HistoryEntityFilter | null;
+  openHistory: (target?: HistoryEntityFilter) => void;
+  closeHistory: () => void;
+  clearHistoryEntityFilter: () => void;
 }
 
 export const useUI = create<UIState>((set, get) => ({
@@ -44,4 +57,9 @@ export const useUI = create<UIState>((set, get) => ({
   setSearchOpen: (searchOpen) => set({ searchOpen }),
   peekTaskId: null,
   peekTask: (peekTaskId) => set({ peekTaskId }),
+  historyOpen: false,
+  historyEntityFilter: null,
+  openHistory: (target) => set({ historyOpen: true, historyEntityFilter: target ?? null, mobileSidebarOpen: false }),
+  closeHistory: () => set({ historyOpen: false }),
+  clearHistoryEntityFilter: () => set({ historyEntityFilter: null }),
 }));
