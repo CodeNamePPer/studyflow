@@ -1028,4 +1028,13 @@ export const TH: Record<string, string> = {
   "Shape deleted": "ลบรูปทรงแล้ว",
   "Shapes deleted": "ลบรูปทรงแล้ว",
   "Duplicated": "ทำซ้ำแล้ว",
+  "Pick a shape, then drag to draw": "เลือกรูปทรง แล้วลากวาดกำหนดขนาดได้เลย",
+  "Canvas tool": "เครื่องมือผืนผ้าใบ",
+  "Select tool": "เครื่องมือเลือก",
+  "Select tool (V)": "เครื่องมือเลือก (V)",
+  "Connect boxes": "ลากเส้นเชื่อมกล่อง",
+  "Connect boxes (C)": "ลากเส้นเชื่อมกล่อง (C)",
+  "Connect": "ลากเส้น",
+  "Drag on canvas to size {shape} · click for default": "ลากบนผืนผ้าใบเพื่อกำหนดขนาด {shape} · คลิกเพื่อวางขนาดมาตรฐาน",
+  "Drag from any box to another box to connect": "ลากจากส่วนใดก็ได้ของกล่องหนึ่งไปยังอีกกล่องหนึ่งเพื่อเชื่อมเส้น",
 };

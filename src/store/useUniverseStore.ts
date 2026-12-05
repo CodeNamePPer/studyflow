@@ -114,6 +114,10 @@ interface State {
     id: string,
     patch: Partial<Omit<TaskEdge, "id" | "universeId" | "source" | "target" | "createdAt">>,
   ) => Promise<void>;
+  reconnectEdge: (
+    id: string,
+    next: { source: string; target: string; sourceHandle?: HandleSide | null; targetHandle?: HandleSide | null },
+  ) => Promise<boolean>;
   deleteEdges: (ids: string[]) => Promise<void>;
 
   importTasks: (
@@ -767,6 +771,43 @@ export const useUniverseStore = create<State>((set, get) => {
       });
       set({ edges: { ...get().edges, [id]: next } });
       await repo().putEdges([next]).catch(fail);
+    },
+
+    reconnectEdge: async (id, conn) => {
+      const prev = get().edges[id];
+      if (!prev || conn.source === conn.target) return false;
+      const { edges } = slice(prev.universeId);
+      const others = edges.filter((e) => e.id !== id);
+      if (others.some((e) => e.source === conn.source && e.target === conn.target)) return false;
+      const srcNode = get().nodes[conn.source];
+      const tgtNode = get().nodes[conn.target];
+      const isDiagram =
+        prev.kind === "diagram" ||
+        (srcNode && isDiagramNode(srcNode)) ||
+        (tgtNode && isDiagramNode(tgtNode));
+      const kind: TaskEdge["kind"] = isDiagram ? "diagram" : (prev.kind ?? "flow");
+      if (kind === "flow") {
+        if (tgtNode?.kind === "main") {
+          toast(tr("The Main node is the starting point, so nothing can link into it."));
+          return false;
+        }
+        const flowEdges = others.filter((e) => (e.kind ?? "flow") !== "diagram");
+        if (wouldCreateCycle(conn.source, conn.target, flowEdges)) {
+          toast(tr("That link would make a loop, so it wasn’t added."), "error");
+          return false;
+        }
+      }
+      const next = normalizeEdge({
+        ...prev,
+        source: conn.source,
+        target: conn.target,
+        sourceHandle: conn.sourceHandle ?? null,
+        targetHandle: conn.targetHandle ?? null,
+        kind,
+      });
+      set({ edges: { ...get().edges, [id]: next } });
+      await repo().putEdges([next]).catch(fail);
+      return true;
     },
 
     deleteEdges: async (ids) => {

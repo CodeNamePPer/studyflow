@@ -8,6 +8,8 @@ import {
   GitBranch,
   GitFork,
   Grid2x2,
+  MousePointer2,
+  MoveUpRight,
   Network,
   Pause,
   Play,
@@ -22,6 +24,8 @@ import type { EdgePathType } from "@/lib/types";
 import { useT } from "@/lib/i18n/useT";
 
 export interface CanvasToolbarProps {
+  connectMode: boolean;
+  onConnectMode: (active: boolean) => void;
   defaultPathType: EdgePathType;
   onDefaultPathType: (p: EdgePathType) => void;
   snapToGrid: boolean;
@@ -74,6 +78,8 @@ function TemplateIcon({ id }: { id: DiagramTemplateId }) {
 }
 
 export function CanvasToolbar({
+  connectMode,
+  onConnectMode,
   defaultPathType,
   onDefaultPathType,
   snapToGrid,
@@ -116,6 +122,47 @@ export function CanvasToolbar({
       aria-label={t("Diagram toolbar")}
       className="absolute left-1/2 top-3 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-1 rounded-[10px] border border-line bg-paper px-1.5 py-1 shadow-ink"
     >
+      {/* 0. Interaction mode: Select vs Free Connect */}
+      <div
+        role="radiogroup"
+        aria-label={t("Canvas tool")}
+        className="inline-flex items-center rounded-[7px] border border-line/75 bg-sunken p-0.5"
+      >
+        <button
+          type="button"
+          role="radio"
+          aria-checked={!connectMode}
+          aria-label={t("Select tool")}
+          title={t("Select tool (V)")}
+          onClick={() => onConnectMode(false)}
+          className={`grid h-7 w-7 place-items-center rounded-[5px] transition-colors duration-150 ${
+            !connectMode
+              ? "bg-paper text-ink shadow-[0_1px_2px_rgb(0_0_0/0.06)] ring-1 ring-inset ring-ink/[0.06]"
+              : "text-muted hover:text-ink"
+          }`}
+        >
+          <MousePointer2 size={14} strokeWidth={1.9} />
+        </button>
+        <button
+          type="button"
+          role="radio"
+          aria-checked={connectMode}
+          aria-label={t("Connect boxes")}
+          title={t("Connect boxes (C)")}
+          onClick={() => onConnectMode(!connectMode)}
+          className={`inline-flex h-7 items-center gap-1 rounded-[5px] px-1.5 text-xs font-medium transition-colors duration-150 ${
+            connectMode
+              ? "bg-paper text-focus shadow-[0_1px_2px_rgb(0_0_0/0.06)] ring-1 ring-inset ring-focus/30"
+              : "text-muted hover:text-ink"
+          }`}
+        >
+          <MoveUpRight size={14} strokeWidth={2} />
+          <span className="hidden sm:inline">{t("Connect")}</span>
+        </button>
+      </div>
+
+      <div className="mx-0.5 h-5 w-px shrink-0 bg-line" role="separator" />
+
       {/* 1. Default line style */}
       <div
         role="radiogroup"
