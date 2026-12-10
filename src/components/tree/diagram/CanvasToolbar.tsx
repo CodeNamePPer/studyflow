@@ -8,6 +8,7 @@ import {
   GitBranch,
   GitFork,
   Grid2x2,
+  Hand,
   MousePointer2,
   MoveUpRight,
   Network,
@@ -23,9 +24,12 @@ import {
 import type { EdgePathType } from "@/lib/types";
 import { useT } from "@/lib/i18n/useT";
 
+export type CanvasMode = "select" | "pan" | "connect";
+
 export interface CanvasToolbarProps {
-  connectMode: boolean;
-  onConnectMode: (active: boolean) => void;
+  canvasMode: CanvasMode;
+  onCanvasMode: (mode: CanvasMode) => void;
+  spacePanning?: boolean;
   defaultPathType: EdgePathType;
   onDefaultPathType: (p: EdgePathType) => void;
   snapToGrid: boolean;
@@ -78,8 +82,9 @@ function TemplateIcon({ id }: { id: DiagramTemplateId }) {
 }
 
 export function CanvasToolbar({
-  connectMode,
-  onConnectMode,
+  canvasMode,
+  onCanvasMode,
+  spacePanning = false,
   defaultPathType,
   onDefaultPathType,
   snapToGrid,
@@ -112,32 +117,34 @@ export function CanvasToolbar({
     };
   }, [openMenu]);
 
+  const effectiveMode: CanvasMode = spacePanning ? "pan" : canvasMode;
   const activePath = defaultPathType === "step" ? "smoothstep" : defaultPathType;
   const flowLive = hasAnimatedEdges && !flowPaused;
 
   return (
+    <div className="pointer-events-none absolute inset-x-0 top-3 z-20 flex justify-center px-2 sm:px-3">
     <div
       ref={rootRef}
       role="toolbar"
       aria-label={t("Diagram toolbar")}
-      className="absolute left-1/2 top-3 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-1 rounded-[10px] border border-line bg-paper px-1.5 py-1 shadow-ink"
+      className="pointer-events-auto relative flex w-fit max-w-full items-center gap-0.5 rounded-[10px] border border-line bg-paper px-1 py-1 shadow-ink sm:gap-1 sm:px-1.5"
     >
-      {/* 0. Interaction mode: Select vs Free Connect */}
+      {/* 0. Interaction mode: Select / Pan / Connect */}
       <div
         role="radiogroup"
         aria-label={t("Canvas tool")}
-        className="inline-flex items-center rounded-[7px] border border-line/75 bg-sunken p-0.5"
+        className="inline-flex shrink-0 items-center gap-0.5 rounded-[7px] border border-line/75 bg-sunken p-0.5"
       >
         <button
           type="button"
           role="radio"
-          aria-checked={!connectMode}
+          aria-checked={effectiveMode === "select"}
           aria-label={t("Select tool")}
-          title={t("Select tool (V)")}
-          onClick={() => onConnectMode(false)}
+          title={t("Select / Box-select (V)")}
+          onClick={() => onCanvasMode("select")}
           className={`grid h-7 w-7 place-items-center rounded-[5px] transition-colors duration-150 ${
-            !connectMode
-              ? "bg-paper text-ink shadow-[0_1px_2px_rgb(0_0_0/0.06)] ring-1 ring-inset ring-ink/[0.06]"
+            effectiveMode === "select"
+              ? "bg-paper text-ink shadow-[0_1px_2px_rgb(0_0_0/0.06)] ring-1 ring-inset ring-ink/[0.12]"
               : "text-muted hover:text-ink"
           }`}
         >
@@ -146,12 +153,30 @@ export function CanvasToolbar({
         <button
           type="button"
           role="radio"
-          aria-checked={connectMode}
+          aria-checked={effectiveMode === "pan"}
+          data-space-panning={spacePanning ? "true" : undefined}
+          aria-label={t("Pan canvas")}
+          title={t("Pan canvas (H) or hold Space")}
+          onClick={() => onCanvasMode("pan")}
+          className={`grid h-7 w-7 place-items-center rounded-[5px] transition-colors duration-150 ${
+            spacePanning
+              ? "bg-paper text-focus shadow-[0_1px_2px_rgb(0_0_0/0.06)] ring-1 ring-inset ring-focus/35"
+              : effectiveMode === "pan"
+                ? "bg-paper text-ink shadow-[0_1px_2px_rgb(0_0_0/0.06)] ring-1 ring-inset ring-ink/[0.12]"
+                : "text-muted hover:text-ink"
+          }`}
+        >
+          <Hand size={14} strokeWidth={1.9} />
+        </button>
+        <button
+          type="button"
+          role="radio"
+          aria-checked={effectiveMode === "connect"}
           aria-label={t("Connect boxes")}
           title={t("Connect boxes (C)")}
-          onClick={() => onConnectMode(!connectMode)}
-          className={`inline-flex h-7 items-center gap-1 rounded-[5px] px-1.5 text-xs font-medium transition-colors duration-150 ${
-            connectMode
+          onClick={() => onCanvasMode(canvasMode === "connect" ? "select" : "connect")}
+          className={`inline-flex h-7 w-7 items-center justify-center gap-1 whitespace-nowrap rounded-[5px] text-xs font-medium transition-colors duration-150 sm:w-auto sm:px-2 ${
+            effectiveMode === "connect"
               ? "bg-paper text-focus shadow-[0_1px_2px_rgb(0_0_0/0.06)] ring-1 ring-inset ring-focus/30"
               : "text-muted hover:text-ink"
           }`}
@@ -161,13 +186,13 @@ export function CanvasToolbar({
         </button>
       </div>
 
-      <div className="mx-0.5 h-5 w-px shrink-0 bg-line" role="separator" />
+      <div className="mx-0 h-5 w-px shrink-0 bg-line sm:mx-0.5" role="separator" />
 
       {/* 1. Default line style */}
       <div
         role="radiogroup"
         aria-label={t("Default line style")}
-        className="inline-flex items-center rounded-[7px] border border-line/75 bg-sunken p-0.5"
+        className="inline-flex shrink-0 items-center rounded-[7px] border border-line/75 bg-sunken p-0.5"
       >
         {PATH_OPTIONS.map((opt) => {
           const active = activePath === opt.id;
@@ -182,7 +207,7 @@ export function CanvasToolbar({
               onClick={() => onDefaultPathType(opt.id)}
               className={`grid h-7 w-7 place-items-center rounded-[5px] transition-colors duration-150 ${
                 active
-                  ? "bg-paper text-ink shadow-[0_1px_2px_rgb(0_0_0/0.06)] ring-1 ring-inset ring-ink/[0.06]"
+                  ? "bg-paper text-ink shadow-[0_1px_2px_rgb(0_0_0/0.06)] ring-1 ring-inset ring-ink/[0.12]"
                   : "text-muted hover:text-ink"
               }`}
             >
@@ -192,7 +217,7 @@ export function CanvasToolbar({
         })}
       </div>
 
-      <div className="mx-0.5 h-5 w-px shrink-0 bg-line" role="separator" />
+      <div className="mx-0 h-5 w-px shrink-0 bg-line sm:mx-0.5" role="separator" />
 
       {/* 2. Snap to grid */}
       <button
@@ -201,7 +226,7 @@ export function CanvasToolbar({
         aria-label={t("Snap to grid")}
         title={snapToGrid ? t("Snap to grid on") : t("Snap to grid off")}
         onClick={onToggleSnap}
-        className={`grid h-8 w-8 shrink-0 place-items-center rounded-[7px] transition-colors duration-150 ${
+        className={`grid h-7 w-7 shrink-0 place-items-center rounded-[7px] transition-colors duration-150 sm:h-8 sm:w-8 ${
           snapToGrid
             ? "bg-sunken text-ink ring-1 ring-inset ring-ink/15"
             : "text-muted hover:bg-sunken/70 hover:text-ink"
@@ -217,7 +242,7 @@ export function CanvasToolbar({
         aria-label={flowPaused ? t("Resume flow animation") : t("Pause flow animation")}
         title={flowPaused ? t("Resume flow animation") : t("Pause flow animation")}
         onClick={onToggleFlowPaused}
-        className={`relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[7px] px-2 text-xs font-medium transition-colors duration-150 ${
+        className={`relative inline-flex h-7 min-w-7 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-[7px] px-1.5 text-xs font-medium transition-colors duration-150 sm:h-8 sm:gap-1.5 sm:px-2 ${
           flowLive
             ? "bg-sunken/85 text-ink ring-1 ring-inset ring-line"
             : "text-muted hover:bg-sunken/70 hover:text-ink"
@@ -233,7 +258,7 @@ export function CanvasToolbar({
         )}
       </button>
 
-      <div className="mx-0.5 h-5 w-px shrink-0 bg-line" role="separator" />
+      <div className="mx-0 h-5 w-px shrink-0 bg-line sm:mx-0.5" role="separator" />
 
       {/* 4. Auto-layout popover */}
       <div className="relative">
@@ -244,7 +269,7 @@ export function CanvasToolbar({
           aria-label={t("Auto-layout")}
           title={t("Auto-layout")}
           onClick={() => setOpenMenu((m) => (m === "layout" ? null : "layout"))}
-          className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[7px] px-2 text-xs font-medium transition-colors duration-150 ${
+          className={`inline-flex h-7 w-7 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[7px] text-xs font-medium transition-colors duration-150 sm:h-8 sm:w-8 lg:w-auto lg:px-2 ${
             openMenu === "layout"
               ? "bg-sunken text-ink ring-1 ring-inset ring-ink/15"
               : "text-muted hover:bg-sunken/70 hover:text-ink"
@@ -297,7 +322,7 @@ export function CanvasToolbar({
           aria-label={t("Templates")}
           title={t("Templates")}
           onClick={() => setOpenMenu((m) => (m === "templates" ? null : "templates"))}
-          className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[7px] px-2 text-xs font-medium transition-colors duration-150 ${
+          className={`inline-flex h-7 w-7 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[7px] text-xs font-medium transition-colors duration-150 sm:h-8 sm:w-8 md:w-auto md:px-2 ${
             openMenu === "templates"
               ? "bg-sunken text-ink ring-1 ring-inset ring-ink/15"
               : "text-ink/90 hover:bg-sunken/70 hover:text-ink"
@@ -345,6 +370,7 @@ export function CanvasToolbar({
           </div>
         )}
       </div>
+    </div>
     </div>
   );
 }

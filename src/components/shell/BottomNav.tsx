@@ -48,7 +48,7 @@ function BottomTab({
         )}
         <span className="relative z-10 grid place-items-center">{icon}</span>
       </span>
-      <span className="leading-tight">{label}</span>
+      <span className="truncate whitespace-nowrap leading-tight">{label}</span>
       {badge && badge > 0 ? (
         <span className="tabular absolute right-[calc(50%-20px)] top-1.5 z-20 min-w-4 rounded-full bg-ink px-1 text-center text-[10px] leading-4 text-paper">
           {badge}
@@ -76,8 +76,11 @@ export function BottomNav() {
   return (
     <nav
       aria-label={t("Main")}
-      className="pb-safe fixed inset-x-0 bottom-0 z-30 flex h-[64px] items-stretch border-t border-line bg-paper/95 px-2 backdrop-blur lg:hidden"
-      style={{ height: "calc(64px + env(safe-area-inset-bottom))" }}
+      className="fixed inset-x-0 bottom-0 z-30 flex items-stretch border-t border-line bg-paper/95 px-2 pt-1.5 backdrop-blur lg:hidden"
+      style={{
+        height: "var(--bottom-nav-h)",
+        paddingBottom: "max(0.5rem, env(safe-area-inset-bottom, 0px))",
+      }}
     >
       <BottomTab
         href="/"
@@ -99,9 +102,9 @@ export function BottomNav() {
           type="button"
           aria-label={t("Add task")}
           onClick={() => setQuickAdd(true)}
-          className="grid h-12 w-12 place-items-center rounded-full bg-ink text-paper shadow-ink-lg transition-opacity active:opacity-85"
+          className="grid h-11 w-11 place-items-center rounded-full bg-ink text-paper shadow-ink-lg transition-opacity active:opacity-85"
         >
-          <Plus size={24} strokeWidth={2} />
+          <Plus size={22} strokeWidth={2.2} />
         </button>
       </div>
       <BottomTab

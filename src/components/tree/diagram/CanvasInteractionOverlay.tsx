@@ -21,11 +21,20 @@ import {
   type RectCandidate,
 } from "@/lib/diagram/geometry";
 import { resolveDiagramFill, resolveDiagramStroke, type ShapeCatalogItem } from "@/lib/diagram/palette";
+import {
+  buildRoundedRectPath,
+  resolveCornerRadii,
+  resolveOpacity,
+  resolveStrokeWidth,
+  resolveSvgShadowFilter,
+  type ShapeCreateDraft,
+} from "@/lib/diagram/shape-style";
 import { useT } from "@/lib/i18n/useT";
 import type { EdgePathType, HandleSide } from "@/lib/types";
 
 export interface CanvasInteractionOverlayProps {
   placingShape: ShapeCatalogItem | null;
+  createDraft?: ShapeCreateDraft | null;
   connectMode: boolean;
   snapToGrid: boolean;
   defaultPathType: EdgePathType;
@@ -95,37 +104,86 @@ function buildPreviewPath(
 
 function GhostShapePreview({
   item,
+  draft,
   width,
   height,
+  flowWidth,
+  flowHeight,
 }: {
   item: ShapeCatalogItem;
+  draft?: ShapeCreateDraft | null;
   width: number;
   height: number;
+  flowWidth: number;
+  flowHeight: number;
 }) {
   const w = Math.max(12, width);
   const h = Math.max(12, height);
-  const p = 1.5;
-  const fillToken = item.defaultFill || "";
+  const scale = flowWidth > 0 ? w / flowWidth : 1;
+
+  const fillToken = (draft?.fill ?? item.defaultFill ?? "").trim();
   const fill =
     item.kind === "group"
-      ? "color-mix(in srgb, var(--focus) 6%, transparent)"
+      ? fillToken
+        ? `color-mix(in srgb, ${resolveDiagramFill(fillToken)} 62%, transparent)`
+        : "color-mix(in srgb, var(--focus) 6%, transparent)"
       : item.kind === "text"
-        ? "color-mix(in srgb, var(--focus) 5%, transparent)"
+        ? fillToken
+          ? resolveDiagramFill(fillToken)
+          : "color-mix(in srgb, var(--focus) 5%, transparent)"
         : fillToken
           ? resolveDiagramFill(fillToken)
           : "color-mix(in srgb, var(--focus) 8%, var(--paper))";
-  const stroke = fillToken ? resolveDiagramStroke(fillToken) : "var(--focus)";
+
+  const resolvedStrokeW = resolveStrokeWidth(draft);
+  const hasStroke = resolvedStrokeW > 0;
+  const stroke = draft?.stroke?.trim()
+    ? resolveDiagramStroke(draft.stroke)
+    : fillToken
+      ? resolveDiagramStroke(fillToken)
+      : "var(--focus)";
+
+  const p = hasStroke ? Math.max(1.5, resolvedStrokeW / 2) : 1;
+  const opacity = resolveOpacity(draft);
+  const shadowFilter = resolveSvgShadowFilter(draft?.shadow);
+
+  const flowRadii = resolveCornerRadii(
+    {
+      shapeType: item.shapeType,
+      borderRadius: draft?.borderRadius,
+      cornerRadii: draft?.cornerRadii,
+    },
+    item.kind,
+    Math.max(12, flowWidth),
+    Math.max(12, flowHeight),
+  );
+  const scaledRadii = {
+    tl: flowRadii.tl * scale,
+    tr: flowRadii.tr * scale,
+    br: flowRadii.br * scale,
+    bl: flowRadii.bl * scale,
+  };
+
   const common = {
     fill,
-    stroke,
-    strokeWidth: 1.75,
-    strokeDasharray: item.kind === "group" || item.kind === "text" ? "6 4" : "5 3",
+    stroke: hasStroke ? stroke : "color-mix(in srgb, var(--focus) 55%, transparent)",
+    strokeWidth: hasStroke ? resolvedStrokeW : 1,
+    strokeDasharray: hasStroke
+      ? item.kind === "group" || item.kind === "text"
+        ? "6 4"
+        : "5 3"
+      : "4 4",
     strokeLinejoin: "round" as const,
+  };
+
+  const svgStyle = {
+    opacity,
+    ...(shadowFilter ? { filter: shadowFilter } : {}),
   };
 
   if (item.shapeType === "cloud") {
     return (
-      <svg viewBox="0 0 200 120" preserveAspectRatio="none" className="h-full w-full overflow-visible">
+      <svg viewBox="0 0 200 120" preserveAspectRatio="none" style={svgStyle} className="h-full w-full overflow-visible">
         <path
           d="M 44 114 L 158 114 C 182 114 196 98 194 80 C 193 64 179 52 162 52 C 162 28 142 10 118 10 C 96 10 80 22 74 38 C 66 31 55 29 45 34 C 31 40 24 54 27 67 C 13 71 6 82 8 95 C 10 107 23 114 44 114 Z"
           vectorEffect="non-scaling-stroke"
@@ -136,7 +194,7 @@ function GhostShapePreview({
   }
 
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="h-full w-full overflow-visible">
+    <svg viewBox={`0 0 ${w} ${h}`} style={svgStyle} className="h-full w-full overflow-visible">
       {item.shapeType === "diamond" ? (
         <polygon points={`${w / 2},${p} ${w - p},${h / 2} ${w / 2},${h - p} ${p},${h / 2}`} {...common} />
       ) : item.shapeType === "stadium" ? (
@@ -182,17 +240,20 @@ function GhostShapePreview({
                 d={`M ${p} ${topCy} A ${rx} ${ry} 0 0 1 ${w - p} ${topCy} L ${w - p} ${botCy} A ${rx} ${ry} 0 0 1 ${p} ${botCy} Z`}
                 {...common}
               />
-              <path d={`M ${p} ${topCy} A ${rx} ${ry} 0 0 0 ${w - p} ${topCy}`} fill="none" stroke={stroke} strokeWidth={1.5} />
+              {hasStroke && (
+                <path
+                  d={`M ${p} ${topCy} A ${rx} ${ry} 0 0 0 ${w - p} ${topCy}`}
+                  fill="none"
+                  stroke={stroke}
+                  strokeWidth={resolvedStrokeW}
+                />
+              )}
             </>
           );
         })()
       ) : (
-        <rect
-          x={p}
-          y={p}
-          width={w - p * 2}
-          height={h - p * 2}
-          rx={item.shapeType === "rounded" || item.kind === "group" ? 10 : 3}
+        <path
+          d={buildRoundedRectPath(p, p, Math.max(4, w - p * 2), Math.max(4, h - p * 2), scaledRadii)}
           {...common}
         />
       )}
@@ -206,6 +267,7 @@ function GhostShapePreview({
  */
 export function CanvasInteractionOverlay({
   placingShape,
+  createDraft,
   connectMode,
   snapToGrid,
   defaultPathType,
@@ -327,22 +389,28 @@ export function CanvasInteractionOverlay({
 
     if (placingShape && drawState) {
       const item = placingShape;
+      const targetW = Math.max(item.minWidth, Math.round(createDraft?.width ?? item.defaultWidth));
+      const targetH = Math.max(item.minHeight, Math.round(createDraft?.height ?? item.defaultHeight));
       let finalRect: Rect;
       if (!drawState.dragged || (drawState.rect.width < 20 && drawState.rect.height < 20)) {
-        const cx = snap ? Math.round((drawState.startFlow.x - item.defaultWidth / 2) / snap) * snap : Math.round(drawState.startFlow.x - item.defaultWidth / 2);
-        const cy = snap ? Math.round((drawState.startFlow.y - item.defaultHeight / 2) / snap) * snap : Math.round(drawState.startFlow.y - item.defaultHeight / 2);
+        const cx = snap
+          ? Math.round((drawState.startFlow.x - targetW / 2) / snap) * snap
+          : Math.round(drawState.startFlow.x - targetW / 2);
+        const cy = snap
+          ? Math.round((drawState.startFlow.y - targetH / 2) / snap) * snap
+          : Math.round(drawState.startFlow.y - targetH / 2);
         finalRect = {
           x: cx,
           y: cy,
-          width: item.defaultWidth,
-          height: item.defaultHeight,
+          width: targetW,
+          height: targetH,
         };
       } else {
         finalRect = {
           x: drawState.rect.x,
           y: drawState.rect.y,
-          width: Math.max(item.minWidth, drawState.rect.width),
-          height: Math.max(item.minHeight, drawState.rect.height),
+          width: Math.max(item.minWidth, Math.round(drawState.rect.width)),
+          height: Math.max(item.minHeight, Math.round(drawState.rect.height)),
         };
       }
       setDrawState(null);
@@ -436,11 +504,18 @@ export function CanvasInteractionOverlay({
           >
             <GhostShapePreview
               item={placingShape}
+              draft={createDraft}
               width={localDrawRect.width}
               height={localDrawRect.height}
+              flowWidth={Math.max(placingShape.minWidth, drawState.rect.width)}
+              flowHeight={Math.max(placingShape.minHeight, drawState.rect.height)}
             />
-            <span className="tabular absolute -bottom-6 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-line bg-paper px-2 py-0.5 text-[11px] font-medium text-ink shadow-ink-sm">
-              {Math.max(placingShape.minWidth, drawState.rect.width)} × {Math.max(placingShape.minHeight, drawState.rect.height)}
+            <span
+              data-draw-size-badge="true"
+              className="tabular absolute -bottom-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-line bg-paper px-2 py-0.5 text-[11px] font-medium text-ink shadow-ink-sm"
+            >
+              {Math.max(placingShape.minWidth, Math.round(drawState.rect.width))} ×{" "}
+              {Math.max(placingShape.minHeight, Math.round(drawState.rect.height))}
             </span>
           </div>
         )}
@@ -515,24 +590,22 @@ export function CanvasInteractionOverlay({
         )}
       </div>
 
-      {/* Quiet floating mode hint pill below CanvasToolbar */}
-      <div className="pointer-events-auto absolute left-1/2 top-[3.75rem] z-20 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-2 rounded-full border border-focus/40 bg-paper px-3 py-1 text-xs font-medium text-ink shadow-ink">
-        <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-focus" />
-        <span className="truncate">
-          {placingShape
-            ? t("Drag on canvas to size {shape} · click for default", { shape: t(placingShape.label) })
-            : t("Drag from any box to another box to connect")}
-        </span>
-        <button
-          type="button"
-          onClick={onCancelMode}
-          aria-label={t("Cancel")}
-          title={t("Cancel")}
-          className="ml-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-sunken hover:text-ink"
-        >
-          <X size={12} />
-        </button>
-      </div>
+      {/* Quiet floating mode hint pill below CanvasToolbar (connect mode only; placingShape uses ShapeCreateBar at bottom) */}
+      {connectMode && !placingShape && (
+        <div className="pointer-events-auto absolute left-1/2 top-[3.75rem] z-20 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-2 rounded-full border border-focus/40 bg-paper px-3 py-1 text-xs font-medium text-ink shadow-ink">
+          <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-focus" />
+          <span className="truncate">{t("Drag from any box to another box to connect")}</span>
+          <button
+            type="button"
+            onClick={onCancelMode}
+            aria-label={t("Cancel")}
+            title={t("Cancel")}
+            className="ml-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-sunken hover:text-ink"
+          >
+            <X size={12} />
+          </button>
+        </div>
+      )}
     </>
   );
 }

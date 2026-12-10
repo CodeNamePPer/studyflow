@@ -179,7 +179,7 @@ export function NodePanel({
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 pb-16 pt-4 lg:pb-10">
+      <div className="flex-1 overflow-y-auto px-4 pb-[calc(4rem+env(safe-area-inset-bottom,0px))] pt-4 lg:pb-10">
         <AnimatePresence initial={false}>
           {customize && (
             <motion.section

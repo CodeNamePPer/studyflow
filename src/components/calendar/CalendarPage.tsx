@@ -83,35 +83,68 @@ export function CalendarPage() {
   const opened = openId ? nodes[openId] : undefined;
 
   return (
-    <div className="flex h-[calc(100dvh-6rem-var(--mobile-top))] flex-col bg-paper text-ink lg:h-dvh">
-      <header className={`flex flex-wrap items-center gap-2 border-b border-line py-2 pl-14 pr-3 sm:pr-4 ${sidebarClosed ? "" : "lg:pl-4"}`}>
-        <h1 className="mr-1 text-lg font-semibold">{t("Calendar")}</h1>
-        <button type="button" onClick={() => setAnchor(new Date())} className="h-9 rounded-md border border-line px-3 text-sm font-medium hover:bg-ink/5">
-          {t("Today")}
-        </button>
-        <button type="button" aria-label={t("Previous")} onClick={() => shift(-1)} className="grid h-9 w-9 place-items-center rounded-md hover:bg-ink/5">
-          <ChevronLeft size={20} strokeWidth={2} />
-        </button>
-        <button type="button" aria-label={t("Next")} onClick={() => shift(1)} className="grid h-9 w-9 place-items-center rounded-md hover:bg-ink/5">
-          <ChevronRight size={20} strokeWidth={2} />
-        </button>
-        <h2 className="order-last w-full truncate text-sm font-medium text-muted sm:order-none sm:w-auto sm:text-[15px]">{rangeLabel}</h2>
-        <div className="ml-auto flex items-center gap-2">
-          <div role="tablist" aria-label={t("View")} className="flex rounded-md border border-line p-0.5">
-            {VIEWS.map((v) => (
-              <button
-                key={v.id}
-                type="button"
-                role="tab"
-                aria-selected={view === v.id}
-                onClick={() => set({ calendarView: v.id })}
-                className={`h-8 rounded px-2.5 text-sm font-medium ${view === v.id ? "bg-sunken" : "text-muted hover:text-ink"}`}
-              >
-                {t(v.label)}
-              </button>
-            ))}
+    <div className="flex h-[calc(100dvh-var(--bottom-nav-h)-var(--mobile-top))] flex-col bg-paper text-ink lg:h-dvh">
+      <header className="border-b border-line">
+        <div
+          className={`flex flex-wrap items-center gap-x-2 gap-y-2 py-2 pl-[6.25rem] pr-3 sm:pr-4 ${
+            sidebarClosed ? "lg:pl-14" : "lg:pl-4"
+          }`}
+        >
+          <h1 className="mr-0.5 shrink-0 whitespace-nowrap text-lg font-semibold">{t("Calendar")}</h1>
+          <button
+            type="button"
+            onClick={() => setAnchor(new Date())}
+            className="h-9 shrink-0 whitespace-nowrap rounded-md border border-line px-3 text-sm font-medium hover:bg-ink/5"
+          >
+            {t("Today")}
+          </button>
+          <div className="flex shrink-0 items-center">
+            <button type="button" aria-label={t("Previous")} onClick={() => shift(-1)} className="grid h-9 w-9 place-items-center rounded-md hover:bg-ink/5">
+              <ChevronLeft size={20} strokeWidth={2} />
+            </button>
+            <button type="button" aria-label={t("Next")} onClick={() => shift(1)} className="grid h-9 w-9 place-items-center rounded-md hover:bg-ink/5">
+              <ChevronRight size={20} strokeWidth={2} />
+            </button>
           </div>
-          <CalendarFilters />
+          <h2 className="hidden min-w-0 truncate text-[15px] font-medium text-muted md:block">{rangeLabel}</h2>
+          <div className="ml-auto hidden shrink-0 items-center gap-2 sm:flex">
+            <div role="tablist" aria-label={t("View")} className="flex rounded-md border border-line p-0.5">
+              {VIEWS.map((v) => (
+                <button
+                  key={v.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={view === v.id}
+                  onClick={() => set({ calendarView: v.id })}
+                  className={`h-8 whitespace-nowrap rounded px-2.5 text-sm font-medium ${view === v.id ? "bg-sunken" : "text-muted hover:text-ink"}`}
+                >
+                  {t(v.label)}
+                </button>
+              ))}
+            </div>
+            <CalendarFilters />
+          </div>
+        </div>
+        {/* Mobile & compact row: date range + view switcher + filters with full width */}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 pb-2 md:hidden">
+          <h2 className="min-w-0 truncate text-sm font-medium text-muted">{rangeLabel}</h2>
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:hidden">
+            <div role="tablist" aria-label={t("View")} className="flex rounded-md border border-line p-0.5">
+              {VIEWS.map((v) => (
+                <button
+                  key={v.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={view === v.id}
+                  onClick={() => set({ calendarView: v.id })}
+                  className={`h-8 whitespace-nowrap rounded px-2 text-xs font-medium ${view === v.id ? "bg-sunken text-ink" : "text-muted hover:text-ink"}`}
+                >
+                  {t(v.label)}
+                </button>
+              ))}
+            </div>
+            <CalendarFilters />
+          </div>
         </div>
       </header>
 

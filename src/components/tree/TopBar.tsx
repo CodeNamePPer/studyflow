@@ -51,7 +51,7 @@ function ViewTabs({ view, onView }: Pick<ToolbarProps, "view" | "onView">) {
           aria-selected={view === id}
           title={t(label)}
           onClick={() => onView(id)}
-          className="relative flex h-8 items-center gap-1.5 rounded-md px-2 text-sm font-medium sm:px-2.5"
+          className="relative flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2 text-sm font-medium sm:px-2.5"
         >
           {view === id && (
             <motion.span
@@ -98,16 +98,16 @@ function SearchBox({
         e.preventDefault();
         onSearchSubmit();
       }}
-      className="flex h-10 items-center gap-2 rounded-md border border-line bg-paper px-2.5"
+      className="flex h-9 items-center gap-1.5 rounded-md border border-line bg-paper px-2.5"
     >
-      <Search size={16} strokeWidth={2} />
+      <Search size={15} strokeWidth={2} className="shrink-0 text-muted" />
       <input
         autoFocus={autoFocus}
         aria-label={t("Search tasks")}
         placeholder={t("Find a task")}
         value={search}
         onChange={(e) => onSearch(e.target.value)}
-        className="w-full min-w-0 bg-transparent text-sm font-medium outline-none lg:w-36"
+        className="w-full min-w-0 bg-transparent text-sm font-medium outline-none lg:w-24 xl:w-36"
       />
       {search && (
         <button type="button" aria-label={t("Clear search")} onClick={() => onSearch("")}>
@@ -121,13 +121,13 @@ function SearchBox({
 function FilterSelect({ filter, onFilter }: Pick<ToolbarProps, "filter" | "onFilter">) {
   const t = useT();
   return (
-    <label title={t("Filter by status")} className="flex h-10 items-center gap-1.5 rounded-md border border-line bg-paper pl-2.5 pr-1">
-      <Filter size={16} strokeWidth={2} />
+    <label title={t("Filter by status")} className="flex h-9 max-w-[116px] items-center gap-1.5 rounded-md border border-line bg-paper pl-2 pr-1 xl:max-w-none">
+      <Filter size={15} strokeWidth={2} className="shrink-0 text-muted" />
       <span className="sr-only">{t("Show")}</span>
       <select
         value={filter}
         onChange={(e) => onFilter(e.target.value as StatusFilter)}
-        className="h-full bg-transparent pr-1 text-sm font-medium outline-none"
+        className="h-full min-w-0 bg-transparent pr-1 text-sm font-medium outline-none"
       >
         {FILTERS.map((f) => (
           <option key={f} value={f}>
@@ -182,7 +182,7 @@ export function TopBar(props: ToolbarProps) {
         <h1 className="truncate text-base font-semibold sm:text-lg">{universe.name}</h1>
       </button>
 
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5 xl:gap-2">
         <Link
           href={`/notes?space=${universe.id}`}
           title={t("Notes")}
@@ -190,10 +190,10 @@ export function TopBar(props: ToolbarProps) {
           className="flex h-9 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-muted hover:bg-ink/5 hover:text-ink"
         >
           <NotebookPen size={17} strokeWidth={2} />
-          <span className="hidden xl:inline">{t("Notes")}</span>
+          <span className="hidden whitespace-nowrap xl:inline">{t("Notes")}</span>
         </Link>
         <ViewTabs {...props} />
-        <div className="hidden items-center gap-2 lg:flex">
+        <div className="hidden items-center gap-1.5 lg:flex xl:gap-2">
           {view !== "calendar" && <SearchBox {...props} />}
           {view !== "calendar" && <FilterSelect {...props} />}
           {view === "tree" && (
@@ -201,7 +201,7 @@ export function TopBar(props: ToolbarProps) {
               <Maximize size={18} strokeWidth={2} />
             </Button>
           )}
-          <Button variant="primary" onClick={onAdd}>
+          <Button variant="primary" onClick={onAdd} className="whitespace-nowrap px-2.5 xl:px-3.5">
             <Plus size={18} strokeWidth={2} />
             {t("Add task")}
           </Button>

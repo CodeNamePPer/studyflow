@@ -326,12 +326,12 @@ function TasksTab() {
           hint={t("Shown as the open area in the Calendar view. Times outside are shaded.")}
           layout="inline"
         >
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <input
               type="time"
               value={s.dayStart}
               onChange={(e) => e.target.value && s.set({ dayStart: e.target.value })}
-              className={`${inputBaseClass} tabular w-[124px] py-1.5 text-[13px]`}
+              className={`${inputBaseClass} tabular w-[124px] max-w-full py-1.5 text-[13px]`}
               aria-label={t("Work starts")}
             />
             <span aria-hidden="true" className="text-sm text-muted">
@@ -341,7 +341,7 @@ function TasksTab() {
               type="time"
               value={s.dayEnd}
               onChange={(e) => e.target.value && s.set({ dayEnd: e.target.value })}
-              className={`${inputBaseClass} tabular w-[124px] py-1.5 text-[13px]`}
+              className={`${inputBaseClass} tabular w-[124px] max-w-full py-1.5 text-[13px]`}
               aria-label={t("Work ends")}
             />
           </div>

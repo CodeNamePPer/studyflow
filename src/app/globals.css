@@ -132,6 +132,11 @@ body {
       height: max(100%, 44px);
       transform: translate(-50%, -50%);
     }
+    /* Keep tightly packed horizontal strips from overlapping adjacent taps or causing overflow */
+    :where([role="toolbar"], [role="radiogroup"], [role="tablist"])
+      :where(button, a[href], [role="button"], [role="tab"], [role="radio"])::after {
+      width: 100%;
+    }
   }
 }
 
@@ -414,6 +419,66 @@ html[data-motion="off"] .nav-progress-bar {
   stroke: var(--focus) !important;
 }
 
+/* Canvas interaction mode cursors & marquee multi-selection */
+.canvas-bg[data-canvas-mode="select"] .react-flow__pane,
+.canvas-bg[data-canvas-mode="select"] .react-flow__pane::before,
+.canvas-bg[data-canvas-mode="select"] .react-flow__pane.selection,
+.canvas-bg[data-canvas-mode="select"] .react-flow__pane.selection::before {
+  cursor: default;
+}
+
+.canvas-bg[data-canvas-mode="pan"] .react-flow__pane,
+.canvas-bg[data-canvas-mode="pan"] .react-flow__pane::before {
+  cursor: grab !important;
+}
+
+.canvas-bg[data-canvas-mode="pan"] .react-flow__pane.dragging,
+.canvas-bg[data-canvas-mode="pan"] .react-flow__pane.dragging::before {
+  cursor: grabbing !important;
+}
+
+.canvas-bg[data-canvas-mode="pan"] .react-flow__nodesselection,
+.canvas-bg[data-canvas-mode="pan"] .react-flow__nodesselection-rect,
+.canvas-bg[data-canvas-mode="pan"] .react-flow__node,
+.canvas-bg[data-canvas-mode="pan"] .react-flow__edge,
+.canvas-bg[data-canvas-mode="pan"] .react-flow__edgelabel-renderer * {
+  pointer-events: none !important;
+}
+
+.react-flow .react-flow__selection {
+  background: color-mix(in srgb, var(--focus) 11%, transparent);
+  border: 1.5px solid var(--focus);
+  border-radius: 4px;
+}
+
+.react-flow .react-flow__nodesselection-rect {
+  background: transparent;
+  border: 0;
+  cursor: grab;
+}
+
+.react-flow .react-flow__nodesselection-rect::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border-radius: 14px;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--focus) 5%, transparent);
+  border: 1.5px dashed color-mix(in srgb, var(--focus) 72%, transparent);
+  transition:
+    background-color 140ms cubic-bezier(0.2, 0, 0, 1),
+    border-color 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.react-flow .react-flow__nodesselection-rect:hover::before {
+  background: color-mix(in srgb, var(--focus) 8%, transparent);
+  border-color: var(--focus);
+}
+
+.react-flow .react-flow__nodesselection-rect:active {
+  cursor: grabbing;
+}
+
 /* ---------- BlockNote ---------- */
 .note-editor .bn-container,
 .note-editor .bn-editor {
@@ -432,10 +497,12 @@ html[data-motion="off"] .nav-progress-bar {
 /* Mobile top clearance for iPhone Dynamic Island / status bar blur; 0 on desktop. */
 :root {
   --mobile-top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
+  --bottom-nav-h: calc(52px + max(0.5rem, env(safe-area-inset-bottom, 0px)));
 }
 @media (min-width: 1024px) {
   :root {
     --mobile-top: 0px;
+    --bottom-nav-h: 0px;
   }
 }
 .pt-safe {

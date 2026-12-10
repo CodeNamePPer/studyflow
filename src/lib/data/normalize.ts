@@ -1,6 +1,8 @@
 import {
   A4,
+  type CornerRadii,
   type DiagramNodeMeta,
+  type DiagramShadow,
   type DiagramShapeType,
   type EdgeFlowAnimation,
   type EdgeFlowDirection,
@@ -67,6 +69,7 @@ const DIAGRAM_SHAPES = new Set<DiagramShapeType>([
   "sticky",
 ]);
 const STROKE_STYLES = new Set<StrokeStyle>(["solid", "dashed", "dotted"]);
+const DIAGRAM_SHADOWS = new Set<DiagramShadow>(["none", "soft", "strong"]);
 const TEXT_ALIGNS = new Set<"left" | "center" | "right">(["left", "center", "right"]);
 const FONT_SIZES = new Set<"sm" | "md" | "lg">(["sm", "md", "lg"]);
 const EDGE_KINDS = new Set<NonNullable<TaskEdge["kind"]>>(["flow", "group", "diagram"]);
@@ -100,6 +103,24 @@ export function normalizeDiagramMeta(raw: unknown): DiagramNodeMeta | null {
   if (typeof d.height === "number" && Number.isFinite(d.height) && d.height > 0) {
     meta.height = Math.round(Math.max(24, Math.min(2400, d.height)));
   }
+  if (typeof d.borderRadius === "number" && Number.isFinite(d.borderRadius) && d.borderRadius >= 0) {
+    meta.borderRadius = Math.round(Math.min(400, d.borderRadius));
+  }
+  if (d.cornerRadii && typeof d.cornerRadii === "object" && !Array.isArray(d.cornerRadii)) {
+    const cr = d.cornerRadii as Record<string, unknown>;
+    const toCorner = (v: unknown) =>
+      typeof v === "number" && Number.isFinite(v) && v >= 0
+        ? Math.round(Math.min(400, v))
+        : null;
+    const tl = toCorner(cr.tl);
+    const tr = toCorner(cr.tr);
+    const br = toCorner(cr.br);
+    const bl = toCorner(cr.bl);
+    if (tl !== null && tr !== null && br !== null && bl !== null) {
+      const radii: CornerRadii = { tl, tr, br, bl };
+      meta.cornerRadii = radii;
+    }
+  }
   if (typeof d.fill === "string") {
     meta.fill = d.fill.trim().slice(0, 40);
   }
@@ -108,6 +129,15 @@ export function normalizeDiagramMeta(raw: unknown): DiagramNodeMeta | null {
   }
   if (typeof d.strokeStyle === "string" && STROKE_STYLES.has(d.strokeStyle as StrokeStyle)) {
     meta.strokeStyle = d.strokeStyle as StrokeStyle;
+  }
+  if (typeof d.strokeWidth === "number" && Number.isFinite(d.strokeWidth) && d.strokeWidth >= 0) {
+    meta.strokeWidth = Math.round(Math.min(8, d.strokeWidth) * 100) / 100;
+  }
+  if (typeof d.opacity === "number" && Number.isFinite(d.opacity)) {
+    meta.opacity = Math.round(Math.max(0.1, Math.min(1, d.opacity)) * 100) / 100;
+  }
+  if (typeof d.shadow === "string" && DIAGRAM_SHADOWS.has(d.shadow as DiagramShadow)) {
+    meta.shadow = d.shadow as DiagramShadow;
   }
   if (typeof d.textAlign === "string" && TEXT_ALIGNS.has(d.textAlign as "left" | "center" | "right")) {
     meta.textAlign = d.textAlign as "left" | "center" | "right";

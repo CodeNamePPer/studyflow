@@ -35,6 +35,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const openHistory = useUI((s) => s.openHistory);
   const peekTask = useUI((s) => s.peekTask);
   const inProject = pathname.startsWith("/projects/");
+  const isCalendar = pathname === "/calendar";
 
   useEffect(() => {
     init();
@@ -89,7 +90,15 @@ export function AppShell({ children }: { children: ReactNode }) {
       <NavigationPendingProvider>
         <div className="flex min-h-dvh bg-desk text-ink" style={{ "--sidebar-w": sidebarW } as React.CSSProperties}>
           <Sidebar />
-          <main className={`relative min-w-0 flex-1 ${inProject ? "" : "pt-safe pb-24 lg:pb-0"}`}>
+          <main
+            className={`relative min-w-0 flex-1 ${
+              inProject
+                ? ""
+                : isCalendar
+                  ? "pt-safe"
+                  : "pt-safe pb-[calc(var(--bottom-nav-h)+1.5rem)] lg:pb-0"
+            }`}
+          >
             <TopProgressBar />
             <PageTransition>{children}</PageTransition>
           </main>

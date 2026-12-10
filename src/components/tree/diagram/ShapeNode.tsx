@@ -3,13 +3,18 @@
 import { Handle, NodeResizer, Position, type NodeProps } from "@xyflow/react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { getShapeSpec, resolveDiagramFill, resolveDiagramStroke } from "@/lib/diagram/palette";
+import {
+  buildRoundedRectPath,
+  resolveCornerRadii,
+  resolveHexContrastColors,
+  resolveOpacity,
+  resolveStrokeWidth,
+  resolveSvgShadowFilter,
+} from "@/lib/diagram/shape-style";
 import { useT } from "@/lib/i18n/useT";
-import type { DiagramShapeType, StrokeStyle } from "@/lib/types";
+import type { CornerRadii, DiagramShapeType, StrokeStyle } from "@/lib/types";
 import { useUniverseStore } from "@/store/useUniverseStore";
 import type { CanvasFlowNode } from "../nodes";
-
-const STROKE_WIDTH = 1.5;
-const INSET = 1;
 
 function strokeDasharrayFor(style?: StrokeStyle): string | undefined {
   if (style === "dashed") return "6 4";
@@ -61,6 +66,9 @@ function ShapeSvg({
   fill,
   stroke,
   strokeStyle,
+  strokeWidth,
+  radii,
+  shadowFilter,
 }: {
   shapeType: DiagramShapeType;
   width: number;
@@ -68,21 +76,29 @@ function ShapeSvg({
   fill: string;
   stroke: string;
   strokeStyle?: StrokeStyle;
+  strokeWidth: number;
+  radii: CornerRadii;
+  shadowFilter?: string;
 }) {
   const w = Math.max(24, width);
   const h = Math.max(24, height);
-  const p = INSET;
-  const dash = strokeDasharrayFor(strokeStyle);
+  const hasStroke = strokeWidth > 0;
+  const p = hasStroke ? Math.max(1, strokeWidth / 2) : 0;
+  const effectiveStroke = hasStroke ? stroke : "none";
+  const effectiveStrokeWidth = hasStroke ? strokeWidth : 0;
+  const dash = hasStroke ? strokeDasharrayFor(strokeStyle) : undefined;
   const linecap = strokeStyle === "dotted" ? "round" : "butt";
 
   const common = {
     fill,
-    stroke,
-    strokeWidth: STROKE_WIDTH,
+    stroke: effectiveStroke,
+    strokeWidth: effectiveStrokeWidth,
     strokeDasharray: dash,
     strokeLinecap: linecap as "round" | "butt",
     strokeLinejoin: "round" as const,
   };
+
+  const svgStyle = shadowFilter ? { filter: shadowFilter } : undefined;
 
   if (shapeType === "cloud") {
     return (
@@ -90,6 +106,7 @@ function ShapeSvg({
         aria-hidden
         viewBox="0 0 200 120"
         preserveAspectRatio="none"
+        style={svgStyle}
         className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
       >
         <path
@@ -105,14 +122,11 @@ function ShapeSvg({
     <svg
       aria-hidden
       viewBox={`0 0 ${w} ${h}`}
+      style={svgStyle}
       className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
     >
-      {shapeType === "rect" && (
-        <rect x={p} y={p} width={w - p * 2} height={h - p * 2} rx={3} ry={3} {...common} />
-      )}
-
-      {shapeType === "rounded" && (
-        <rect x={p} y={p} width={w - p * 2} height={h - p * 2} rx={12} ry={12} {...common} />
+      {(shapeType === "rect" || shapeType === "rounded") && (
+        <path d={buildRoundedRectPath(p, p, w - p * 2, h - p * 2, radii)} {...common} />
       )}
 
       {shapeType === "stadium" && (() => {
@@ -155,14 +169,16 @@ function ShapeSvg({
               fill="color-mix(in srgb, var(--ink) 4.5%, transparent)"
               stroke="none"
             />
-            <path
-              d={rimPath}
-              fill="none"
-              stroke={stroke}
-              strokeWidth={STROKE_WIDTH}
-              strokeDasharray={dash}
-              strokeLinecap={linecap}
-            />
+            {hasStroke && (
+              <path
+                d={rimPath}
+                fill="none"
+                stroke={effectiveStroke}
+                strokeWidth={effectiveStrokeWidth}
+                strokeDasharray={dash}
+                strokeLinecap={linecap}
+              />
+            )}
           </>
         );
       })()}
@@ -182,16 +198,24 @@ function ShapeSvg({
       })()}
 
       {shapeType === "document" && (() => {
+        const innerW = Math.max(4, w - p * 2);
         const wave = Math.min(14, Math.max(8, Math.round(h * 0.15)));
-        const r = 4;
+        const maxTopH = Math.max(0, h - p * 2 - wave - 2);
+        let rTL = Math.min(radii.tl, maxTopH);
+        let rTR = Math.min(radii.tr, maxTopH);
+        if (rTL + rTR > innerW && rTL + rTR > 0) {
+          const k = innerW / (rTL + rTR);
+          rTL *= k;
+          rTR *= k;
+        }
         const d = [
-          `M ${p + r} ${p}`,
-          `L ${w - p - r} ${p}`,
-          `Q ${w - p} ${p} ${w - p} ${p + r}`,
+          `M ${p + rTL} ${p}`,
+          `L ${w - p - rTR} ${p}`,
+          rTR > 0 ? `A ${rTR} ${rTR} 0 0 1 ${w - p} ${p + rTR}` : `L ${w - p} ${p}`,
           `L ${w - p} ${h - p - wave}`,
           `C ${w * 0.72} ${h - p - wave * 1.65}, ${w * 0.34} ${h - p + wave * 0.75}, ${p} ${h - p - wave * 0.45}`,
-          `L ${p} ${p + r}`,
-          `Q ${p} ${p} ${p + r} ${p}`,
+          `L ${p} ${p + rTL}`,
+          rTL > 0 ? `A ${rTL} ${rTL} 0 0 1 ${p + rTL} ${p}` : `L ${p} ${p}`,
           "Z",
         ].join(" ");
         return <path d={d} {...common} />;
@@ -199,17 +223,31 @@ function ShapeSvg({
 
       {shapeType === "sticky" && (() => {
         const fold = Math.min(20, Math.max(12, Math.round(Math.min(w, h) * 0.2)));
-        const r = 3;
+        const innerW = Math.max(4, w - p * 2);
+        const innerH = Math.max(4, h - p * 2);
+        let rTL = Math.min(radii.tl, Math.max(0, innerW - fold - 1), innerH);
+        let rBR = Math.min(radii.br, innerW, Math.max(0, innerH - fold - 1));
+        let rBL = Math.min(radii.bl, innerW, innerH);
+        if (rTL + rBL > innerH && rTL + rBL > 0) {
+          const k = innerH / (rTL + rBL);
+          rTL *= k;
+          rBL *= k;
+        }
+        if (rBL + rBR > innerW && rBL + rBR > 0) {
+          const k = innerW / (rBL + rBR);
+          rBL *= k;
+          rBR *= k;
+        }
         const bodyD = [
-          `M ${p + r} ${p}`,
+          `M ${p + rTL} ${p}`,
           `L ${w - p - fold} ${p}`,
           `L ${w - p} ${p + fold}`,
-          `L ${w - p} ${h - p - r}`,
-          `Q ${w - p} ${h - p} ${w - p - r} ${h - p}`,
-          `L ${p + r} ${h - p}`,
-          `Q ${p} ${h - p} ${p} ${h - p - r}`,
-          `L ${p} ${p + r}`,
-          `Q ${p} ${p} ${p + r} ${p}`,
+          `L ${w - p} ${h - p - rBR}`,
+          rBR > 0 ? `A ${rBR} ${rBR} 0 0 1 ${w - p - rBR} ${h - p}` : `L ${w - p} ${h - p}`,
+          `L ${p + rBL} ${h - p}`,
+          rBL > 0 ? `A ${rBL} ${rBL} 0 0 1 ${p} ${h - p - rBL}` : `L ${p} ${h - p}`,
+          `L ${p} ${p + rTL}`,
+          rTL > 0 ? `A ${rTL} ${rTL} 0 0 1 ${p + rTL} ${p}` : `L ${p} ${p}`,
           "Z",
         ].join(" ");
         const creaseD = `M ${w - p - fold} ${p} L ${w - p - fold} ${p + fold - 2} Q ${w - p - fold} ${p + fold} ${w - p - fold + 2} ${p + fold} L ${w - p} ${p + fold} Z`;
@@ -219,8 +257,8 @@ function ShapeSvg({
             <path
               d={creaseD}
               fill="color-mix(in srgb, var(--ink) 7%, transparent)"
-              stroke={stroke}
-              strokeWidth={STROKE_WIDTH}
+              stroke={effectiveStroke}
+              strokeWidth={effectiveStrokeWidth}
               strokeDasharray={dash}
               strokeLinecap={linecap}
               strokeLinejoin="round"
@@ -250,12 +288,24 @@ export const ShapeNode = memo(function ShapeNode({ id, data, selected }: NodePro
 
   const fillToken = meta.fill || spec.defaultFill || "";
   const fill = resolveDiagramFill(fillToken);
+  const contrastColors = resolveHexContrastColors(fillToken);
   const stroke =
     meta.stroke
       ? resolveDiagramStroke(meta.stroke)
       : fillToken
         ? resolveDiagramStroke(fillToken)
         : "color-mix(in srgb, var(--ink) 22%, var(--line))";
+
+  const strokeWidth = resolveStrokeWidth(meta);
+  const opacity = resolveOpacity(meta);
+  const shadowFilter = resolveSvgShadowFilter(meta.shadow);
+  const inset = strokeWidth > 0 ? Math.max(1, strokeWidth / 2) : 0;
+  const radii = resolveCornerRadii(
+    meta,
+    "shape",
+    Math.max(4, Math.max(24, width) - inset * 2),
+    Math.max(4, Math.max(24, height) - inset * 2),
+  );
 
   const align = meta.textAlign ?? (shapeType === "sticky" ? "left" : "center");
   const { box: alignBox, text: alignText } = alignClasses(align);
@@ -341,59 +391,84 @@ export const ShapeNode = memo(function ShapeNode({ id, data, selected }: NodePro
       <Handle type="source" position={Position.Right} id="right" className="diagram-handle" />
       <Handle type="source" position={Position.Left} id="left" className="diagram-handle" />
 
-      <ShapeSvg
-        shapeType={shapeType}
-        width={width}
-        height={height}
-        fill={fill}
-        stroke={stroke}
-        strokeStyle={meta.strokeStyle}
-      />
+      <div className="relative h-full w-full" style={{ opacity }}>
+        <ShapeSvg
+          shapeType={shapeType}
+          width={width}
+          height={height}
+          fill={fill}
+          stroke={stroke}
+          strokeStyle={meta.strokeStyle}
+          strokeWidth={strokeWidth}
+          radii={radii}
+          shadowFilter={shadowFilter}
+        />
 
-      <div
-        className={`relative z-[1] flex h-full w-full flex-col justify-center overflow-hidden ${alignBox} ${shapeContentPadding(shapeType)}`}
-      >
-        {editing ? (
-          <textarea
-            ref={textareaRef}
-            aria-label={t("Edit label")}
-            value={draft}
-            rows={2}
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={commitEdit}
-            onPointerDown={(e) => e.stopPropagation()}
-            onMouseDown={(e) => e.stopPropagation()}
-            onClick={(e) => e.stopPropagation()}
-            onDoubleClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => {
-              e.stopPropagation();
-              if (e.key === "Escape") {
-                e.preventDefault();
-                cancelEdit();
-              } else if (e.key === "Enter" && (!e.shiftKey || e.metaKey || e.ctrlKey)) {
-                e.preventDefault();
-                commitEdit();
-              }
-            }}
-            className={`nodrag nopan w-full resize-none rounded border border-focus/60 bg-paper/90 px-1.5 py-0.5 font-medium text-ink outline-none ${sizeCls} ${alignText}`}
-          />
-        ) : (
-          <>
-            <div
-              className={`w-full whitespace-pre-wrap break-words font-medium ${sizeCls} ${alignText} ${
-                node.title ? "text-ink" : "text-muted"
-              }`}
-            >
-              {node.title || t("Untitled")}
-            </div>
-            {meta.subtitle?.trim() ? (
-              <div className={`mt-0.5 line-clamp-2 w-full text-[11.5px] leading-snug text-muted ${alignText}`}>
-                {meta.subtitle}
+        <div
+          className={`relative z-[1] flex h-full w-full flex-col justify-center overflow-hidden ${alignBox} ${shapeContentPadding(shapeType)}`}
+        >
+          {editing ? (
+            <textarea
+              ref={textareaRef}
+              aria-label={t("Edit label")}
+              value={draft}
+              rows={2}
+              onChange={(e) => setDraft(e.target.value)}
+              onBlur={commitEdit}
+              onPointerDown={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  cancelEdit();
+                } else if (e.key === "Enter" && (!e.shiftKey || e.metaKey || e.ctrlKey)) {
+                  e.preventDefault();
+                  commitEdit();
+                }
+              }}
+              className={`nodrag nopan w-full resize-none rounded border border-focus/60 bg-paper/90 px-1.5 py-0.5 font-medium text-ink outline-none ${sizeCls} ${alignText}`}
+            />
+          ) : (
+            <>
+              <div
+                style={
+                  contrastColors
+                    ? { color: node.title ? contrastColors.text : contrastColors.muted }
+                    : undefined
+                }
+                className={`w-full whitespace-pre-wrap break-words font-medium ${sizeCls} ${alignText} ${
+                  contrastColors ? "" : node.title ? "text-ink" : "text-muted"
+                }`}
+              >
+                {node.title || t("Untitled")}
               </div>
-            ) : null}
-          </>
-        )}
+              {meta.subtitle?.trim() ? (
+                <div
+                  style={contrastColors ? { color: contrastColors.muted } : undefined}
+                  className={`mt-0.5 line-clamp-2 w-full text-[11.5px] leading-snug ${alignText} ${
+                    contrastColors ? "" : "text-muted"
+                  }`}
+                >
+                  {meta.subtitle}
+                </div>
+              ) : null}
+            </>
+          )}
+        </div>
       </div>
+
+      {liveSize && (
+        <span
+          aria-live="off"
+          data-resize-badge="true"
+          className="tabular pointer-events-none absolute -bottom-7 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-full border border-line bg-paper px-2 py-0.5 text-[11px] font-medium text-ink shadow-ink-sm"
+        >
+          {width} × {height}
+        </span>
+      )}
     </div>
   );
 });

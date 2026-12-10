@@ -133,7 +133,7 @@ export function Toolbar({
     <div
       ref={boxRef}
       style={{ transform: `translate3d(${pos.dx}px, ${pos.dy}px, 0)` }}
-      className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1 rounded-[12px] border border-line bg-paper/95 p-1 shadow-[0_4px_16px_rgba(15,23,42,0.12)] backdrop-blur"
+      className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-0.5 rounded-[12px] border border-line bg-paper/95 p-1 shadow-[0_4px_16px_rgba(15,23,42,0.12)] backdrop-blur lg:gap-1"
     >
       <button
         type="button"
@@ -144,9 +144,9 @@ export function Toolbar({
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
         onDoubleClick={() => setPos({ dx: 0, dy: 0 })}
-        className="grid h-9 w-7 shrink-0 touch-none cursor-grab place-items-center rounded-md text-muted hover:bg-ink/5 hover:text-ink active:cursor-grabbing"
+        className="grid h-8 w-6 shrink-0 touch-none cursor-grab place-items-center rounded-md text-muted hover:bg-ink/5 hover:text-ink active:cursor-grabbing sm:h-9"
       >
-        <GripVertical size={16} strokeWidth={2} />
+        <GripVertical size={15} strokeWidth={2} />
       </button>
 
       {collapsed ? (
@@ -363,8 +363,8 @@ function Options({
 }) {
   const t = useT();
   return (
-    <div className="flex items-center gap-1 px-1">
-      <div role="radiogroup" aria-label={t("Colour")} className="flex items-center gap-0.5">
+    <div className="flex items-center gap-0.5 px-0.5 lg:gap-1 lg:px-1">
+      <div role="radiogroup" aria-label={t("Colour")} className="flex items-center">
         {colors.map((c) => (
           <Swatch key={c} color={c} selected={c === color} label={t("Colour")} onClick={() => onColor(c)} />
         ))}
@@ -395,7 +395,7 @@ function SizeDots({ sizes, size, onSize, dot, color = "#1f2937" }: { sizes: numb
           aria-label={names[i] ?? String(s)}
           title={names[i]}
           onClick={() => onSize(s)}
-          className={`grid h-9 w-9 place-items-center rounded-md ${s === size ? "bg-sunken" : "hover:bg-ink/5"}`}
+          className={`grid h-8 w-8 place-items-center rounded-md sm:h-9 sm:w-8 ${s === size ? "bg-sunken" : "hover:bg-ink/5"}`}
         >
           <span className="rounded-full" style={{ width: dot(s), height: dot(s), background: color }} />
         </button>
@@ -412,9 +412,9 @@ function Swatch({ color, selected, label, onClick }: { color: string; selected?:
       aria-checked={selected}
       aria-label={label}
       onClick={onClick}
-      className="grid h-9 w-8 place-items-center rounded-md hover:bg-ink/5"
+      className="grid h-8 w-6 place-items-center rounded-md hover:bg-ink/5 sm:h-9 sm:w-[26px] lg:w-7"
     >
-      <span className={`h-5 w-5 rounded-full ${selected ? "ring-2 ring-ink ring-offset-2 ring-offset-paper" : "ring-1 ring-black/15"}`} style={{ background: color }} />
+      <span className={`h-4 w-4 rounded-full sm:h-[18px] sm:w-[18px] ${selected ? "ring-2 ring-ink ring-offset-2 ring-offset-paper" : "ring-1 ring-black/15"}`} style={{ background: color }} />
     </button>
   );
 }
@@ -444,11 +444,11 @@ function IconToggle({
       aria-pressed={role ? undefined : pressed}
       disabled={disabled}
       onClick={onClick}
-      className={`grid h-9 w-9 place-items-center rounded-md transition-colors disabled:opacity-35 ${pressed ? "bg-ink text-paper" : "text-ink hover:bg-ink/5"}`}
+      className={`grid h-8 w-8 place-items-center rounded-md transition-colors disabled:opacity-35 sm:h-9 sm:w-8 ${pressed ? "bg-ink text-paper" : "text-ink hover:bg-ink/5"}`}
     >
       {children}
     </button>
   );
 }
 
-const Divider = () => <span aria-hidden className="mx-0.5 h-6 w-px bg-line" />;
+const Divider = () => <span aria-hidden className="mx-0.5 hidden h-5 w-px bg-line sm:inline-block" />;
