@@ -4,6 +4,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { DIAGRAM_COLORS, EDGE_COLORS, SHAPE_CATALOG, SHAPE_CATEGORIES } from "../diagram/palette.ts";
+import { SHADOW_OPTIONS, SHAPE_SIZE_PRESETS, STROKE_WIDTH_OPTIONS } from "../diagram/shape-style.ts";
 import { DIAGRAM_TEMPLATES } from "../diagram/templates.ts";
 import { SUBMISSION_STEPS, WEEKDAYS, WEEKDAYS_SHORT } from "../study.ts";
 import { HIGHLIGHTERS, THEMES } from "../themes.ts";
@@ -66,6 +67,9 @@ describe("Thai dictionary coverage", () => {
       ...EDGE_COLORS.map((x) => x.label),
       ...SHAPE_CATEGORIES.map((x) => x.label),
       ...SHAPE_CATALOG.flatMap((x) => [x.label, x.defaultTitle]),
+      ...SHAPE_SIZE_PRESETS.map((x) => x.label),
+      ...STROKE_WIDTH_OPTIONS.map((x) => x.label),
+      ...SHADOW_OPTIONS.map((x) => x.label),
       ...DIAGRAM_TEMPLATES.flatMap((x) => [x.title, x.description]),
     ]);
 

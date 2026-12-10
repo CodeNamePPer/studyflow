@@ -180,7 +180,7 @@ export function InboxView() {
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 16, opacity: 0 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className={`fixed inset-x-3 bottom-[84px] z-30 mx-auto flex max-w-[720px] flex-wrap items-center gap-2 rounded-[10px] bg-ink px-3 py-2 text-paper shadow-ink-lg lg:bottom-6 lg:left-[calc(var(--sidebar-w,15rem)+12px)] ${
+            className={`fixed inset-x-3 bottom-[calc(var(--bottom-nav-h)+12px)] z-30 mx-auto flex max-w-[720px] flex-wrap items-center gap-2 rounded-[10px] bg-ink px-3 py-2 text-paper shadow-ink-lg lg:bottom-6 lg:left-[calc(var(--sidebar-w,15rem)+12px)] ${
               opened ? "lg:right-[calc(440px+12px)]" : "lg:right-3"
             }`}
             role="toolbar"

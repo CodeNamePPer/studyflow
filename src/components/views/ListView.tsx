@@ -66,7 +66,7 @@ export function ListView({ api }: { api: WorkspaceApi }) {
   };
 
   return (
-    <div className="absolute inset-0 overflow-y-auto bg-paper pb-28 text-ink lg:pb-10">
+    <div className="absolute inset-0 overflow-y-auto bg-paper pb-[calc(6rem+env(safe-area-inset-bottom,0px))] text-ink lg:pb-10">
       <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6">
         <form
           onSubmit={(e) => {

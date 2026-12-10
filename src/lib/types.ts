@@ -22,15 +22,34 @@ export type DiagramShapeType =
 
 export type StrokeStyle = "solid" | "dashed" | "dotted";
 
+export interface CornerRadii {
+  tl: number;
+  tr: number;
+  br: number;
+  bl: number;
+}
+
+export type DiagramShadow = "none" | "soft" | "strong";
+
 export interface DiagramNodeMeta {
   shapeType?: DiagramShapeType;
   width?: number;
   height?: number;
+  /** Uniform corner radius in px */
+  borderRadius?: number;
+  /** Independent 4-corner radii in px (overrides `borderRadius` when defined) */
+  cornerRadii?: CornerRadii;
   /** palette color id (e.g. "slate" | "sky" | "emerald" | "amber" | "violet" | "rose" | "") or hex */
   fill?: string;
   /** "" = default line/ink, or palette color id / hex */
   stroke?: string;
   strokeStyle?: StrokeStyle;
+  /** Outline thickness in px (0 = none, 1 = thin, 1.5 = normal, 3 = bold; default 1.5) */
+  strokeWidth?: number;
+  /** Shape visual opacity in [0.1, 1] (default 1) */
+  opacity?: number;
+  /** Drop shadow preset (default "none") */
+  shadow?: DiagramShadow;
   textAlign?: "left" | "center" | "right";
   fontSize?: "sm" | "md" | "lg";
   subtitle?: string;

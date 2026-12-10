@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, FileUp, ImagePlus, Layers, Plus, Share, SlidersHorizontal, X } from "lucide-react";
+import { ArrowLeft, FileUp, ImagePlus, Layers, MoreHorizontal, Plus, Share, SlidersHorizontal, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { SaveIndicator } from "@/components/notes/parts";
 import { Button } from "@/components/ui/Button";
@@ -13,6 +13,7 @@ import { inkId } from "@/lib/ink/model";
 import type { Note, PdfAsset, Universe } from "@/lib/types";
 import { useSettings } from "@/store/useSettings";
 import { toast } from "@/store/useToast";
+import { useUI } from "@/store/useUI";
 import { useUniverseStore } from "@/store/useUniverseStore";
 import { type ToolState } from "./engine/InkEngine";
 import { NotebookDoc, type SaveState } from "./engine/NotebookDoc";
@@ -76,7 +77,7 @@ export function NotebookView({ note, space, details }: Props) {
 
   if (!loaded || loaded.noteId !== note.id) {
     return (
-      <div className="pt-safe fixed inset-x-0 top-0 bottom-[calc(64px+env(safe-area-inset-bottom,0px))] z-20 flex items-center justify-center bg-desk lg:bottom-0 lg:left-[var(--sidebar-w)]">
+      <div className="pt-safe fixed inset-x-0 top-0 bottom-[var(--bottom-nav-h)] z-20 flex items-center justify-center bg-desk lg:bottom-0 lg:left-[var(--sidebar-w)]">
         <p className="text-sm text-muted">{t("Opening notebook…")}</p>
       </div>
     );
@@ -148,6 +149,25 @@ function NotebookWorkspace({
   const [editingPaperId, setEditingPaperId] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [importing, setImporting] = useState<{ done: number; total: number } | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
+  const sidebarClosed = useUI((s) => s.sidebarMode === "closed");
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const close = (e: PointerEvent) => {
+      if (!moreRef.current?.contains(e.target as Node)) setMoreOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMoreOpen(false);
+    };
+    window.addEventListener("pointerdown", close);
+    window.addEventListener("keydown", esc);
+    return () => {
+      window.removeEventListener("pointerdown", close);
+      window.removeEventListener("keydown", esc);
+    };
+  }, [moreOpen]);
 
   // Title: debounced 400 ms after typing stops, flushed on unmount
   const [title, setTitle] = useState<string | null>(null);
@@ -360,10 +380,14 @@ function NotebookWorkspace({
   const editingPaperPage = editingPaperId ? doc.page(editingPaperId) : undefined;
 
   return (
-    <div className="fixed inset-x-0 top-0 bottom-[calc(64px+env(safe-area-inset-bottom,0px))] z-20 flex flex-col bg-desk lg:bottom-0 lg:left-[var(--sidebar-w)]">
+    <div className="fixed inset-x-0 top-0 bottom-[var(--bottom-nav-h)] z-20 flex flex-col bg-desk lg:bottom-0 lg:left-[var(--sidebar-w)]">
       <header className="pt-safe shrink-0 border-b border-line bg-paper">
-        <div className="flex h-12 items-center gap-1.5 pl-14 pr-2 sm:gap-2 sm:pr-3">
-        <Link href={backHref} className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-sm text-muted hover:bg-ink/5 hover:text-ink sm:px-2">
+        <div
+          className={`flex h-12 items-center gap-1 pl-[6.25rem] pr-2 sm:gap-2 sm:pr-3 ${
+            sidebarClosed ? "lg:pl-14" : "lg:pl-3"
+          }`}
+        >
+        <Link href={backHref} aria-label={t("Notes")} className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md px-1.5 text-sm text-muted hover:bg-ink/5 hover:text-ink sm:px-2">
           <ArrowLeft size={16} strokeWidth={2} />
           <span className="hidden sm:inline">{t("Notes")}</span>
         </Link>
@@ -376,7 +400,7 @@ function NotebookWorkspace({
             setTitle(e.target.value);
             setTitleStatus("saving");
           }}
-          className="h-9 min-w-0 flex-1 bg-transparent px-1 text-[16px] font-semibold tracking-[-0.01em] outline-none placeholder:text-muted/60"
+          className="h-9 min-w-0 flex-1 bg-transparent px-1 text-[15px] font-semibold tracking-[-0.01em] outline-none placeholder:text-muted/60 sm:text-[16px]"
         />
         {importing ? (
           <span role="status" className="tabular shrink-0 text-xs text-muted">
@@ -395,25 +419,62 @@ function NotebookWorkspace({
               onClick={() => setEditingPaperId(currentPage.id)}
               title={t("Paper style")}
               aria-label={t("Paper style")}
+              className="px-1.5 sm:px-2 xl:px-2.5"
             >
               <PaperPreviewIcon template={currentPage.template} paperColor={currentPage.paperColor} />
-              <span className="hidden md:inline">{t(templateLabel(currentPage.template))}</span>
+              <span className="hidden whitespace-nowrap xl:inline">{t(templateLabel(currentPage.template))}</span>
             </Button>
           )}
-          <Button size="sm" variant="ghost" onClick={addBlankPage} title={t("Add page")} aria-label={t("Add page")}>
-            <Plus size={16} strokeWidth={2} />
-            <span className="hidden md:inline">{t("Add page")}</span>
-          </Button>
           <Button
             size="sm"
             variant="ghost"
-            onClick={() => imgFileRef.current?.click()}
-            title={t("Insert image")}
-            aria-label={t("Insert image")}
+            onClick={addBlankPage}
+            title={t("Add page")}
+            aria-label={t("Add page")}
+            className="px-1.5 sm:px-2 xl:px-2.5"
           >
-            <ImagePlus size={16} strokeWidth={2} />
-            <span className="hidden md:inline">{t("Insert image")}</span>
+            <Plus size={16} strokeWidth={2} />
+            <span className="hidden whitespace-nowrap xl:inline">{t("Add page")}</span>
           </Button>
+          <div className="hidden items-center gap-0.5 sm:flex sm:gap-1">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => imgFileRef.current?.click()}
+              title={t("Insert image")}
+              aria-label={t("Insert image")}
+              className="px-2 xl:px-2.5"
+            >
+              <ImagePlus size={16} strokeWidth={2} />
+              <span className="hidden whitespace-nowrap xl:inline">{t("Insert image")}</span>
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={!!importing}
+              onClick={() => fileRef.current?.click()}
+              title={t("Import PDF")}
+              aria-label={t("Import PDF")}
+              className="px-2 xl:px-2.5"
+            >
+              <FileUp size={16} strokeWidth={2} />
+              <span className="hidden whitespace-nowrap xl:inline">{t("Import PDF")}</span>
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                canvas.current?.commitActiveText();
+                setExportOpen(true);
+              }}
+              title={t("Export")}
+              aria-label={t("Export")}
+              className="px-2 xl:px-2.5"
+            >
+              <Share size={16} strokeWidth={2} />
+              <span className="hidden whitespace-nowrap xl:inline">{t("Export")}</span>
+            </Button>
+          </div>
           <input
             ref={imgFileRef}
             type="file"
@@ -425,17 +486,6 @@ function NotebookWorkspace({
               e.target.value = "";
             }}
           />
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={!!importing}
-            onClick={() => fileRef.current?.click()}
-            title={t("Import PDF")}
-            aria-label={t("Import PDF")}
-          >
-            <FileUp size={16} strokeWidth={2} />
-            <span className="hidden md:inline">{t("Import PDF")}</span>
-          </Button>
           <input
             ref={fileRef}
             type="file"
@@ -449,24 +499,12 @@ function NotebookWorkspace({
           />
           <Button
             size="sm"
-            variant="ghost"
-            onClick={() => {
-              canvas.current?.commitActiveText();
-              setExportOpen(true);
-            }}
-            title={t("Export")}
-            aria-label={t("Export")}
-          >
-            <Share size={16} strokeWidth={2} />
-            <span className="hidden md:inline">{t("Export")}</span>
-          </Button>
-          <Button
-            size="sm"
             variant={panel === "pages" ? "primary" : "ghost"}
             onClick={() => setPanel((p) => (p === "pages" ? null : "pages"))}
             title={t("Pages")}
             aria-label={t("Pages")}
             aria-pressed={panel === "pages"}
+            className="px-1.5 sm:px-2 xl:px-2.5"
           >
             <Layers size={16} strokeWidth={2} />
             <span className="tabular hidden sm:inline">{doc.pages.length}</span>
@@ -478,10 +516,72 @@ function NotebookWorkspace({
             title={t("Details")}
             aria-label={t("Details")}
             aria-pressed={panel === "details"}
+            className="px-1.5 sm:px-2 xl:px-2.5"
           >
             <SlidersHorizontal size={16} strokeWidth={2} />
-            <span className="hidden md:inline">{t("Details")}</span>
+            <span className="hidden whitespace-nowrap xl:inline">{t("Details")}</span>
           </Button>
+          {/* Compact overflow menu on phones for image / PDF / export */}
+          <div ref={moreRef} className="relative sm:hidden">
+            <Button
+              size="sm"
+              variant={moreOpen ? "done" : "ghost"}
+              onClick={() => setMoreOpen((v) => !v)}
+              title={t("More options")}
+              aria-label={t("More options")}
+              aria-haspopup="menu"
+              aria-expanded={moreOpen}
+              className="px-1.5"
+            >
+              <MoreHorizontal size={16} strokeWidth={2} />
+            </Button>
+            {moreOpen && (
+              <div
+                role="menu"
+                aria-label={t("More options")}
+                className="absolute right-0 top-full z-40 mt-1.5 w-48 overflow-hidden rounded-[10px] border border-line bg-paper p-1 shadow-ink-lg"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    imgFileRef.current?.click();
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-2 text-left text-sm text-ink hover:bg-sunken"
+                >
+                  <ImagePlus size={15} strokeWidth={2} className="shrink-0 text-muted" />
+                  <span>{t("Insert image")}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={!!importing}
+                  onClick={() => {
+                    setMoreOpen(false);
+                    fileRef.current?.click();
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-2 text-left text-sm text-ink hover:bg-sunken disabled:opacity-40"
+                >
+                  <FileUp size={15} strokeWidth={2} className="shrink-0 text-muted" />
+                  <span>{t("Import PDF")}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    canvas.current?.commitActiveText();
+                    setExportOpen(true);
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-[7px] px-2.5 py-2 text-left text-sm text-ink hover:bg-sunken"
+                >
+                  <Share size={15} strokeWidth={2} className="shrink-0 text-muted" />
+                  <span>{t("Export")}</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
         </div>
       </header>

@@ -392,7 +392,7 @@ export function Sidebar() {
   const fullContent = (isDrawer: boolean) => {
     const pillId = isDrawer ? "sidebar-drawer-pill" : "sidebar-desktop-pill";
     return (
-      <div className="flex h-full w-64 shrink-0 flex-col px-3 pb-3 pt-3.5">
+      <div className={`flex h-full shrink-0 flex-col px-3 pb-3 pt-3.5 ${isDrawer ? "w-full" : "w-64"}`}>
         {/* Brand header with Apple-style Notepen app icon */}
         <div className="mb-3.5 flex items-center justify-between gap-2 px-1">
           <Link
@@ -855,10 +855,10 @@ export function Sidebar() {
           onClick={() => setMobileSidebar(true)}
           aria-label={t("Open sidebar")}
           title={t("Open sidebar")}
-          style={{ top: "calc(var(--mobile-top) + 0.5rem)" }}
-          className="fixed left-3 z-30 grid h-8 w-8 place-items-center rounded-[9px] border border-line bg-paper/90 text-muted shadow-ink-sm backdrop-blur transition-colors duration-150 hover:text-ink lg:hidden"
+          style={{ top: "calc(var(--mobile-top) + 0.375rem)" }}
+          className="fixed left-3 z-30 grid h-9 w-9 place-items-center rounded-[9px] border border-line bg-paper/95 text-muted shadow-ink-sm backdrop-blur transition-colors duration-150 hover:text-ink lg:hidden"
         >
-          <PanelLeft size={16.5} strokeWidth={1.9} />
+          <PanelLeft size={17} strokeWidth={1.9} />
         </button>
       )}
       {!inProject && pathname !== "/search" && (
@@ -866,11 +866,11 @@ export function Sidebar() {
           href="/search"
           aria-label={t("Search")}
           title={t("Search")}
-          style={{ top: "calc(var(--mobile-top) + 0.5rem)" }}
-          className="fixed left-[3.25rem] z-30 grid h-8 w-8 place-items-center rounded-[9px] border border-line bg-paper/90 text-muted shadow-ink-sm backdrop-blur transition-colors duration-150 hover:text-ink lg:hidden"
+          style={{ top: "calc(var(--mobile-top) + 0.375rem)" }}
+          className="fixed left-[3.5rem] z-30 grid h-9 w-9 place-items-center rounded-[9px] border border-line bg-paper/95 text-muted shadow-ink-sm backdrop-blur transition-colors duration-150 hover:text-ink lg:hidden"
         >
           <LinkPendingReporter />
-          <Search size={15.5} strokeWidth={1.9} />
+          <Search size={16} strokeWidth={1.9} />
         </Link>
       )}
 

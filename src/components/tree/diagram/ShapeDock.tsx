@@ -107,7 +107,7 @@ export function ShapeDock({ activeShapeId, onSelectShape, onInsertTask }: ShapeD
           onClick={() => setSheetOpen(true)}
           aria-expanded={sheetOpen}
           aria-label={t("Open shape palette")}
-          className="absolute bottom-20 left-3 z-20 inline-flex min-h-[44px] items-center gap-2 rounded-full border border-line bg-paper px-3.5 text-sm font-medium text-ink shadow-ink transition-colors active:bg-sunken"
+          className="absolute bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] left-3 z-20 inline-flex min-h-[44px] items-center gap-2 rounded-full border border-line bg-paper px-3.5 text-sm font-medium text-ink shadow-ink transition-colors active:bg-sunken"
         >
           <Shapes size={16} strokeWidth={1.8} />
           <span>{t("Shapes")}</span>
@@ -141,7 +141,7 @@ export function ShapeDock({ activeShapeId, onSelectShape, onInsertTask }: ShapeD
                 </button>
               </div>
 
-              <div className="sidebar-scroll flex-1 space-y-4 overflow-y-auto px-4 pb-6 pt-3">
+              <div className="sidebar-scroll flex-1 space-y-4 overflow-y-auto px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] pt-3">
                 <div className="space-y-2">
                   <p className="text-xs font-medium text-muted">{t("Tasks")}</p>
                   <button

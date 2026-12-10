@@ -232,7 +232,8 @@ export function getDiagramColor(id?: string): DiagramColorToken {
 
 /**
  * Resolve a node/frame fill token id (`"sky"`), raw CSS hex (`"#38bdf8"`), or `""`
- * into a safe, theme-adaptive CSS color string.
+ * into a safe CSS color string. Curated palette tokens use theme-adaptive pigment washes,
+ * while intentional custom hex/CSS colors render accurately as chosen.
  */
 export function resolveDiagramFill(fill?: string): string {
   const trimmed = (fill ?? "").trim();
@@ -243,15 +244,7 @@ export function resolveDiagramFill(fill?: string): string {
 
   if (!isSafeRawCssColor(trimmed)) return DIAGRAM_COLORS[0].fill;
 
-  if (
-    trimmed.startsWith("var(") ||
-    trimmed.startsWith("color-mix(") ||
-    SAFE_COLOR_KEYWORDS.has(trimmed.toLowerCase())
-  ) {
-    return trimmed;
-  }
-
-  return `color-mix(in srgb, ${trimmed} 15%, var(--paper))`;
+  return trimmed;
 }
 
 /**

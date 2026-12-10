@@ -92,7 +92,7 @@ interface State {
   moveNodes: (moves: { id: string; position: { x: number; y: number } }[]) => Promise<void>;
   deleteNodes: (ids: string[]) => Promise<void>;
   duplicateNodes: (ids: string[]) => Promise<string[]>;
-  createDiagramBatch: (universeId: string, nodes: TaskNode[], edges: TaskEdge[]) => Promise<void>;
+  createDiagramBatch: (universeId: string, nodes: TaskNode[], edges: TaskEdge[]) => Promise<string[]>;
   /** Triage: move tasks (usually from the Inbox) into a project, or back to the Inbox with null. */
   moveToProject: (ids: string[], universeId: string | null) => Promise<void>;
 
@@ -623,7 +623,9 @@ export const useUniverseStore = create<State>((set, get) => {
 
     duplicateNodes: async (ids) => {
       const all = get().nodes;
-      const sources = ids.map((id) => all[id]).filter((n): n is TaskNode => !!n && n.kind !== "main");
+      const sources = [...new Set(ids)]
+        .map((id) => all[id])
+        .filter((n): n is TaskNode => !!n && n.kind !== "main");
       if (!sources.length) return [];
       const t = now();
       const idMap = new Map<string, string>();
@@ -656,6 +658,15 @@ export const useUniverseStore = create<State>((set, get) => {
       try {
         await repo().putNodes(clones);
         if (clonedEdges.length) await repo().putEdges(clonedEdges);
+        for (const clone of clones) {
+          await historyController.record({
+            action: "create",
+            entityType: "task",
+            entityId: clone.id,
+            before: null,
+            after: clone,
+          });
+        }
       } catch (e) {
         fail(e);
       }
@@ -664,20 +675,51 @@ export const useUniverseStore = create<State>((set, get) => {
     },
 
     createDiagramBatch: async (universeId, rawNodes, rawEdges) => {
-      if (!rawNodes.length && !rawEdges.length) return;
-      const nextNodes = rawNodes.map((n) => normalizeNode({ ...n, universeId }));
-      const nextEdges = rawEdges.map((e) => normalizeEdge({ ...e, universeId }));
+      if (!rawNodes.length && !rawEdges.length) return [];
+      let hasMain = !!mainOf(universeId);
+      const nextNodes: TaskNode[] = [];
+      for (const raw of rawNodes) {
+        const normalized = normalizeNode({ ...raw, universeId });
+        if (normalized.kind === "main") {
+          if (hasMain) continue;
+          hasMain = true;
+        }
+        nextNodes.push(normalized);
+      }
+      const validNodeIds = new Set<string>(
+        Object.values(get().nodes)
+          .filter((n) => n.universeId === universeId)
+          .map((n) => n.id),
+      );
+      for (const n of nextNodes) validNodeIds.add(n.id);
+
+      const nextEdges = rawEdges
+        .map((e) => normalizeEdge({ ...e, universeId }))
+        .filter((e) => e.source !== e.target && validNodeIds.has(e.source) && validNodeIds.has(e.target));
+
+      if (!nextNodes.length && !nextEdges.length) return [];
+
       set({
-        nodes: { ...get().nodes, ...toRecord(nextNodes) },
-        edges: { ...get().edges, ...toRecord(nextEdges) },
+        nodes: nextNodes.length ? { ...get().nodes, ...toRecord(nextNodes) } : get().nodes,
+        edges: nextEdges.length ? { ...get().edges, ...toRecord(nextEdges) } : get().edges,
       });
       try {
         if (nextNodes.length) await repo().putNodes(nextNodes);
         if (nextEdges.length) await repo().putEdges(nextEdges);
+        for (const node of nextNodes) {
+          await historyController.record({
+            action: "create",
+            entityType: "task",
+            entityId: node.id,
+            before: null,
+            after: node,
+          });
+        }
       } catch (e) {
         fail(e);
       }
       touchUniverse(universeId);
+      return nextNodes.map((n) => n.id);
     },
 
     moveToProject: async (ids, universeId) => {

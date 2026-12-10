@@ -31,7 +31,7 @@ export function CalendarView({ api }: { api: WorkspaceApi }) {
   })}`;
 
   return (
-    <div className="absolute inset-0 flex flex-col bg-paper pb-[72px] text-ink lg:pb-0">
+    <div className="absolute inset-0 flex flex-col bg-paper pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] text-ink lg:pb-0">
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 sm:px-4">
         <button
           type="button"

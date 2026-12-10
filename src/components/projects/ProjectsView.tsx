@@ -43,7 +43,7 @@ export function ProjectsView() {
 
   return (
     <div className="mx-auto w-full max-w-[760px] px-5 pb-16 pt-12 sm:px-8 lg:pt-14">
-      <header className="mb-8 flex items-end justify-between gap-4">
+      <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em]">{t("Projects")}</h1>
           <p className="mt-1 text-[15px] text-muted">{t("Each project keeps its tasks, notes and plan together.")}</p>
